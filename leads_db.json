@@ -215,5 +215,19 @@
     "email": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Covent Garden Dental Practice",
+    "city": "London UK",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "CURE Clinic & Toronto Chiropractic Services",
+    "city": "Toronto Canada",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
