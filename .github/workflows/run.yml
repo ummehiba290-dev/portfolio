@@ -9,9 +9,9 @@ on:
         required: true
         default: 'daily_work'
         type: choice
-        options: [daily_work, email_only, research_trends, video_plan, full_report]
+        options: [daily_work, make_video, email_only, research_trends, video_plan, full_report]
       boss_order:
-        description: 'BOSS ORDER - Apna hukum yahan likho (Urdu/English)'
+        description: 'BOSS ORDER - Topic ya Hukum yahan likho'
         required: false
         default: ''
         type: string
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: |
-          pip install playwright requests
+          pip install playwright requests edge-tts
           playwright install --with-deps chromium
       - name: Agent 1 Hunt
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == 'full_report' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' }}
         run: python scraper.py
       - name: Agent 2-4 Email
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == 'full_report' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' }}
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -39,24 +39,17 @@ jobs:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
-      - name: Researcher
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'research_trends' || inputs.command == 'video_plan' || contains(inputs.boss_order, 'research') || contains(inputs.boss_order, 'viral') || contains(inputs.boss_order, 'topic') }}
+      - name: Render Real MP4 Video (No Watermark)
+        if: ${{ inputs.command == 'make_video' || contains(inputs.boss_order, 'video bana') }}
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
-          RESEARCH_DISCORD: ${{ secrets.RESEARCH_DISCORD }}
-          BOSS_ORDER: ${{ inputs.boss_order }}
-        run: python researcher.py
-      - name: Video Team
-        if: ${{ inputs.command == 'video_plan' || contains(inputs.boss_order, 'video') || contains(inputs.boss_order, 'Video') || contains(inputs.boss_order, 'script') || contains(inputs.boss_order, 'topic') }}
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           BOSS_ORDER: ${{ inputs.boss_order }}
-        run: python video_team.py
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python video_maker.py
       - name: WhatsApp List Agent
-        if: ${{ contains(inputs.boss_order, 'whatsapp') || contains(inputs.boss_order, 'Whatsapp') || contains(inputs.boss_order, 'WhatsApp') || contains(inputs.boss_order, 'whats') }}
+        if: ${{ contains(inputs.boss_order, 'whatsapp') || contains(inputs.boss_order, 'whats') }}
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
@@ -77,6 +70,6 @@ jobs:
       - run: |
           git config --global user.name 'AI-OS'
           git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md || true
+          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md final_video.mp4 || true
           git commit -m 'update' || true
           git push || true
