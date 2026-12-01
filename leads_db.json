@@ -337,5 +337,14 @@
     "website": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Dr. Michael Berenstein, Chiropractic",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
