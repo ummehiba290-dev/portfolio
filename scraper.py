@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-import os, json, time, urllib.parse
+import os, json, time, urllib.parse, re, requests
 from playwright.sync_api import sync_playwright
-
 SEARCH_QUERIES = [
     {"city": "Dubai UAE", "query": "dental clinic in dubai"},
     {"city": "Dubai UAE", "query": "aesthetic clinic in dubai"},
@@ -9,54 +8,59 @@ SEARCH_QUERIES = [
     {"city": "New York USA", "query": "med spa new york"},
     {"city": "Toronto Canada", "query": "chiropractor clinic toronto"}
 ]
-
 DB_FILE = "leads_db.json"
-
 def load_db():
     if os.path.exists(DB_FILE):
         try:
-            with open(DB_FILE, "r", encoding="utf-8") as f: return json.load(f)
+            with open(DB_FILE,"r",encoding="utf-8") as f: return json.load(f)
         except: return []
     return []
-
-def save_db(data):
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
+def save_db(d):
+    with open(DB_FILE,"w",encoding="utf-8") as f: json.dump(d,f,ensure_ascii=False,indent=2)
+def get_email_from_site(url):
+    try:
+        if not url or not url.startswith("http"): return None
+        h={"User-Agent":"Mozilla/5.0"}
+        r=requests.get(url, headers=h, timeout=8)
+        em=re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', r.text)
+        for e in em:
+            el=e.lower()
+            if not any(b in el for b in ["example","sentry","wix","godaddy",".png",".jpg","schem"]):
+                return e
+    except: pass
+    return None
 def run_scraper():
-    db = load_db()
-    existing_names = {item.get("name") for item in db}
-
+    db=load_db(); have={x.get("name") for x in db}
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-setuid-sandbox"])
-        page = browser.new_page(locale="en-US")
-
-        for target in SEARCH_QUERIES:
-            city, q = target["city"], target["query"]
+        b=p.chromium.launch(headless=True, args=["--no-sandbox","--disable-setuid-sandbox"])
+        page=b.new_page(locale="en-US")
+        for t in SEARCH_QUERIES:
+            city,q=t["city"],t["query"]
             try:
                 page.goto(f"https://www.google.com/maps/search/{urllib.parse.quote(q)}", timeout=25000)
                 time.sleep(3)
-                cards = page.locator('div[role="article"]').all()
+                cards=page.locator('div[role="article"]').all()
                 for card in cards[:8]:
-                    raw = card.inner_text()
-                    lines = [l.strip() for l in raw.split("\n") if l.strip()]
+                    raw=card.inner_text()
+                    lines=[l.strip() for l in raw.split("\n") if l.strip()]
                     if not lines: continue
-                    name = lines[0]
-                    if name in existing_names: continue
-
-                    if card.locator('a[aria-label*="website"], a[data-value="Website"]').count() == 0:
-                        existing_names.add(name)
-                        db.append({
-                            "name": name,
-                            "city": city,
-                            "email": None,
-                            "status": "NEW",
-                            "emailed_at": None
-                        })
-            except Exception as e:
-                print(f"Error: {e}")
-        browser.close()
+                    name=lines[0]
+                    if name in have: continue
+                    have.add(name)
+                    # phone?
+                    phone=""
+                    m=re.search(r'(\+\d[\d\s\-\(\)]{7,}\d)', raw)
+                    if m: phone=m.group(1)
+                    # website?
+                    web_url=None; found_email=None
+                    try:
+                        wbtn=card.locator('a[aria-label*="website"], a[data-value="Website"]')
+                        if wbtn.count()>0:
+                            web_url=wbtn.first.get_attribute("href")
+                            if web_url: found_email=get_email_from_site(web_url)
+                    except: pass
+                    db.append({"name":name,"city":city,"email":found_email,"phone":phone,"website":web_url,"status":"NEW","emailed_at":None})
+            except Exception as e: print(e)
+        b.close()
     save_db(db)
-
-if __name__ == "__main__":
-    run_scraper()
+if __name__=="__main__": run_scraper()
