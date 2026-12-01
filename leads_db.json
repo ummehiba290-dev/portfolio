@@ -346,5 +346,32 @@
     "website": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Da Vinci Clinic",
+    "city": "London UK",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "King West Village Chiropractic Clinic",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "The Toronto Chiropractor, Focused on Health",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
