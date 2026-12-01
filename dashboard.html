@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UMMEHIBA COMMAND CENTER</title>
+<style>body{background:#0a0a0a;color:#fff;font-family:Arial;margin:0;padding:20px} h1{text-align:center} .grid{display:flex;flex-wrap:wrap;gap:15px;justify-content:center} .card{background:#161b2e;border:1px solid #334155;border-radius:12px;padding:20px;width:300px} .card h3{margin:0 0 10px} .on{color:#22c55e;font-weight:bold} .btn{display:block;text-align:center;margin:20px auto;background:#7c3aed;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;width:250px;font-weight:bold}</style></head>
+<body>
+<h1>👑 UMMEHIBA COMMAND CENTER</h1>
+<p style="text-align:center;color:#aaa" id="time">Loading...</p>
+<div class="grid">
+<div class="card"><h3>📧 Email Agent</h3><div class="on">● ACTIVE</div><p id="email">Checking...</p></div>
+<div class="card"><h3>🔍 Researcher Agent</h3><div class="on">● ACTIVE</div><p id="res">Top 5 viral topics daily</p></div>
+<div class="card"><h3>🎬 Video + Editor</h3><div class="on">● ACTIVE</div><p id="vid">Scripts + Voice + Edit plan</p></div>
+<div class="card"><h3>🧠 Strategist</h3><div class="on">● ACTIVE</div><p id="strat">Competitor analysis + Self-fix</p></div>
+</div>
+<a class="btn" href="https://github.com/ummehiba290-dev/portfolio/actions" target="_blank">🎛️ GIVE ORDER TO STAFF (Click)</a>
+<p style="text-align:center;color:#888">Order dene ke liye upar dabao -> Run workflow -> Command chuno -> Run</p>
+<script>
+document.getElementById('time').innerText="Last Check: "+new Date().toLocaleString();
+fetch('leads_db.json').then(r=>r.json()).then(d=>{
+ let e=d.filter(x=>x.status.includes('EMAIL')||x.status.includes('FOLLOW')).length;
+ document.getElementById('email').innerText=`Total Clients Found: ${d.length} | Emailed: ${e}`;
+}).catch(()=>{document.getElementById('email').innerText="Database starting... Run workflow once";});
+fetch('tasks.json').then(r=>r.json()).then(d=>{
+ document.getElementById('res').innerText=d.researcher || "No research yet. Give order: research_trends";
+ document.getElementById('vid').innerText=d.video || "No video tasks yet";
+ document.getElementById('strat').innerText=d.strategist || "No advice yet";
+}).catch(()=>{});
+</script></body></html>
