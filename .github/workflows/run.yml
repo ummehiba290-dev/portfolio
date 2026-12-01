@@ -28,10 +28,10 @@ jobs:
           pip install playwright requests
           playwright install --with-deps chromium
       - name: Agent 1 Hunt
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == 'full_report' }}
         run: python scraper.py
       - name: Agent 2-4 Email
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == 'full_report' }}
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -40,7 +40,7 @@ jobs:
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
       - name: Researcher
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == 'video_plan' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'research_trends' || inputs.command == 'video_plan' || contains(inputs.boss_order, 'research') || contains(inputs.boss_order, 'viral') || contains(inputs.boss_order, 'topic') }}
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
@@ -48,7 +48,7 @@ jobs:
           BOSS_ORDER: ${{ inputs.boss_order }}
         run: python researcher.py
       - name: Video Team
-        if: ${{ inputs.command == 'video_plan' }}
+        if: ${{ inputs.command == 'video_plan' || contains(inputs.boss_order, 'video') || contains(inputs.boss_order, 'Video') || contains(inputs.boss_order, 'script') || contains(inputs.boss_order, 'topic') }}
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
