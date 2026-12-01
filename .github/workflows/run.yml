@@ -39,31 +39,4 @@ jobs:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
-      - name: Researcher
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'research_trends' || inputs.command == 'video_plan' || contains(inputs.boss_order, 'research') || contains(inputs.boss_order, 'viral') || contains(inputs.boss_order, 'topic') }}
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
-          RESEARCH_DISCORD: ${{ secrets.RESEARCH_DISCORD }}
-          BOSS_ORDER: ${{ inputs.boss_order }}
-        run: python researcher.py
-      - name: Video Team
-        if: ${{ inputs.command == 'video_plan' || contains(inputs.boss_order, 'video') || contains(inputs.boss_order, 'Video') || contains(inputs.boss_order, 'script') || contains(inputs.boss_order, 'topic') }}
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
-          BOSS_ORDER: ${{ inputs.boss_order }}
-        run: python video_team.py
-      - name: Boss Report
-        env:
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
-          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
-          BOSS_ORDER: ${{ inputs.boss_order }}
-        run: python commander.py
-      - run: |
-          git config --global user.name 'AI-OS'
-          git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json tasks.json video_scripts.md || true
-          git commit -m 'update' || true
-          git push || true
+      - name: 
