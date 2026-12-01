@@ -20,8 +20,7 @@ def save_db(d):
 def get_email_from_site(url):
     try:
         if not url or not url.startswith("http"): return None
-        h={"User-Agent":"Mozilla/5.0"}
-        r=requests.get(url, headers=h, timeout=8)
+        r=requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=8)
         em=re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', r.text)
         for e in em:
             el=e.lower()
@@ -47,11 +46,9 @@ def run_scraper():
                     name=lines[0]
                     if name in have: continue
                     have.add(name)
-                    # phone?
                     phone=""
                     m=re.search(r'(\+\d[\d\s\-\(\)]{7,}\d)', raw)
                     if m: phone=m.group(1)
-                    # website?
                     web_url=None; found_email=None
                     try:
                         wbtn=card.locator('a[aria-label*="website"], a[data-value="Website"]')
