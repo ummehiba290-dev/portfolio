@@ -1,0 +1,54 @@
+# WHATSAPP LEADS (52)
+
+- BROWZ | Dubai UAE | No phone | NO_EMAIL
+- Los Angeles Aesthetic Medical Center | Dubai UAE | No phone | NO_EMAIL
+- Lucia Clinic | Dubai UAE | No phone | NO_EMAIL
+- Biolite Clinic Dubai | Dubai UAE | No phone | NO_EMAIL
+- One Aesthetic clinic / ون أستيتيك | Dubai UAE | No phone | NO_EMAIL
+- Glamorous Aesthetic Clinic Dubai - Skin Specialist | Fillers | Botox | Sculptra Fillers | Masseter Botox | Skin Booster | SMP | Dubai UAE | No phone | NO_EMAIL
+- Harley Street Dental Clinic (HSDC London) | London UK | No phone | NO_EMAIL
+- iCare Dental | London UK | No phone | NO_EMAIL
+- London City Smiles | London UK | No phone | NO_EMAIL
+- Wimpole Street Dental Clinic | London UK | No phone | NO_EMAIL
+- Harley Street Dental & Implant Clinic | London UK | No phone | NO_EMAIL
+- Covent Garden Dental Spa | London UK | No phone | NO_EMAIL
+- BeautyFix Medspa Flatiron | New York USA | No phone | NO_EMAIL
+- LaserAway Flatiron | New York USA | No phone | NO_EMAIL
+- Tribeca Medspa | New York USA | No phone | NO_EMAIL
+- SKINNEY Medspa | New York USA | No phone | NO_EMAIL
+- NakedMD Med Spa New York - MTE | New York USA | No phone | NO_EMAIL
+- Manhattan Medspa | New York USA | No phone | NO_EMAIL
+- the [clinic] | Chiropractor Downtown Toronto | Toronto Canada | No phone | NO_EMAIL
+- Dr Ken Nakamura Downtown Toronto Chiropractor | Toronto Canada | No phone | NO_EMAIL
+- Back in Balance Clinic | Toronto Canada | No phone | NO_EMAIL
+- Core Wellness Centre | Toronto Canada | No phone | NO_EMAIL
+- ChiroPath Spine & Posture Centre | Toronto Canada | No phone | NO_EMAIL
+- Emkiro Health Services | Toronto's Landmark for Healthcare® | Toronto Canada | No phone | NO_EMAIL
+- Glow Aesthetics Dermatology Clinic | Dubai UAE | No phone | NO_EMAIL
+- The Aesthetics Clinic | Dubai UAE | No phone | NO_EMAIL
+- Eastcote Dental Practice | London UK | No phone | NO_EMAIL
+- Trifecta Med Spa Downtown | New York USA | No phone | NO_EMAIL
+- Perfect Med Spa | New York USA | No phone | NO_EMAIL
+- Restoracare Health | Toronto Canada | No phone | NO_EMAIL
+- Toronto Neck and Back Pain Clinic | Toronto Chiropractor | Toronto Canada | No phone | NO_EMAIL
+- Covent Garden Dental Practice | London UK | No phone | NO_EMAIL
+- CURE Clinic & Toronto Chiropractic Services | Toronto Canada | No phone | NO_EMAIL
+- McGill Dental Center | Dubai UAE | No phone | NO_EMAIL
+- Bella Rose Medical Center | Dubai UAE | No phone | NO_EMAIL
+- Go Dental Clinic, Bur Dubai | Dubai UAE | +971 800 777000 | NO_EMAIL
+- Pearl Dental Clinic - Business Bay | Dubai UAE | +971 800 732757 | NO_EMAIL
+- Dubai Sky Clinic (by Trio Dental Center) | Dubai UAE | +971 4 355 8808 | NO_EMAIL
+- 24 Hours Dental Clinic | Dubai UAE | +971 4 355 4466 | NO_EMAIL
+- The London Smile Clinic | London UK | No phone | NO_EMAIL
+- American Medical & Dental Center (AMDC) - Dubai Healthcare City | Dubai UAE | +971 4 374 8428 | NO_EMAIL
+- Transform Chiropractic | Toronto Canada | No phone | NO_EMAIL
+- Dr. Michael Berenstein, Chiropractic | Toronto Canada | No phone | NO_EMAIL
+- Da Vinci Clinic | London UK | No phone | NO_EMAIL
+- King West Village Chiropractic Clinic | Toronto Canada | No phone | NO_EMAIL
+- The Toronto Chiropractor, Focused on Health | Toronto Canada | No phone | NO_EMAIL
+- Balsam Dental Center | Dubai UAE | No phone | NO_EMAIL
+- Dr Patrícia Oliveira | Dubai UAE | No phone | NO_EMAIL
+- COCO Dental | London UK | No phone | NO_EMAIL
+- Thérapie Clinic Flatiron | New York USA | No phone | NO_EMAIL
+- Commerce Gate Physiotherapy & Chiropractic | Toronto Canada | No phone | NO_EMAIL
+- TRCC - Total Rehabilitation and Chiropractic Centre Thornhill | Toronto Canada | No phone | NO_EMAIL

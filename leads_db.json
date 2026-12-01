@@ -373,5 +373,59 @@
     "website": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Balsam Dental Center",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": "/aclk?sa=L&ai=DChsSEwjRzObqnrOYAxX7ONQBHXSnLZQYACICCAEQAhoCb2E&co=1&ase=2&gclid=EAIaIQobChMI0czm6p6zmAMV-zjUAR10py2UEBAYAiAAEgIqMfD_BwE&cid=CAASugHkaLHPDgFxAk-eJHLIXLjlWglYyqfgmrpYygAcooh_546CJZAB_5e2wudRuNsHCmakv6IZf-CntYE_wP_RTFee7ENkEedb_6qNTSMP4NehBjG_oF-SorlXOF8GF8XmrIQPeuSY8rDVmrhyvnrshx7hSumPuqGJSuY5a41iefVFIia4lbTVxQ0Vyn38sSyEHUUDAwL80mm93tw6WZu1IaTq8gHQZcAf3YH6RZrZNXX4hE79R6E38vgCx7M&cce=2&category=acrcp_v1_32&sig=AOD64_3ZDHvy8BszJ016o5kONhYkwTDroA&adurl&rct=j&q&ctype=99&nis=5",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Dr Patrícia Oliveira",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "COCO Dental",
+    "city": "London UK",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Thérapie Clinic Flatiron",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Commerce Gate Physiotherapy & Chiropractic",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "TRCC - Total Rehabilitation and Chiropractic Centre Thornhill",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
