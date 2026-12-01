@@ -115,13 +115,21 @@ def run_os():
         mail.select("INBOX")
         _, data = mail.search(None, '(UNSEEN)')
 
+        # List of automated bot senders to completely ignore
+        ignored_senders = [
+            "noreply", "no-reply", "notification", "notifications",
+            "mailer-daemon", "postmaster", "google.com", "github.com",
+            "vercel.com", "alert", "security", "support@", GMAIL_USER.lower()
+        ]
+
         for num in data[0].split()[:10]:
             _, msg_data = mail.fetch(num, '(RFC822)')
             msg = email.message_from_bytes(msg_data[0][1])
             sender = email.utils.parseaddr(msg.get("From", ""))[1]
             subj = msg.get("Subject", "Re: Your Project")
 
-            if any(b in sender.lower() for b in ["noreply", "no-reply", "mailer-daemon", "google.com", "github.com", GMAIL_USER.lower()]):
+            # Ignore system, bot, and verification emails
+            if any(b in sender.lower() for b in ignored_senders):
                 mail.store(num, '+FLAGS', '\\Seen')
                 continue
 
