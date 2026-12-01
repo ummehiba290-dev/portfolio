@@ -1,29 +1,36 @@
 name: 24/7 Autonomous AI Agency OS
-
 on:
   schedule:
     - cron: '0 */2 * * *'
   workflow_dispatch:
-
+    inputs:
+      command:
+        description: 'BOSS ORDER - Kya karwana hai?'
+        required: true
+        default: 'daily_work'
+        type: choice
+        options:
+          - daily_work
+          - email_only
+          - research_trends
+          - full_report
 permissions:
   contents: write
-
 jobs:
   run_agency:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+        with: {python-version: '3.11'}
       - run: |
           pip install playwright requests
           playwright install --with-deps chromium
-
-      - name: Agent 1 - Hunt Global Leads
+      - name: Agent 1 - Hunt
+        if: ${{ inputs.command == 'daily_work' || inputs.command == '' || inputs.command == 'email_only' }}
         run: python scraper.py
-
-      - name: Agent 2, 3 & 4 - Auto Email, Auto Negotiate & Notify Payment
+      - name: Agent 2-4 Auto Email
+        if: ${{ inputs.command == 'daily_work' || inputs.command == '' || inputs.command == 'email_only' }}
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -31,11 +38,20 @@ jobs:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
-
-      - name: Save Agency Database
-        run: |
+      - name: Researcher Agent
+        if: ${{ inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == '' }}
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
+        run: python researcher.py
+      - name: Boss Report
+        env:
+          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+        run: python commander.py
+      - run: |
           git config --global user.name 'AI-OS'
           git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json || true
-          git commit -m 'Update AI OS DB' || true
+          git add leads_db.json tasks.json || true
+          git commit -m 'update' || true
           git push || true
