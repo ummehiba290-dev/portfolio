@@ -23,8 +23,8 @@ def run():
             scripts=r.json()["candidates"][0]["content"]["parts"][0]["text"][:2500]
         except Exception as e: print(e)
     tasks["video"]=scripts[:400]
-    tasks["editor"]="Sir mujhe 5 scripts mil gaye! Mai shaam 6 baje tak editing checklist + thumbnail prompts ready karke de dunga."
-    tasks["strategist"]="Sir, competitor ka IDEA uthaya hai, VIDEO copy nahi ki. Original voice + fast cuts = No strike + viral chance."
+    tasks["editor"]="mujhe 5 scripts mil gaye! Mai shaam 6 baje tak editing checklist + thumbnail prompts ready karke de dunga."
+    tasks["strategist"]="competitor ka IDEA uthaya hai, VIDEO copy nahi ki. Original voice + fast cuts = No strike + viral chance."
     with open("tasks.json","w",encoding="utf-8") as f: json.dump(tasks,f,ensure_ascii=False,indent=2)
     with open("video_scripts.md","w",encoding="utf-8") as f: f.write(f"# VIDEO SCRIPTS\nBOSS ORDER: {BOSS_ORDER}\n\n{scripts}")
     send(f"Sir, Researcher se topics mil gaye! BOSS ORDER: {BOSS_ORDER}\n\n{scripts[:1200]}\n\n**Editor:** Sir mil gaya, shaam tak ready karke dunga. Full file: video_scripts.md")
