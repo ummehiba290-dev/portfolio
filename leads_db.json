@@ -229,5 +229,86 @@
     "email": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "McGill Dental Center",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": "/aclk?sa=L&ai=DChsSEwj419btl7OYAxUqE0QIHXBwBrMYACICCAEQAxoCZHo&co=1&ase=2&gclid=EAIaIQobChMI-NfW7ZezmAMVKhNECB1wcAazEBAYASAAEgKIjfD_BwE&cid=CAASugHkaII3xoew04PPyceqBCtOVCEXx6T4W0i8VUfegdDobjb2BPmmZnfeL7gD39JdNvyBaakALHNEZW3VoziMjpQdKsiYx-gEHdvoc8AB6Dt_fydCIbWSsurZ3jmcsCQA72O3SQK0zNXA4pFWKZpnW0ZriAFf4n4tTVhzimQnqn4uJtZzOEp7qh3jGnociI9v1AF5cAYEQtP5sA2s2PGa9_vqrSLZ7NBG8mw4V0dXhB9vP-g5o0_1q43pIjI&cce=2&category=acrcp_v1_32&sig=AOD64_1DuCmiBx1W7D9IE9snfRaitUcGLQ&adurl&rct=j&q&ctype=99&nis=5",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Bella Rose Medical Center",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": "/aclk?sa=L&ai=DChsSEwj419btl7OYAxUqE0QIHXBwBrMYACICCAEQBBoCZHo&co=1&ase=2&gclid=EAIaIQobChMI-NfW7ZezmAMVKhNECB1wcAazEBAYAiAAEgIc2_D_BwE&cid=CAASugHkaII3xoew04PPyceqBCtOVCEXx6T4W0i8VUfegdDobjb2BPmmZnfeL7gD39JdNvyBaakALHNEZW3VoziMjpQdKsiYx-gEHdvoc8AB6Dt_fydCIbWSsurZ3jmcsCQA72O3SQK0zNXA4pFWKZpnW0ZriAFf4n4tTVhzimQnqn4uJtZzOEp7qh3jGnociI9v1AF5cAYEQtP5sA2s2PGa9_vqrSLZ7NBG8mw4V0dXhB9vP-g5o0_1q43pIjI&cce=2&category=acrcp_v1_32&sig=AOD64_2Ei-m0pzn2IBvGbGkkeq2d_-4WXg&adurl&rct=j&q&ctype=99&nis=5",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Crossroads Dental Clinic - Sheikh Zayed Road, Dubai",
+    "city": "Dubai UAE",
+    "email": "info@crossroadsdentalclinic.com",
+    "phone": "+971 4 343 5424",
+    "website": "https://crossroadsdentalclinic.com/",
+    "status": "EMAILED",
+    "emailed_at": "2026-12-01 21:49:14.208497"
+  },
+  {
+    "name": "Go Dental Clinic, Bur Dubai",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 800 777000",
+    "website": "https://www.godentalclinic.com/?utm_source=GMB&utm_medium=maps&utm_campaign=organic",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Pearl Dental Clinic - Business Bay",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 800 732757",
+    "website": "https://www.pearldentalclinics.com/",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Dubai Sky Clinic (by Trio Dental Center)",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 4 355 8808",
+    "website": "http://www.dubaiskyclinic.com/",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Crossroads Dental Clinic - Deira, Dubai",
+    "city": "Dubai UAE",
+    "email": "info@crossroadsdentalclinic.com",
+    "phone": "+971 4 294 9757",
+    "website": "https://crossroadsdentalclinic.com/",
+    "status": "EMAILED",
+    "emailed_at": "2026-12-01 21:49:19.496073"
+  },
+  {
+    "name": "24 Hours Dental Clinic",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 4 355 4466",
+    "website": "https://24dentalclinic.com/",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "The London Smile Clinic",
+    "city": "London UK",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
