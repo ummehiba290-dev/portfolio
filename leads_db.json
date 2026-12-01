@@ -166,5 +166,54 @@
     "email": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Glow Aesthetics Dermatology Clinic",
+    "city": "Dubai UAE",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "The Aesthetics Clinic",
+    "city": "Dubai UAE",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Eastcote Dental Practice",
+    "city": "London UK",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Trifecta Med Spa Downtown",
+    "city": "New York USA",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Perfect Med Spa",
+    "city": "New York USA",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Restoracare Health",
+    "city": "Toronto Canada",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Toronto Neck and Back Pain Clinic | Toronto Chiropractor",
+    "city": "Toronto Canada",
+    "email": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
