@@ -27,10 +27,10 @@ jobs:
           pip install playwright requests
           playwright install --with-deps chromium
       - name: Agent 1 - Hunt
-        if: ${{ inputs.command == 'daily_work' || inputs.command == '' || inputs.command == 'email_only' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == '' }}
         run: python scraper.py
       - name: Agent 2-4 Auto Email
-        if: ${{ inputs.command == 'daily_work' || inputs.command == '' || inputs.command == 'email_only' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == '' }}
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -39,7 +39,7 @@ jobs:
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
       - name: Researcher Agent
-        if: ${{ inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == '' }}
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == '' }}
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
