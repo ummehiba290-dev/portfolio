@@ -5,15 +5,16 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: 'BOSS ORDER - Kya karwana hai?'
+        description: 'Kaunsa Agent chalana hai?'
         required: true
         default: 'daily_work'
         type: choice
-        options:
-          - daily_work
-          - email_only
-          - research_trends
-          - full_report
+        options: [daily_work, email_only, research_trends, video_plan, full_report]
+      boss_order:
+        description: 'BOSS ORDER - Apna hukum yahan likho (Urdu/English)'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: write
 jobs:
@@ -26,11 +27,11 @@ jobs:
       - run: |
           pip install playwright requests
           playwright install --with-deps chromium
-      - name: Agent 1 - Hunt
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == '' }}
+      - name: Agent 1 Hunt
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' }}
         run: python scraper.py
-      - name: Agent 2-4 Auto Email
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' || inputs.command == '' }}
+      - name: Agent 2-4 Email
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'daily_work' || inputs.command == 'email_only' }}
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -38,20 +39,30 @@ jobs:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
-      - name: Researcher Agent
-        if: ${{ github.event_name == 'schedule' || inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == '' }}
+      - name: Researcher
+        if: ${{ github.event_name == 'schedule' || inputs.command == 'research_trends' || inputs.command == 'daily_work' || inputs.command == 'video_plan' }}
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
+          WEB_DISCORD_WEBHOOK: ${{ secrets.RESEARCH_DISCORD }}
+          BOSS_ORDER: ${{ inputs.boss_order }}
         run: python researcher.py
+      - name: Video Team
+        if: ${{ inputs.command == 'video_plan' }}
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
+          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
+          BOSS_ORDER: ${{ inputs.boss_order }}
+        run: python video_team.py
       - name: Boss Report
         env:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          BOSS_ORDER: ${{ inputs.boss_order }}
         run: python commander.py
       - run: |
           git config --global user.name 'AI-OS'
           git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json tasks.json || true
+          git add leads_db.json tasks.json video_scripts.md || true
           git commit -m 'update' || true
           git push || true
