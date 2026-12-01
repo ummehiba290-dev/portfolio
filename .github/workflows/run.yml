@@ -55,6 +55,13 @@ jobs:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
           BOSS_ORDER: ${{ inputs.boss_order }}
         run: python video_team.py
+      - name: WhatsApp List Agent
+        if: ${{ contains(inputs.boss_order, 'whatsapp') || contains(inputs.boss_order, 'Whatsapp') || contains(inputs.boss_order, 'WhatsApp') || contains(inputs.boss_order, 'whats') }}
+        env:
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
+          BOSS_ORDER: ${{ inputs.boss_order }}
+        run: python whatsapp_agent.py
       - name: Strategist Check
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
@@ -70,6 +77,6 @@ jobs:
       - run: |
           git config --global user.name 'AI-OS'
           git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json tasks.json video_scripts.md || true
+          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md || true
           git commit -m 'update' || true
           git push || true
