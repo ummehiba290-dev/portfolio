@@ -310,5 +310,32 @@
     "website": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Precision Dental Clinic - Dubai",
+    "city": "Dubai UAE",
+    "email": "info@precisiondental.ae",
+    "phone": "+971 4 275 6731",
+    "website": "http://www.precisiondental.ae/",
+    "status": "EMAILED",
+    "emailed_at": "2026-12-01 21:54:51.655156"
+  },
+  {
+    "name": "American Medical & Dental Center (AMDC) - Dubai Healthcare City",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 4 374 8428",
+    "website": "https://americanmdcenter.com/contact-us/",
+    "status": "NO_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Transform Chiropractic",
+    "city": "Toronto Canada",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NO_EMAIL",
+    "emailed_at": null
   }
 ]
