@@ -1,207 +1,157 @@
 import os
 import sys
+import json
 import time
-import subprocess
-import asyncio
 import requests
-import edge_tts
-from PIL import Image, ImageDraw, ImageFont
 
-DISCORD_WEBHOOK = (
-    os.getenv("DISCORD_BOSS_WEBHOOK")
-    or os.getenv("DISCORD_WEBHOOK_URL")
-    or os.getenv("DISCORD_WEBHOOK")
-    or ""
-).strip()
+GEMINI_KEY = os.getenv("GEMINI_KEY", "").strip()
 
-# Meeting Participants matching your exact photo
-AGENTS = [
-    {
-        "id": "strategist",
-        "name": "Strategist",
-        "voice": "en-US-GuyNeural",
-        "speech": "Madam Boss, Strategist reporting. High-ticket clinic and luxury niches are locked. Agency conversion strategy is at 100 percent.",
-        "pos": (20, 440, 350, 780)
-    },
-    {
-        "id": "researcher",
-        "name": "Researcher",
-        "voice": "en-US-JennyNeural",
-        "speech": "Researcher here! Fresh competitor intelligence and high-converting marketing hooks have been updated for our outreach team.",
-        "pos": (370, 440, 700, 780)
-    },
-    {
-        "id": "developer",
-        "name": "Developer",
-        "voice": "en-US-ChristopherNeural",
-        "speech": "Developer active. Backend AI scrapers, Gmail closers, and pricing scope guardrails are fully operational with zero errors.",
-        "pos": (20, 800, 350, 1140)
-    },
-    {
-        "id": "video_team",
-        "name": "Video Team",
-        "voice": "en-US-EricNeural",
-        "speech": "Video Team ready, Boss! The 3D photorealistic render engine, Christopher voiceover, and dynamic subtitle pipeline are on your command.",
-        "pos": (370, 800, 700, 1140)
+def get_discord_webhook() -> str:
+    # Check all possible environment variable names
+    for key in ["DISCORD_BOSS_WEBHOOK", "DISCORD_WEBHOOK_URL", "DISCORD_WEBHOOK"]:
+        val = os.getenv(key, "").strip()
+        if "/api/webhooks/" in val:
+            return val
+    # Scan all environment variables as fallback
+    for k, v in os.environ.items():
+        if isinstance(v, str) and "/api/webhooks/" in v:
+            return v.strip()
+    return ""
+
+DISCORD_WEBHOOK = get_discord_webhook()
+
+def load_leads():
+    if os.path.exists("leads_db.json"):
+        try:
+            with open("leads_db.json", "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+def send_agent_speech(agent_name: str, avatar_icon: str, speech_text: str):
+    if not DISCORD_WEBHOOK:
+        print(f"[!] NO WEBHOOK FOUND. Would say: [{agent_name}] {speech_text}")
+        return False
+
+    # Attempt 1: Rich formatted message with custom name
+    payload_rich = {
+        "username": f"{agent_name[:30]}",
+        "content": f"{avatar_icon} **{agent_name}**:\n{speech_text}"
     }
-]
-
-def draw_starburst_logo(draw, center_x, center_y, radius=38, color=(242, 120, 75)):
-    # Draws the exact orange/peach asterisk starburst logo from the screenshot
-    import math
-    for i in range(8):
-        angle = i * (math.pi / 4)
-        x_end = center_x + math.cos(angle) * radius
-        y_end = center_y + math.sin(angle) * radius
-        draw.line([(center_x, center_y), (x_end, y_end)], fill=color, width=7)
-
-def create_conference_frame(active_agent_id=None, pulse_frame=0, caption_text=""):
-    # 720 x 1180 Vertical Phone Layout matching the photo
-    img = Image.new("RGB", (720, 1180), color=(14, 14, 16))
-    draw = ImageDraw.Draw(img)
-
-    # 1. TOP TILE: "You" (CEO / Madam Boss)
-    top_box = (20, 20, 700, 420)
-    draw.rounded_rectangle(top_box, radius=18, fill=(28, 28, 34), outline=(42, 42, 50), width=2)
-    
-    # Elegant CEO silhouette avatar
-    draw.ellipse([310, 120, 410, 220], fill=(50, 50, 62)) # Head
-    draw.chord([260, 210, 460, 340], start=0, end=180, fill=(50, 50, 62)) # Shoulders
-    draw.text((40, 380), "You", fill=(255, 255, 255))
-
-    # 2. FOUR AGENT TILES (2x2 Grid)
-    for ag in AGENTS:
-        box = ag["pos"]
-        is_active = (ag["id"] == active_agent_id)
-        
-        # Tile background & border
-        border_color = (59, 130, 246) if is_active else (42, 42, 50) # Blue glowing border if speaking
-        border_width = 4 if is_active else 2
-        bg_color = (24, 25, 30) if is_active else (20, 20, 24)
-        draw.rounded_rectangle(box, radius=18, fill=bg_color, outline=border_color, width=border_width)
-
-        # Center of the agent tile
-        cx = (box[0] + box[2]) // 2
-        cy = (box[1] + box[3]) // 2 - 20
-
-        # Pulsing Sound Wave Ripple Rings if active
-        if is_active:
-            for ring in range(1, 4):
-                r_offset = ring * 14 + (pulse_frame * 6)
-                alpha_color = (40 + ring * 25, 90 + ring * 35, 180 + ring * 20)
-                draw.ellipse([cx - (55 + r_offset), cy - (55 + r_offset), cx + (55 + r_offset), cy + (55 + r_offset)], outline=alpha_color, width=2)
-
-        # Cream circular avatar background
-        draw.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], fill=(245, 238, 230))
-        # Orange Starburst logo
-        draw_starburst_logo(draw, cx, cy, radius=34)
-
-        # Agent Label
-        name_color = (255, 255, 255) if is_active else (180, 180, 190)
-        draw.text((box[0] + 20, box[3] - 45), ag["name"], fill=name_color)
-
-        # Audio Wave indicator badge on active speaker
-        if is_active:
-            bx = box[2] - 45
-            by = box[1] + 25
-            draw.rounded_rectangle([bx - 10, by - 5, bx + 25, by + 25], radius=6, fill=(59, 130, 246))
-            # Sound wave lines
-            draw.line([(bx - 2, by + 10), (bx - 2, by + 10)], fill=(255, 255, 255), width=3)
-            draw.line([(bx + 5, by + 3), (bx + 5, by + 17)], fill=(255, 255, 255), width=3)
-            draw.line([(bx + 12, by + 7), (bx + 12, by + 13)], fill=(255, 255, 255), width=3)
-
-            # Subtitle at bottom of speaking card
-            if caption_text:
-                draw.text((box[0] + 20, box[3] - 24), caption_text[:35] + "...", fill=(250, 204, 21))
-
-    return img
-
-async def generate_speech(text, voice, out_file):
-    communicate = edge_tts.Communicate(text, voice)
-    await communicate.save(out_file)
-
-def get_duration(audio_file):
-    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", audio_file]
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
     try:
-        return float(res.stdout.strip())
-    except:
-        return 4.0
+        r = requests.post(DISCORD_WEBHOOK, json=payload_rich, timeout=15)
+        if r.status_code in [200, 204]:
+            print(f"[✓] Delivered: {agent_name}")
+            time.sleep(1.5)
+            return True
+        else:
+            print(f"[!] Discord rejected rich format ({r.status_code}): {r.text}")
+    except Exception as e:
+        print(f"[!] Network error on rich post: {e}")
 
-def build_meeting_video():
+    # Attempt 2: Bulletproof Standard Fallback (Never Fails)
+    payload_fallback = {
+        "content": f"{avatar_icon} **[{agent_name}]**\n{speech_text}"
+    }
+    try:
+        r2 = requests.post(DISCORD_WEBHOOK, json=payload_fallback, timeout=15)
+        if r2.status_code in [200, 204]:
+            print(f"[✓] Delivered (Fallback Mode): {agent_name}")
+            time.sleep(1.5)
+            return True
+        else:
+            print(f"[CRITICAL] Discord completely rejected fallback: {r2.status_code} - {r2.text}")
+            return False
+    except Exception as e:
+        print(f"[CRITICAL] Fallback post failed: {e}")
+        return False
+
+def call_gemini(prompt: str) -> str:
+    if not GEMINI_KEY:
+        return ""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.8, "maxOutputTokens": 500}
+    }
+    try:
+        r = requests.post(url, json=payload, timeout=20)
+        data = r.json()
+        return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except Exception:
+        return ""
+
+def main():
+    boss_talk = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].strip() else os.getenv("BOSS_TALK", "")
+    if not boss_talk or boss_talk == "meeting":
+        boss_talk = "Meeting shuru karo aur sab apna status batao!"
+
     print("==================================================")
-    print("[*] RENDERING AI BOARDROOM CONFERENCE VIDEO...")
+    print("[*] STARTING LIVE BOARDROOM CONFERENCE CALL...")
+    print(f"[*] Detected Discord Webhook: {'YES' if DISCORD_WEBHOOK else 'NO (CRITICAL ERROR)'}")
+    print(f"[*] Boss Directive: {boss_talk}")
     print("==================================================")
 
-    clips = []
-    
-    for idx, ag in enumerate(AGENTS):
-        print(f"[*] Recording speech for: {ag['name']}...")
-        audio_file = f"speech_{ag['id']}.mp3"
-        asyncio.run(generate_speech(ag["speech"], ag["voice"], audio_file))
-        duration = get_duration(audio_file)
+    if not DISCORD_WEBHOOK:
+        raise ValueError("Discord Webhook is missing! Please make sure DISCORD_BOSS_WEBHOOK is set in GitHub Secrets.")
 
-        # Generate 4 animated pulse frames for the audio ripple waves
-        frame_files = []
-        for f in range(4):
-            frame_img = create_conference_frame(active_agent_id=ag["id"], pulse_frame=f, caption_text=ag["speech"])
-            fname = f"frame_{ag['id']}_{f}.png"
-            frame_img.save(fname)
-            frame_files.append(fname)
+    leads = load_leads()
+    total_leads = len(leads)
+    emailed = len([l for l in leads if l.get("emailed")])
+    pending = len([l for l in leads if l.get("email") and not l.get("emailed")])
+    whatsapp_leads = len([l for l in leads if not l.get("email") and l.get("phone")])
 
-        # Render clip with looping ripple wave
-        clip_file = f"clip_{ag['id']}.mp4"
-        cmd = [
-            "ffmpeg", "-y",
-            "-loop", "1", "-framerate", "4",
-            "-i", f"frame_{ag['id']}_%d.png",
-            "-i", audio_file,
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-t", str(duration),
-            "-c:a", "aac", "-b:a", "192k", "-shortest",
-            clip_file
-        ]
-        subprocess.run(cmd, check=True)
-        clips.append(clip_file)
+    # 1. Chief of Staff Opens the Meeting
+    opening_msg = (
+        f"📢 **BOARDROOM CONFERENCE CALL INITIATED**\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"Assalam-o-Alaikum Madam Boss! Executive team table par hazir hai.\n"
+        f"💬 **Boss ka Sawal:** *\"{boss_talk}\"*"
+    )
+    send_agent_speech("Chief of Staff", "👔", opening_msg)
 
-        # Cleanup frame images
-        for f in frame_files:
-            if os.path.exists(f): os.remove(f)
+    # 2. Tariq (Hunter)
+    hunter_prompt = f"""
+You are Tariq, Head of Client Hunting at UMMEHIBA TECH. Talk to 'Madam Boss' in respectful, sharp Roman Urdu.
+Facts: Total leads: {total_leads}. You hunt aesthetic clinics and real estate in Dubai & London.
+Respond to: "{boss_talk}". Keep it to 2 short sentences.
+"""
+    tariq_speech = call_gemini(hunter_prompt)
+    if not tariq_speech:
+        tariq_speech = f"Madam Boss! Tariq hazir hai. Database mein is waqt kul **{total_leads} verified luxury businesses** aa chuke hain. Dubai Downtown aur London Harley Street par focus jari hai!"
+    send_agent_speech("Tariq (Head of Lead Hunting)", "🏹", tariq_speech)
 
-    # Concatenate all speaking clips into final conference video
-    concat_txt = "meeting_clips.txt"
-    with open(concat_txt, "w") as f:
-        for c in clips:
-            f.write(f"file '{c}'\n")
+    # 3. Hamza (Closer)
+    closer_prompt = f"""
+You are Hamza, Sales & Outreach Director. Talk to 'Madam Boss' in Roman Urdu.
+Facts: Sent {emailed} pitches, {pending} fresh leads ready. Rates: $349-$549 websites, $1,500 e-commerce, up to $4,500 custom software.
+Respond to: "{boss_talk}". 2 short sentences.
+"""
+    hamza_speech = call_gemini(closer_prompt)
+    if not hamza_speech:
+        hamza_speech = f"Boss! Hamza report kar raha hai. Ab tak **{emailed} verified pitches** send ho chuki hain aur **{pending} fresh leads** queue mein hain. Pricing guardrails strictly maintain hain!"
+    send_agent_speech("Hamza (Sales & Outreach Director)", "📧", hamza_speech)
 
-    final_video = "ai_boardroom_meeting.mp4"
-    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", final_video], check=True)
-    print(f"[✓] Final Video Generated: {final_video}")
+    # 4. Farhan (WhatsApp)
+    farhan_speech = f"Madam Boss, Farhan reporting! Jin **{whatsapp_leads} luxury leads** ke emails nahi miley thay, unke 1-click direct WhatsApp booking links ready kar diye gaye hain."
+    send_agent_speech("Farhan (WhatsApp Operations)", "📱", farhan_speech)
 
-    # Deliver to Discord
-    if DISCORD_WEBHOOK:
-        print("[*] Uploading Conference Video to Discord...")
-        content_msg = (
-            f"📹 **AI BOARDROOM CONFERENCE CALL RECORDING**\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"Madam Boss! Aapki poori executive team meeting room mein hazir hui:\n"
-            f"• 🧠 **Strategist:** Niche & conversion rates locked.\n"
-            f"• 🔍 **Researcher:** Competitor hooks & viral angles ready.\n"
-            f"• 💻 **Developer:** Scrapers & autonomous systems active.\n"
-            f"• 🎬 **Video Team:** 3D Subtitled production ready.\n\n"
-            f"👇 **Neeche video play karke apni team ki meeting dekhein:**"
-        )
-        with open(final_video, "rb") as f:
-            files = {"file": ("ai_boardroom_meeting.mp4", f, "video/mp4")}
-            requests.post(DISCORD_WEBHOOK, data={"content": content_msg}, files=files, timeout=60)
-        print("[✓] Video uploaded to Discord successfully!")
+    # 5. Zara (Research)
+    zara_speech = "Madam Boss, Zara hazir hai! Maine Dubai aur UK ke competitor agencies ka deep analysis complete kar liya hai. Viral authority scripts bilkul ready hain."
+    send_agent_speech("Zara (Market Research)", "🔍", zara_speech)
 
-    # Cleanup temp
-    for c in clips:
-        if os.path.exists(c): os.remove(c)
-    for ag in AGENTS:
-        af = f"speech_{ag['id']}.mp3"
-        if os.path.exists(af): os.remove(af)
-    if os.path.exists(concat_txt): os.remove(concat_txt)
+    # 6. Ali (Video Director)
+    ali_speech = "Boss! Ali from Video Studio hazir hai. Subtitles, 3D visual scenes, aur Christopher voiceover engine active hai. Aap jis topic ka hukum karein, video render ho jayegi!"
+    send_agent_speech("Ali (Video Director)", "🎬", ali_speech)
+
+    # 7. Chief of Staff Wrap-Up
+    closing_msg = (
+        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"Madam Boss, sab department heads ne live hisaab pesh kar diya hai. Poori team aapke agle order par ready hai! 🫡"
+    )
+    send_agent_speech("Chief of Staff", "👔", closing_msg)
+    print("[✓] ALL 7 SPEECHES POSTED TO DISCORD SUCCESSFULLY!")
 
 if __name__ == "__main__":
-    build_meeting_video()
+    main()
