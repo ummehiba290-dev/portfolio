@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: 'Command to run (make_video / edit_video / daily_work)'
+        description: 'Command (make_video / daily_work / edit_video)'
         required: true
         default: 'make_video'
       boss_order:
-        description: 'Video Topic or Custom Order (e.g. Pyramids of Egypt alien secrets)'
+        description: 'Topic or Custom Order'
         required: false
         default: 'Pyramids of Egypt alien secrets'
 
@@ -23,59 +23,49 @@ jobs:
     steps:
       - name: 1. Checkout Repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: 2. Setup Python Environment
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: 3. Install System Dependencies & FFmpeg
+      - name: 3. Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: 4. Install Python Dependencies
+      - name: 4. Install Dependencies
         run: |
           pip install --upgrade pip
           pip install requests beautifulsoup4 playwright edge-tts
           playwright install --with-deps chromium || true
 
-      - name: 5. Video Maker (Multi-Scene Subtitled MP4 Documentary)
-        if: github.event.inputs.command == 'make_video' || contains(github.event.inputs.boss_order, 'video') || contains(github.event.inputs.boss_order, 'Pyramid') || contains(github.event.inputs.boss_order, 'bana')
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
-        run: |
-          python video_maker.py "${{ github.event.inputs.boss_order }}"
-
-      - name: 6. Video Editor (9:16 Fullscreen Dynamic Subtitled Reel)
-        if: github.event.inputs.command == 'edit_video'
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
-        run: |
-          python video_editor.py
-
-      - name: 7. Lead Scraper & Auto Marketer (Only on Daily Work)
-        if: github.event.inputs.command == 'daily_work' && github.event.inputs.boss_order == ''
+      - name: 5. Execute OS Engine
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
+          COMMAND_INPUT: ${{ github.event.inputs.command }}
+          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
-          python scraper.py || echo "[!] Scraper warning"
-          python ai_os.py || echo "[!] AI OS warning"
-          python commander.py || echo "[!] Commander warning"
+          # Agar command make_video ho ya koi bhi topic diya ho, toh Video Maker chale
+          if [ "${{ github.event.inputs.command }}" = "make_video" ] || [ -n "${{ github.event.inputs.boss_order }}" ]; then
+            echo "[*] Triggering Video Maker Engine..."
+            python video_maker.py "${{ github.event.inputs.boss_order }}"
+          elif [ "${{ github.event.inputs.command }}" = "edit_video" ]; then
+            echo "[*] Triggering Video Editor Engine..."
+            python video_editor.py
+          else
+            echo "[*] Running Daily Agency OS Hunting & Marking..."
+            python scraper.py || true
+            python ai_os.py || true
+            python commander.py || true
+          fi
 
-      - name: 8. Upload Artifact Video
+      - name: 6. Save Video Artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,15 +74,11 @@ jobs:
             *.mp4
           if-no-files-found: ignore
 
-      - name: 9. Safe Git Sync
+      - name: 7. Safe Git Sync
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
           git pull --rebase origin main || true
           git add leads_db.json memory.json *.txt || true
-          if git diff --staged --quiet; then
-            echo "No database changes."
-          else
-            git commit -m "Auto-update database [skip ci]"
-            git push origin main || echo "Git push skipped."
-          fi
+          git commit -m "Auto sync state [skip ci]" || echo "Nothing to commit"
+          git push origin main || echo "Git push skipped"
