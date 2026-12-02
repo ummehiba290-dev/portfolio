@@ -2,7 +2,7 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *' # Har 2 ghante baad auto run
+    - cron: '0 */2 * * *'
   workflow_dispatch:
     inputs:
       command:
@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -120,6 +122,7 @@ jobs:
         run: |
           git config --global user.name "UmmeHiba-AI-Bot"
           git config --global user.email "bot@ummehibatech.com"
-          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md final_video.mp4 final_edited.mp4 || true
-          git commit -m "Auto-update database, scripts and videos [skip ci]" || echo "No changes to commit"
-          git push || echo "Push failed or nothing to push"
+          git pull origin main --rebase || true
+          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md || true
+          git commit -m "Auto-update database and scripts [skip ci]" || echo "No changes to commit"
+          git push origin main || echo "Push failed or nothing to push"
