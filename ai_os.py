@@ -2,6 +2,7 @@ import os
 import re
 import json
 import time
+import socket
 import email
 from email.header import decode_header
 import imaplib
@@ -55,6 +56,15 @@ def send_discord_log(title, desc, color=3066993):
     except Exception:
         pass
 
+def is_domain_live(domain):
+    """Check if domain actually exists on DNS servers (Prevents NXDOMAIN bounces)"""
+    try:
+        socket.setdefaulttimeout(3)
+        socket.gethostbyname(domain)
+        return True
+    except Exception:
+        return False
+
 def is_valid_business_email(target_email):
     if not target_email or "@" not in target_email:
         return False
@@ -72,6 +82,15 @@ def is_valid_business_email(target_email):
             
     # Check fake extensions
     if any(target.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]):
+        return False
+
+    # Live DNS Check (Verifies domain exists)
+    try:
+        domain_part = target.split("@")[1].strip()
+        if not is_domain_live(domain_part):
+            print(f"[-] Domain not found on DNS: {domain_part} (Skipping fake/dead email)")
+            return False
+    except Exception:
         return False
         
     return True
