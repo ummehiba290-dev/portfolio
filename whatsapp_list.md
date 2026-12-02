@@ -1,4 +1,4 @@
-# WHATSAPP LEADS (52)
+# WHATSAPP LEADS (55)
 
 - BROWZ | Dubai UAE | No phone | NO_EMAIL
 - Los Angeles Aesthetic Medical Center | Dubai UAE | No phone | NO_EMAIL
@@ -52,3 +52,6 @@
 - Thérapie Clinic Flatiron | New York USA | No phone | NO_EMAIL
 - Commerce Gate Physiotherapy & Chiropractic | Toronto Canada | No phone | NO_EMAIL
 - TRCC - Total Rehabilitation and Chiropractic Centre Thornhill | Toronto Canada | No phone | NO_EMAIL
+- Hadi beauty Salon | Dubai UAE | No phone | NEW
+- Aston Chase | London UK | +44 20 7724 4724 | NEW
+- Shear Bliss NYC Salon | New York USA | No phone | NEW

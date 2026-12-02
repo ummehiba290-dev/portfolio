@@ -550,7 +550,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -559,7 +559,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -568,7 +568,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -577,7 +577,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -586,7 +586,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -595,7 +595,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -604,7 +604,7 @@
     "email": null,
     "phone": "+44 20 7089 6565",
     "website": "https://www.acorngroup.co.uk/our-offices/estate-agents-in-london-bridge?utm_source=localmaps&utm_medium=gbp&utm_campaign=gmb_london_bridge",
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -613,8 +613,9 @@
     "email": "contact@dolcevita.vip",
     "phone": "+44 20 8870 5665",
     "website": "https://dolcevita.vip/",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
   },
   {
     "name": "Dexters London Bridge Estate Agent",
@@ -622,7 +623,7 @@
     "email": null,
     "phone": "+44 20 7650 5100",
     "website": "https://www.dexters.co.uk/contact-us/our-offices/london-bridge",
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -631,8 +632,9 @@
     "email": "info@realestateagentslondon.co.uk",
     "phone": "+44 20 7055 0441",
     "website": "https://realestateagentslondon.co.uk/",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
   },
   {
     "name": "London Estates",
@@ -640,8 +642,9 @@
     "email": "office@londonestates.net",
     "phone": "+44 20 8741 8485",
     "website": "https://www.london-estates.net/",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
   },
   {
     "name": "Grange London Limited",
@@ -649,8 +652,9 @@
     "email": "info@grange.london",
     "phone": "+44 7700 103209",
     "website": "http://www.grange.london/",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
   },
   {
     "name": "Circa London Southwark Estate Agents",
@@ -658,7 +662,7 @@
     "email": null,
     "phone": "+44 20 3137 7877",
     "website": "http://www.circalondon.com/",
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -667,8 +671,9 @@
     "email": "hello@storyofhome.co.uk",
     "phone": "+44 20 7867 3999",
     "website": "http://www.storyofhome.co.uk/",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
   },
   {
     "name": "Fox and Jane Salon",
@@ -676,7 +681,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -685,7 +690,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -694,7 +699,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -703,7 +708,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -712,11 +717,86 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
     "name": "NEWHAIR NYC",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Ever/Body - Flatiron",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Kharz Real Estate LLC - Real Estate Agency In Dubai - Flat For Sale | Office For Sale",
+    "city": "Dubai UAE",
+    "email": "info@kharz.ae",
+    "phone": "+971 56 898 9229",
+    "website": "https://kharz.ae/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
+  },
+  {
+    "name": "Williams International Real Estate",
+    "city": "Dubai UAE",
+    "email": "info@williamsinternationalgroup.com",
+    "phone": "+971 4 572 6321",
+    "website": "https://williamsinternationalgroup.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
+  },
+  {
+    "name": "Strada Real Estate Brokerage",
+    "city": "Dubai UAE",
+    "email": "info@stradauae.com",
+    "phone": "+971 4 547 6400",
+    "website": "http://www.stradauae.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 15:05"
+  },
+  {
+    "name": "Hadi beauty Salon",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Aston Chase",
+    "city": "London UK",
+    "email": null,
+    "phone": "+44 20 7724 4724",
+    "website": "https://www.astonchase.com/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Hudsons Property",
+    "city": "London UK",
+    "email": "hello@hudsonsproperty.com",
+    "phone": "+44 20 7323 2277",
+    "website": "https://www.hudsonsproperty.com/?utm_source=Google%20My%20Business&utm_medium=Website",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Shear Bliss NYC Salon",
     "city": "New York USA",
     "email": null,
     "phone": "",
