@@ -2,17 +2,8 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *' # Har 2 ghante baad auto hunt
+    - cron: '0 */2 * * *'
   workflow_dispatch:
-    inputs:
-      command:
-        description: 'Command (daily_work / make_video / edit_video)'
-        required: true
-        default: 'daily_work'
-      boss_order:
-        description: 'Custom instructions (Leave empty for normal daily hunt)'
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -29,58 +20,53 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 3. Install System Tools & FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg curl
-
-      - name: 4. Install Python Packages
+      - name: 3. Install Dependencies
         run: |
           pip install --upgrade pip
-          pip install requests edge-tts beautifulsoup4
+          pip install requests beautifulsoup4
 
-      - name: 5. Run UMMEHIBA TECH Autonomous Agents
+      - name: 4. Instant Discord Ping (Proof of Life)
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+        run: |
+          if [ -n "$WEBHOOK" ]; then
+            curl -s -H "Content-Type: application/json" -X POST \
+              -d '{"content":"⚡ **UMMEHIBA TECH OS ACTIVATED!**\nAgents kaam par lag chuke hain: Naye high-ticket leads hunt ho rahe hain aur cold pitches ja rahi hain..."}' \
+              "$WEBHOOK" || true
+          fi
+
+      - name: 5. Hunt High-Ticket Clients (Scraper)
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+        run: |
+          python scraper.py
+
+      - name: 6. Autonomous Sales Pitcher & Closer
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          COMMAND_INPUT: ${{ github.event.inputs.command }}
-          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
-          if [ "$COMMAND_INPUT" = "make_video" ]; then
-            echo "[*] Triggering Video Maker Engine..."
-            python video_maker.py
-          elif [ "$COMMAND_INPUT" = "edit_video" ]; then
-            echo "[*] Triggering Video Editor Engine..."
-            python video_editor.py
-          else
-            echo "[*] Executing 24/7 Global Client Hunting & Outreach..."
-            python scraper.py || echo "[!] Scraper completed with warnings"
-            python ai_os.py || echo "[!] AI OS completed with warnings"
-            python commander.py || echo "[!] Commander completed with warnings"
-          fi
+          python ai_os.py
 
-      - name: 6. Save Video Artifacts (If Video Mode)
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: generated-videos
-          path: |
-            *.mp4
-          if-no-files-found: ignore
+      - name: 7. Executive Boss Report
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+        run: |
+          python commander.py
 
-      - name: 7. Safe Database Sync & Push
+      - name: 8. Safe Git Sync
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
           git pull --rebase origin main || true
           git add leads_db.json memory.json *.txt || true
           if git diff --staged --quiet; then
-            echo "No database changes."
+            echo "No changes."
           else
-            git commit -m "Auto sync fresh leads and outreach logs [skip ci]"
+            git commit -m "Auto sync new leads and emails [skip ci]"
             git push origin main || echo "Git push skipped"
           fi
