@@ -37,29 +37,27 @@ jobs:
       - name: 4. Install Dependencies
         run: |
           pip install --upgrade pip
-          pip install requests beautifulsoup4 playwright edge-tts
-          playwright install --with-deps chromium || true
+          pip install requests edge-tts beautifulsoup4
 
       - name: 5. Execute OS Engine
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK || secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           COMMAND_INPUT: ${{ github.event.inputs.command }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
-          # Agar command make_video ho ya koi bhi topic diya ho, toh Video Maker chale
-          if [ "${{ github.event.inputs.command }}" = "make_video" ] || [ -n "${{ github.event.inputs.boss_order }}" ]; then
+          if [ "$COMMAND_INPUT" = "make_video" ] || [ -n "$BOSS_ORDER" ]; then
             echo "[*] Triggering Video Maker Engine..."
-            python video_maker.py "${{ github.event.inputs.boss_order }}"
-          elif [ "${{ github.event.inputs.command }}" = "edit_video" ]; then
+            python video_maker.py
+          elif [ "$COMMAND_INPUT" = "edit_video" ]; then
             echo "[*] Triggering Video Editor Engine..."
             python video_editor.py
           else
-            echo "[*] Running Daily Agency OS Hunting & Marking..."
+            echo "[*] Running Daily Agency OS..."
             python scraper.py || true
             python ai_os.py || true
             python commander.py || true
