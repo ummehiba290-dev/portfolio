@@ -13,6 +13,7 @@ on:
         options:
           - 'daily_work'
           - 'make_video'
+          - 'edit_video'
           - 'email_only'
           - 'research_trends'
           - 'video_plan'
@@ -88,20 +89,27 @@ jobs:
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python video_maker.py
 
-      - name: 6. WhatsApp Outreach Agent
+      - name: 6. Video Editor Agent (Edit Raw Uploaded Video)
+        if: github.event.inputs.command == 'edit_video' || contains(github.event.inputs.boss_order, 'edit') || contains(github.event.inputs.boss_order, 'reels')
+        env:
+          VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
+          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
+        run: python video_editor.py
+
+      - name: 7. WhatsApp Outreach Agent
         if: contains(github.event.inputs.boss_order, 'whatsapp')
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
         run: python whatsapp_agent.py
 
-      - name: 7. Strategist Agent (Self-Audit & Fixes)
+      - name: 8. Strategist Agent (Self-Audit & Fixes)
         if: github.event.inputs.command == 'daily_work' || contains(github.event.inputs.boss_order, 'fix') || contains(github.event.inputs.boss_order, 'YES') || github.event_name == 'schedule'
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python strategist.py
 
-      - name: 8. Commander (Daily Boss Report)
+      - name: 9. Commander (Daily Boss Report)
         if: always()
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
@@ -112,6 +120,6 @@ jobs:
         run: |
           git config --global user.name "UmmeHiba-AI-Bot"
           git config --global user.email "bot@ummehibatech.com"
-          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md final_video.mp4 || true
+          git add leads_db.json tasks.json video_scripts.md whatsapp_list.md final_video.mp4 final_edited.mp4 || true
           git commit -m "Auto-update database, scripts and videos [skip ci]" || echo "No changes to commit"
           git push || echo "Push failed or nothing to push"
