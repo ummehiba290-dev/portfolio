@@ -2,7 +2,7 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *' # Har 2 ghante baad poori company auto-pilot par chalegi
+    - cron: '0 */2 * * *'
   workflow_dispatch:
     inputs:
       action_type:
@@ -11,14 +11,10 @@ on:
         default: 'meeting'
         type: choice
         options:
-          - meeting           # Live Conference Call (Sab agents hazir honge aur baat karenge)
-          - run_company       # 24/7 Full Company Auto-Pilot (Hunt, Outreach, WhatsApp, Report)
-          - make_video        # Documentary Video Render Karein
-          - edit_video        # Uploaded Mobile Video Edit Karein
-      boss_talk:
-        description: 'Boss ka Sawal ya Order (Agents meeting mein iska jawab denge):'
-        required: false
-        default: 'Meeting shuru karo aur sab apna status batao!'
+          - meeting
+          - run_company
+          - make_video
+          - edit_video
 
 permissions:
   contents: write
@@ -35,7 +31,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 3. Install System FFmpeg & Audio Tools
+      - name: 3. Install System FFmpeg & Curl
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg curl
@@ -43,38 +39,23 @@ jobs:
       - name: 4. Install Dependencies
         run: |
           pip install --upgrade pip
-          pip install requests edge-tts beautifulsoup4
+          pip install requests edge-tts beautifulsoup4 pillow
 
-      - name: 5. Execute CEO Order
+      - name: 5. Execute Action
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK }}
           ACTION_TYPE: ${{ github.event.inputs.action_type }}
-          BOSS_TALK: ${{ github.event.inputs.boss_talk }}
         run: |
-          echo "=================================================="
-          echo "[*] CEO DIRECTIVE: $ACTION_TYPE"
-          echo "[*] BOSS WORDS: $BOSS_TALK"
-          echo "=================================================="
-
           if [ "$ACTION_TYPE" = "meeting" ]; then
-            echo "[+] Assembling Executive Boardroom Conference Call..."
-            python boardroom.py "$BOSS_TALK"
-
+            python boardroom_video.py
           elif [ "$ACTION_TYPE" = "make_video" ]; then
-            echo "[+] Video Maker Agent rendering documentary..."
-            python video_maker.py "$BOSS_TALK"
-
+            python video_maker.py
           elif [ "$ACTION_TYPE" = "edit_video" ]; then
-            echo "[+] 9:16 Reel Editor Agent active..."
             python video_editor.py
-
           else
-            echo "[+] 24/7 FULL AUTONOMOUS COMPANY CYCLE..."
             python researcher.py || true
             python scraper.py || true
             python whatsapp_agent.py || true
@@ -82,24 +63,20 @@ jobs:
             python commander.py || true
           fi
 
-      - name: 6. Save Video Deliverables (Artifacts)
+      - name: 6. Save Video Deliverables
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: generated-videos
+          name: meeting-videos
           path: |
             *.mp4
           if-no-files-found: ignore
 
-      - name: 7. Safe Sync Database State
+      - name: 7. Safe Git Sync
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
           git pull --rebase origin main || true
           git add leads_db.json memory.json *.txt *.md || true
-          if git diff --staged --quiet; then
-            echo "No database changes."
-          else
-            git commit -m "Auto sync agency state & leads [skip ci]"
-            git push origin main || echo "Git push skipped"
-          fi
+          git commit -m "Auto sync state [skip ci]" || echo "No changes"
+          git push origin main || echo "Git push skipped"
