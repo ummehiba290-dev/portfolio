@@ -1,5 +1,5 @@
 # VIDEO SCRIPTS
-BOSS ORDER: YES fix karo aur 5 viral video scripts banao
+BOSS ORDER: 
 
 1. I Built AI Company $0
 2. AI Receptionist Live Test

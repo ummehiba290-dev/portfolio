@@ -427,5 +427,301 @@
     "website": null,
     "status": "NO_EMAIL",
     "emailed_at": null
+  },
+  {
+    "name": "Dr. Paul's Dental Clinic Dubai",
+    "city": "Dubai UAE",
+    "email": "info@drpaulsme.com",
+    "phone": "+971 4 357 5783",
+    "website": "https://www.drpaulsdentalclinic.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:52"
+  },
+  {
+    "name": "Kings - Dental Center Karama Dubai",
+    "city": "Dubai UAE",
+    "email": "info@xcare.com",
+    "phone": "+971 58 522 6900",
+    "website": "http://kingsdentalcenter.ae/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:52"
+  },
+  {
+    "name": "Best Dentist Clinic - Dubai",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 4 251 7887",
+    "website": "https://www.bestdentist.ae/dental-clinic-in-al-rigga?utm_source=google&utm_medium=organic&utm_campaign=gbp_listing",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Kings Dental Center Satwa Dubai",
+    "city": "Dubai UAE",
+    "email": "info@xcare.com",
+    "phone": "+971 58 581 4585",
+    "website": "https://kingsdentalcenter.ae/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:52"
+  },
+  {
+    "name": "Exclusive Links Real Estate Brokers Dubai Marina",
+    "city": "Dubai UAE",
+    "email": "property@exclusie-links.com",
+    "phone": "+971 4 399 4937",
+    "website": "https://www.exclusive-links.com/?utm_source=localmaps&utm_medium=gbp&utm_campaign=Dubaimarina&utm_term=listing",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Dacha - Real Estate Agents in Dubai Marina",
+    "city": "Dubai UAE",
+    "email": "info@dacha.ae",
+    "phone": "+971 4 423 2006",
+    "website": "https://www.dacha.ae/contact/real-estate-agents-in-dubai-marina/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:53"
+  },
+  {
+    "name": "Exclusive Links Real Estate Brokers Dubai",
+    "city": "Dubai UAE",
+    "email": "property@exclusie-links.com",
+    "phone": "+971 4 399 4937",
+    "website": "https://www.exclusive-links.com/?utm_source=localmaps&utm_medium=gbp&utm_campaign=Dubai&utm_term=listing",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Takween Aldar - Real Estate Agency in Dubai",
+    "city": "Dubai UAE",
+    "email": "info@takweenaldar.com",
+    "phone": "+971 4 238 8227",
+    "website": "https://takweenaldar.ae/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:53"
+  },
+  {
+    "name": "Harbor Real Estate Broker LLC",
+    "city": "Dubai UAE",
+    "email": "info@harbordubai.com",
+    "phone": "+971 4 325 1616",
+    "website": "https://www.harbordubai.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:53"
+  },
+  {
+    "name": "Homes 4 Life Real Estate Broker LLC",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 56 818 8620",
+    "website": "https://homes4life.ae/",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "White & Co Real Estate LLC",
+    "city": "Dubai UAE",
+    "email": "carla.desilvo@finsburywealth.com",
+    "phone": "+971 4 876 2333",
+    "website": "https://www.whiteandcogroup.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:53"
+  },
+  {
+    "name": "Christie’s International Real Estate Dubai",
+    "city": "Dubai UAE",
+    "email": "info@christiesrealestatedubai.com",
+    "phone": "+971 4 425 2780",
+    "website": "https://christiesrealestatedubai.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 13:53"
+  },
+  {
+    "name": "The Beauty House Dubai",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Sisters Beauty Lounge Hair Salon - Dubai Mall",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "WOW Beauty Salon - Dubai Mall, LG Floor near Cinema Parking",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Fateli Beauty Salon",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Ruhee Beauty Concierge - Home Service Salon",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Curve Beauty Salon",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Acorn Estate Agents and Letting Agents in London Bridge",
+    "city": "London UK",
+    "email": null,
+    "phone": "+44 20 7089 6565",
+    "website": "https://www.acorngroup.co.uk/our-offices/estate-agents-in-london-bridge?utm_source=localmaps&utm_medium=gbp&utm_campaign=gmb_london_bridge",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Dolce Vita | Luxury Real Estate London",
+    "city": "London UK",
+    "email": "contact@dolcevita.vip",
+    "phone": "+44 20 8870 5665",
+    "website": "https://dolcevita.vip/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Dexters London Bridge Estate Agent",
+    "city": "London UK",
+    "email": null,
+    "phone": "+44 20 7650 5100",
+    "website": "https://www.dexters.co.uk/contact-us/our-offices/london-bridge",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Real Estate Agents London",
+    "city": "London UK",
+    "email": "info@realestateagentslondon.co.uk",
+    "phone": "+44 20 7055 0441",
+    "website": "https://realestateagentslondon.co.uk/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "London Estates",
+    "city": "London UK",
+    "email": "office@londonestates.net",
+    "phone": "+44 20 8741 8485",
+    "website": "https://www.london-estates.net/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Grange London Limited",
+    "city": "London UK",
+    "email": "info@grange.london",
+    "phone": "+44 7700 103209",
+    "website": "http://www.grange.london/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Circa London Southwark Estate Agents",
+    "city": "London UK",
+    "email": null,
+    "phone": "+44 20 3137 7877",
+    "website": "http://www.circalondon.com/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Story of Home",
+    "city": "London UK",
+    "email": "hello@storyofhome.co.uk",
+    "phone": "+44 20 7867 3999",
+    "website": "http://www.storyofhome.co.uk/",
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Fox and Jane Salon",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Bleu Ciel Hair Salon",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Tribeca Hair Studio NYC",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Mott NYC",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "Bon Bon Salon",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
+  },
+  {
+    "name": "NEWHAIR NYC",
+    "city": "New York USA",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "NEW",
+    "emailed_at": null
   }
 ]
