@@ -18,7 +18,6 @@ PORTFOLIO_LINK = os.getenv("PORTFOLIO_LINK", "https://ummehiba290-dev.github.io/
 
 DB_FILE = "leads_db.json"
 
-# Strict Dummy / Fake Email Blacklist
 BANNED_EMAIL_DOMAINS = [
     "domain.com", "example.com", "test.com", "email.com", "yoursite.com",
     "yourdomain.com", "company.com", "sample.com", "wixpress.com", "sentry.io",
@@ -57,7 +56,6 @@ def send_discord_log(title, desc, color=3066993):
         pass
 
 def is_domain_live(domain):
-    """Check if domain actually exists on DNS servers (Prevents NXDOMAIN bounces)"""
     try:
         socket.setdefaulttimeout(3)
         socket.gethostbyname(domain)
@@ -70,32 +68,26 @@ def is_valid_business_email(target_email):
         return False
     target = target_email.lower().strip()
     
-    # Check banned prefixes
     for pre in BANNED_EMAIL_PREFIXES:
         if target.startswith(pre):
             return False
             
-    # Check banned domains
     for dom in BANNED_EMAIL_DOMAINS:
         if target.endswith(f"@{dom}") or f"@{dom}" in target:
             return False
             
-    # Check fake extensions
     if any(target.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]):
         return False
 
-    # Live DNS Check (Verifies domain exists)
     try:
         domain_part = target.split("@")[1].strip()
         if not is_domain_live(domain_part):
-            print(f"[-] Domain not found on DNS: {domain_part} (Skipping fake/dead email)")
             return False
     except Exception:
         return False
         
     return True
 
-# 1. SEND COLD PITCH
 def send_cold_email(to_email, business_name, city):
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
         return False
@@ -127,10 +119,9 @@ UMMEHIBA TECH
         server.quit()
         return True
     except Exception as e:
-        print(f"SMTP Error sending to {to_email}: {e}")
+        print(f"SMTP Error: {e}")
         return False
 
-# 2. AUTO-CLOSER & INBOX MONITOR
 def check_inbox_and_reply(leads):
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
         return
@@ -175,25 +166,28 @@ def check_inbox_and_reply(leads):
                     if not raw_from:
                         continue
 
-                    print(f"📥 New client message from {raw_from}: {body[:80]}...")
-
-                    # AI Auto-Closer
+                    # STRICT PRICING RULES (KAAM KE LEHAZ SE RATES)
                     if GEMINI_KEY:
                         prompt = f"""
-                        You are the Senior Closer at UMMEHIBA TECH (Web & AI Receptionist Agency).
+                        You are the Senior Executive Closer at UMMEHIBA TECH.
                         Client Email: "{raw_from}"
                         Client Message: "{body}"
                         
-                        Agency Rules:
-                        1. Package: Website + 24/7 AI Receptionist is $549 (Single fee, no hidden charge).
-                        2. No phone/video calls! We close 100% via text & live demo.
-                        3. Demo Link: {PORTFOLIO_LINK}
-                        4. If client says YES or asks HOW TO PAY, state: 'Please confirm and our accounts manager will provide the official direct transfer invoice.'
+                        CRITICAL PRICING & SCOPE RULES:
+                        1. STANDARD CLINIC/BUSINESS WEBSITE (5 Pages + AI Booking): $549.
+                        2. FULL E-COMMERCE / SELLING PRODUCTS / SHOPPING CART: $1,200 to $1,800.
+                        3. CUSTOM ENTERPRISE SOFTWARE / PORTAL / APP: $2,500 to $4,500+.
+                        NEVER quote cheap $549 if the client wants an e-commerce store or custom database!
                         
-                        Respond in JSON:
+                        4. NO CALLS/MEETINGS: We close 100% via written scope & live demo link: {PORTFOLIO_LINK}
+                        5. If client is ready to pay standard scope, set is_ready_to_pay to true.
+                        6. If client wants high-ticket custom/ecommerce work, set is_high_ticket to true.
+
+                        Respond in STRICT JSON:
                         {{
-                            "reply_text": "Professional, concise 3-line email response",
-                            "is_ready_to_pay": true/false
+                            "reply_text": "Polite, authoritative 3-line email response tailored exactly to the scope above",
+                            "is_ready_to_pay": true/false,
+                            "is_high_ticket": true/false
                         }}
                         """
                         try:
@@ -204,7 +198,6 @@ def check_inbox_and_reply(leads):
                                 clean = re.sub(r'```json\s*|\s*```', '', raw_ai).strip()
                                 ai_res = json.loads(clean)
                                 
-                                # Send Reply
                                 reply_msg = MIMEText(ai_res.get("reply_text", ""), "plain", "utf-8")
                                 reply_msg["Subject"] = f"Re: {subject}"
                                 reply_msg["From"] = f"UMMEHIBA TECH <{GMAIL_USER}>"
@@ -215,7 +208,13 @@ def check_inbox_and_reply(leads):
                                 srv.send_message(reply_msg)
                                 srv.quit()
 
-                                if ai_res.get("is_ready_to_pay"):
+                                if ai_res.get("is_high_ticket"):
+                                    send_discord_log(
+                                        "💎 HIGH-TICKET CUSTOM INQUIRY DETECTED!",
+                                        f"**Client:** {raw_from}\n**Message:** {body}\n\n**Action:** Client wants custom/e-commerce. Rate is high-ticket ($1,200 - $3,500+). Consult developer before final invoice.",
+                                        color=15844367
+                                    )
+                                elif ai_res.get("is_ready_to_pay"):
                                     send_discord_log(
                                         "🚨 @everyone CLIENT READY TO PAY!",
                                         f"**Client:** {raw_from}\n**Message:** {body}\n\n**Action:** Send Payment Details / Wise Link Now!",
@@ -238,7 +237,6 @@ def main():
     print("🚀 Running AI OS (Email Marketer & Auto Closer)...")
     leads = load_db()
     
-    # 1. Process Unsent Leads (Max 8 per run)
     sent_in_this_round = 0
     for lead in leads:
         if sent_in_this_round >= 8:
@@ -251,7 +249,6 @@ def main():
             b_name = lead.get("name", "Business Owner")
             city = lead.get("city", "Dubai")
             
-            print(f"📤 Sending cold pitch to: {target_email} ({b_name})")
             if send_cold_email(target_email, b_name, city):
                 lead["status"] = "EMAILED"
                 lead["last_contact"] = time.strftime("%Y-%m-%d %H:%M")
@@ -261,8 +258,6 @@ def main():
             lead["status"] = "INVALID_EMAIL"
 
     save_db(leads)
-    
-    # 2. Check Inbox and Close Deals
     check_inbox_and_reply(leads)
     print("AI OS cycle complete.")
 
