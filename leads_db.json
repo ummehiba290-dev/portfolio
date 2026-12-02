@@ -774,7 +774,7 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -783,7 +783,7 @@
     "email": null,
     "phone": "+44 20 7724 4724",
     "website": "https://www.astonchase.com/",
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   },
   {
@@ -792,8 +792,9 @@
     "email": "hello@hudsonsproperty.com",
     "phone": "+44 20 7323 2277",
     "website": "https://www.hudsonsproperty.com/?utm_source=Google%20My%20Business&utm_medium=Website",
-    "status": "NEW",
-    "emailed_at": null
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 16:15"
   },
   {
     "name": "Shear Bliss NYC Salon",
@@ -801,7 +802,71 @@
     "email": null,
     "phone": "",
     "website": null,
-    "status": "NEW",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Family Dental Clinic",
+    "city": "Dubai UAE",
+    "email": "john@doe.com",
+    "phone": "+971 52 404 7766",
+    "website": "http://www.familydentaluae.com/",
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Best Dental Clinic LLC in Dubai - Teeth Cleaning AED99 - Al Karama (Br)",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "+971 4 379 5388",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "HERMOSA MEDICAL CENTER",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "Beverly Hills Wellness & Aesthetic Clinic - Palm Jumeirah",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "SKIN111 Aesthetic, Medical & Wellness Clinic",
+    "city": "Dubai UAE",
+    "email": null,
+    "phone": "",
+    "website": null,
+    "status": "INVALID_EMAIL",
+    "emailed_at": null
+  },
+  {
+    "name": "District Real Estate",
+    "city": "Dubai UAE",
+    "email": "info@districtuae.com",
+    "phone": "+971 4 880 0373",
+    "website": "https://www.districtuae.com/",
+    "status": "EMAILED",
+    "emailed_at": null,
+    "last_contact": "2026-12-02 16:15"
+  },
+  {
+    "name": "99Home Ltd - Sutton",
+    "city": "London UK",
+    "email": null,
+    "phone": "",
+    "website": "/aclk?sa=L&ai=DChsSEwiNqpqRj7WYAxVnREcBHY17GgMYACICCAEQABoCcXU&co=1&ase=2&gclid=EAIaIQobChMIjaqakY-1mAMVZ0RHAR2NexoDEBAYASAAEgL2n_D_BwE&cid=CAASuwHkaHDxVqfsi3Bi_hcmI0S6rtvqeukcMHKBvxcSeJx_y7xlfhbTdPYPys3sNMXTmjdsQ68x3_TWFsIQnuqOrC1xjTOlZ6cxPjiKbMymHOEso56EDjgst0UzRk6lOjBKEpDqk8c8ofF0N2wAA6Jk6n63JL_NHpIEkd9byCByVAVZv105-QjYMnilomcwb9EyOdmVDcUlFFKV_KEwiUrZih-SvkuybTA-a7leDi1CumXhtiqiPlojJFxxH4vP&cce=2&category=acrcp_v1_33&sig=AOD64_1QG1x41BuZTvan4z1x6hHXeqnheA&adurl&rct=j&q&ctype=99&nis=5",
+    "status": "INVALID_EMAIL",
     "emailed_at": null
   }
 ]

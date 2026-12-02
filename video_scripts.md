@@ -1,5 +1,5 @@
 # VIDEO SCRIPTS
-BOSS ORDER:  Taj Mahal mysterious facts and dark secrets, cinematic 3D documentary video banao
+BOSS ORDER: 
 
 1. I Built AI Company $0
 2. AI Receptionist Live Test
