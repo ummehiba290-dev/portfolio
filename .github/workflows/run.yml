@@ -2,27 +2,23 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *' # Har 2 ghante baad poori agency ka auto hunt cycle
+    - cron: '0 */2 * * *' # Har 2 ghante baad poori company auto-pilot par chalegi
   workflow_dispatch:
     inputs:
-      command:
-        description: 'Kaunsa agent ya kaam chalana hai?'
+      action_type:
+        description: 'CEO Order:'
         required: true
-        default: 'daily_work'
+        default: 'meeting'
         type: choice
         options:
-          - daily_work
-          - make_video
-          - edit_video
-          - hunt_leads
-          - send_pitches
-          - whatsapp_list
-          - research_topics
-          - boss_report
-      boss_order:
-        description: 'Video Topic ya Custom Hidayat (Agar koi khas topic/order ho)'
+          - meeting           # Live Conference Call (Sab agents hazir honge aur baat karenge)
+          - run_company       # 24/7 Full Company Auto-Pilot (Hunt, Outreach, WhatsApp, Report)
+          - make_video        # Documentary Video Render Karein
+          - edit_video        # Uploaded Mobile Video Edit Karein
+      boss_talk:
+        description: 'Boss ka Sawal ya Order (Agents meeting mein iska jawab denge):'
         required: false
-        default: ''
+        default: 'Meeting shuru karo aur sab apna status batao!'
 
 permissions:
   contents: write
@@ -49,7 +45,7 @@ jobs:
           pip install --upgrade pip
           pip install requests edge-tts beautifulsoup4
 
-      - name: 5. Execute Selected Agent Task
+      - name: 5. Execute CEO Order
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
@@ -57,72 +53,34 @@ jobs:
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          COMMAND_INPUT: ${{ github.event.inputs.command }}
-          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
+          ACTION_TYPE: ${{ github.event.inputs.action_type }}
+          BOSS_TALK: ${{ github.event.inputs.boss_talk }}
         run: |
           echo "=================================================="
-          echo "[*] AGENT TRIGGERED: $COMMAND_INPUT"
-          echo "[*] BOSS ORDER: $BOSS_ORDER"
+          echo "[*] CEO DIRECTIVE: $ACTION_TYPE"
+          echo "[*] BOSS WORDS: $BOSS_TALK"
           echo "=================================================="
 
-          case "$COMMAND_INPUT" in
-            "make_video")
-              echo "[+] Video Maker Agent running..."
-              python video_maker.py "$BOSS_ORDER"
-              ;;
+          if [ "$ACTION_TYPE" = "meeting" ]; then
+            echo "[+] Assembling Executive Boardroom Conference Call..."
+            python boardroom.py "$BOSS_TALK"
 
-            "edit_video")
-              echo "[+] 9:16 Video Editor Agent running..."
-              python video_editor.py
-              ;;
+          elif [ "$ACTION_TYPE" = "make_video" ]; then
+            echo "[+] Video Maker Agent rendering documentary..."
+            python video_maker.py "$BOSS_TALK"
 
-            "hunt_leads")
-              echo "[+] Hunter Agent searching new global clients..."
-              python scraper.py
-              python commander.py
-              ;;
+          elif [ "$ACTION_TYPE" = "edit_video" ]; then
+            echo "[+] 9:16 Reel Editor Agent active..."
+            python video_editor.py
 
-            "send_pitches")
-              echo "[+] Closer Agent sending tailored proposals..."
-              python ai_os.py
-              python commander.py
-              ;;
-
-            "whatsapp_list")
-              echo "[+] WhatsApp Pipeline Agent formatting 1-click links..."
-              python whatsapp_agent.py
-              ;;
-
-            "research_topics")
-              echo "[+] Research & Video Strategy Team drafting scripts..."
-              python researcher.py || true
-              python video_team.py || true
-              ;;
-
-            "boss_report")
-              echo "[+] Commander generating instant executive report..."
-              python commander.py
-              ;;
-
-            "daily_work"|*)
-              echo "[+] RUNNING COMPLETE AGENCY OS (ALL AGENTS)..."
-              echo "--- Step A: Research & Strategy ---"
-              python researcher.py || true
-              python video_team.py || true
-              
-              echo "--- Step B: Lead Hunter ---"
-              python scraper.py || true
-              
-              echo "--- Step C: WhatsApp Formatter ---"
-              python whatsapp_agent.py || true
-              
-              echo "--- Step D: Cold Pitch Closer ---"
-              python ai_os.py || true
-              
-              echo "--- Step E: Executive Boss Report ---"
-              python commander.py || true
-              ;;
-          esac
+          else
+            echo "[+] 24/7 FULL AUTONOMOUS COMPANY CYCLE..."
+            python researcher.py || true
+            python scraper.py || true
+            python whatsapp_agent.py || true
+            python ai_os.py || true
+            python commander.py || true
+          fi
 
       - name: 6. Save Video Deliverables (Artifacts)
         uses: actions/upload-artifact@v4
