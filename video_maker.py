@@ -13,15 +13,11 @@ import edge_tts
 GEMINI_KEY = os.getenv("GEMINI_KEY", "").strip()
 
 def get_discord_webhook() -> str:
-    # Safely find the valid Discord webhook URL from environment
-    for key in ["DISCORD_BOSS_WEBHOOK", "DISCORD_WEBHOOK_URL", "DISCORD_WEBHOOK"]:
+    # Safely get webhook URL
+    for key in ["DISCORD_WEBHOOK", "DISCORD_BOSS_WEBHOOK", "DISCORD_WEBHOOK_URL", "SEC_HOOK_1", "SEC_HOOK_2", "SEC_HOOK_3"]:
         val = os.getenv(key, "").strip()
-        if val.startswith("https://discord.com/api/webhooks/"):
+        if "discord.com/api/webhooks" in val or "discordapp.com/api/webhooks" in val:
             return val
-    # Search all environment variables in case of alternate naming
-    for k, v in os.environ.items():
-        if isinstance(v, str) and v.startswith("https://discord.com/api/webhooks/"):
-            return v.strip()
     return ""
 
 DISCORD_WEBHOOK = get_discord_webhook()
@@ -34,26 +30,9 @@ def get_target_topic() -> str:
         return env_order
     return "Pyramids of Egypt alien secrets"
 
-def send_instant_discord_alert(topic: str):
-    if not DISCORD_WEBHOOK:
-        print("[!] Discord Webhook URL is missing or not starting with https://discord.com/api/webhooks/")
-        return
-    msg = {
-        "content": (
-            f"🎬 **VIDEO ENGINE ACTIVATED!**\n"
-            f"📌 **Topic:** `{topic}`\n"
-            f"⏳ **Status:** 3D Photorealistic scenes & narration render ho rahi hain... Agle 2 se 3 minute mein mukammal MP4 file yahan deliver ho jayegi!"
-        )
-    }
-    try:
-        requests.post(DISCORD_WEBHOOK, json=msg, timeout=15)
-        print("[+] Instant Discord start alert sent!")
-    except Exception as e:
-        print(f"[!] Discord start alert error (ignored): {e}")
-
 def call_gemini(prompt: str) -> str:
     if not GEMINI_KEY:
-        print("[!] GEMINI_KEY not found.")
+        print("[!] GEMINI_KEY missing.")
         return ""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
     payload = {
@@ -61,28 +40,26 @@ def call_gemini(prompt: str) -> str:
         "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1000}
     }
     try:
-        r = requests.post(url, json=payload, timeout=30)
+        r = requests.post(url, json=payload, timeout=25)
         data = r.json()
         return data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception as e:
-        print(f"[!] Gemini Error: {e}")
+        print(f"[!] Gemini call failed: {e}")
         return ""
 
 def generate_documentary_script(topic: str):
     prompt = f"""
-You are an award-winning documentary filmmaker.
 Create a short, captivating 4-scene documentary script about: "{topic}".
-
-Return ONLY a valid JSON array of 4 scenes with this EXACT schema:
+Return ONLY a valid JSON array of 4 scenes:
 [
   {{
     "scene_num": 1,
-    "narration": "Captivating voiceover sentence for scene 1 (approx 15 words).",
-    "image_prompt": "Cinematic 3D hyperrealistic render of {topic}, dramatic lighting, 8k octane render, no text, no watermark"
+    "narration": "Captivating voiceover sentence (approx 15 words).",
+    "image_prompt": "Cinematic 3D render of {topic}, dramatic lighting, 8k octane render, photorealistic, no text"
   }},
   ...
 ]
-Do not wrap in markdown or conversational text. Raw JSON array only.
+Raw JSON only. No markdown.
 """
     raw_response = call_gemini(prompt)
     if raw_response:
@@ -93,29 +70,28 @@ Do not wrap in markdown or conversational text. Raw JSON array only.
             if isinstance(scenes, list) and len(scenes) > 0:
                 return scenes
         except Exception as e:
-            print(f"[!] Script parse fallback: {e}")
-    
-    # Safe fallback script
+            print(f"[!] Fallback script used: {e}")
+            
     return [
         {
             "scene_num": 1,
-            "narration": f"For centuries, the mystery behind {topic} has baffled modern science and historians.",
-            "image_prompt": f"Ancient Egypt Great Pyramids at sunset, extraterrestrial constellations in sky, cinematic 8k photorealistic, no text"
+            "narration": f"For thousands of years, the Great Pyramids have concealed secrets that defy modern engineering.",
+            "image_prompt": "Ancient Egypt Great Pyramids at sunset, glowing extraterrestrial constellations, cinematic 8k photorealistic, no text"
         },
         {
             "scene_num": 2,
-            "narration": "Massive stone blocks carved with pinpoint laser precision that defies our best contemporary machinery.",
-            "image_prompt": "Futuristic technology building Egyptian pyramids, glowing hieroglyphics, hyperrealistic 8k render, no text"
+            "narration": "Massive megalithic blocks cut with mathematical precision impossible for primitive copper tools.",
+            "image_prompt": "High tech lasers carving stone pyramids in ancient Egypt, hyperrealistic 8k render, no text"
         },
         {
             "scene_num": 3,
-            "narration": "Perfect mathematical alignment with distant star systems suggests connections beyond our world.",
-            "image_prompt": "Pyramids aligning with Orion constellation, beam of light pointing to cosmos, 8k octane render, no text"
+            "narration": "Direct alignment with the Orion constellation hints at cosmic coordinates left by otherworldly visitors.",
+            "image_prompt": "Pyramids aligning with Orion belt stars, cosmic beam of light into deep space, 8k octane render, no text"
         },
         {
             "scene_num": 4,
-            "narration": "Are they mere tombs, or monuments left by an advanced ancient intelligence? The truth awaits.",
-            "image_prompt": "Mysterious golden glow emerging from inside pyramid chamber, cinematic lighting, photorealistic 8k, no text"
+            "narration": "As hidden chambers continue to be discovered, humanity draws closer to uncovering the ultimate truth.",
+            "image_prompt": "Futuristic golden artifact discovered inside deep pyramid secret chamber, cinematic lighting, 8k, no text"
         }
     ]
 
@@ -154,7 +130,7 @@ def download_pollinations_image(prompt: str, output_path: str):
         except Exception:
             time.sleep(1)
             
-    # Fallback solid cinematic background
+    # Fallback dark background
     subprocess.run([
         "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x0a0a14:s=1280x720:d=1",
         "-vframes", "1", output_path
@@ -185,6 +161,7 @@ def create_srt_file(text: str, duration: float, srt_path: str):
             f.write(f"{idx + 1}\n{fmt_time(start)} --> {fmt_time(end)}\n{chunk}\n\n")
 
 def render_scene(img_path: str, audio_path: str, srt_path: str, out_clip: str):
+    # Scale & center crop removes any bottom watermark
     vf_filter = (
         f"scale=1360:768,crop=1280:720:40:24,"
         f"subtitles={srt_path}:force_style='FontSize=22,Bold=1,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=35'"
@@ -201,8 +178,8 @@ def render_scene(img_path: str, audio_path: str, srt_path: str, out_clip: str):
     ]
     try:
         subprocess.run(cmd, check=True)
-    except Exception as e:
-        print(f"[!] Subtitle render failed ({e}), rendering clean video without subtitles...")
+    except Exception:
+        # Fallback without subtitle filter
         fallback_vf = "scale=1360:768,crop=1280:720:40:24"
         cmd_fallback = [
             "ffmpeg", "-y",
@@ -218,35 +195,35 @@ def render_scene(img_path: str, audio_path: str, srt_path: str, out_clip: str):
 
 def send_video_to_discord(video_path: str, topic: str, total_duration: float, scenes_count: int):
     if not DISCORD_WEBHOOK:
-        print("[!] No valid DISCORD_WEBHOOK found to deliver video.")
+        print("[!] DISCORD_WEBHOOK not found, skipping Discord upload.")
         return
         
     file_size_mb = os.path.getsize(video_path) / (1024 * 1024)
-    print(f"[*] Delivering video to Discord ({file_size_mb:.2f} MB)...")
+    print(f"[*] Uploading video to Discord ({file_size_mb:.2f} MB)...")
     
     content_msg = (
         f"🎬 **AI Documentary Video Rendered & Delivered!**\n"
         f"📌 **Topic:** `{topic}`\n"
         f"⏱️ **Duration:** `{total_duration:.1f}s` | 🎞️ **Scenes:** `{scenes_count}`\n"
-        f"✨ **Specs:** 3D Photorealistic Visuals, Christopher Voiceover, Dynamic Yellow Captions, 100% Watermark Free."
+        f"✨ **Specs:** 3D Photorealistic Visuals, Christopher Voiceover, Dynamic Yellow Captions, Watermark Free."
     )
     
     if file_size_mb < 24.5:
         try:
             with open(video_path, "rb") as f:
-                files = {"file": (f"documentary_{int(time.time())}.mp4", f, "video/mp4")}
+                files = {"file": ("documentary_output.mp4", f, "video/mp4")}
                 data = {"content": content_msg}
                 r = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
                 if r.status_code in [200, 204]:
-                    print("[✓] Video posted directly into Discord chat!")
+                    print("[✓] Video uploaded directly to Discord chat!")
                     return
         except Exception as e:
-            print(f"[!] Direct upload exception: {e}")
+            print(f"[!] Upload exception: {e}")
                 
-    # Fallback notification
+    # Fallback message
     try:
         payload = {"content": content_msg + f"\n📦 File size is {file_size_mb:.1f}MB (Saved in GitHub Artifacts)."}
-        requests.post(DISCORD_WEBHOOK, json=payload, timeout=15)
+        requests.post(DISCORD_WEBHOOK, json=payload, timeout=10)
     except Exception:
         pass
 
@@ -254,10 +231,8 @@ def main():
     topic = get_target_topic()
     print("=" * 50)
     print(f"[*] Starting Video Maker Engine for: {topic}")
-    print(f"[*] Detected Discord Webhook: {'YES' if DISCORD_WEBHOOK else 'NO'}")
+    print(f"[*] Discord Webhook Active: {'YES' if DISCORD_WEBHOOK else 'NO'}")
     print("=" * 50)
-    
-    send_instant_discord_alert(topic)
     
     scenes = generate_documentary_script(topic)
     print(f"[+] Loaded {len(scenes)} scenes.")
@@ -299,7 +274,7 @@ def main():
     
     send_video_to_discord(final_output, topic, total_duration, len(scenes))
     
-    # Cleanup
+    # Cleanup temp
     for i in range(1, len(scenes) + 1):
         for f in [f"temp_audio_{i}.mp3", f"temp_img_{i}.jpg", f"temp_sub_{i}.srt", f"temp_clip_{i}.mp4"]:
             if os.path.exists(f):
