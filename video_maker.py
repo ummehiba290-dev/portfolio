@@ -11,14 +11,22 @@ import asyncio
 import edge_tts
 
 GEMINI_KEY = os.getenv("GEMINI_KEY", "").strip()
-DISCORD_WEBHOOK = (
-    os.getenv("DISCORD_BOSS_WEBHOOK")
-    or os.getenv("DISCORD_WEBHOOK_URL")
-    or os.getenv("DISCORD_WEBHOOK")
-    or ""
-).strip()
 
-def get_target_topic():
+def get_discord_webhook() -> str:
+    # Safely find the valid Discord webhook URL from environment
+    for key in ["DISCORD_BOSS_WEBHOOK", "DISCORD_WEBHOOK_URL", "DISCORD_WEBHOOK"]:
+        val = os.getenv(key, "").strip()
+        if val.startswith("https://discord.com/api/webhooks/"):
+            return val
+    # Search all environment variables in case of alternate naming
+    for k, v in os.environ.items():
+        if isinstance(v, str) and v.startswith("https://discord.com/api/webhooks/"):
+            return v.strip()
+    return ""
+
+DISCORD_WEBHOOK = get_discord_webhook()
+
+def get_target_topic() -> str:
     if len(sys.argv) > 1 and sys.argv[1].strip():
         return sys.argv[1].strip()
     env_order = os.getenv("BOSS_ORDER", "").strip()
@@ -28,7 +36,7 @@ def get_target_topic():
 
 def send_instant_discord_alert(topic: str):
     if not DISCORD_WEBHOOK:
-        print("[!] Warning: Discord Webhook not configured.")
+        print("[!] Discord Webhook URL is missing or not starting with https://discord.com/api/webhooks/")
         return
     msg = {
         "content": (
@@ -41,7 +49,7 @@ def send_instant_discord_alert(topic: str):
         requests.post(DISCORD_WEBHOOK, json=msg, timeout=15)
         print("[+] Instant Discord start alert sent!")
     except Exception as e:
-        print(f"[!] Discord start alert failed: {e}")
+        print(f"[!] Discord start alert error (ignored): {e}")
 
 def call_gemini(prompt: str) -> str:
     if not GEMINI_KEY:
@@ -53,7 +61,7 @@ def call_gemini(prompt: str) -> str:
         "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1000}
     }
     try:
-        r = requests.post(url, json=payload, timeout=40)
+        r = requests.post(url, json=payload, timeout=30)
         data = r.json()
         return data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception as e:
@@ -77,25 +85,27 @@ Return ONLY a valid JSON array of 4 scenes with this EXACT schema:
 Do not wrap in markdown or conversational text. Raw JSON array only.
 """
     raw_response = call_gemini(prompt)
-    try:
-        cleaned = re.sub(r'```json\s*', '', raw_response)
-        cleaned = re.sub(r'```', '', cleaned).strip()
-        scenes = json.loads(cleaned)
-        if isinstance(scenes, list) and len(scenes) > 0:
-            return scenes
-    except Exception as e:
-        print(f"[!] Script parse fallback: {e}")
+    if raw_response:
+        try:
+            cleaned = re.sub(r'```json\s*', '', raw_response)
+            cleaned = re.sub(r'```', '', cleaned).strip()
+            scenes = json.loads(cleaned)
+            if isinstance(scenes, list) and len(scenes) > 0:
+                return scenes
+        except Exception as e:
+            print(f"[!] Script parse fallback: {e}")
     
+    # Safe fallback script
     return [
         {
             "scene_num": 1,
             "narration": f"For centuries, the mystery behind {topic} has baffled modern science and historians.",
-            "image_prompt": f"Ancient Egypt Great Pyramids at sunset, glowing extraterrestrial constellations in sky, cinematic 8k photorealistic, no text"
+            "image_prompt": f"Ancient Egypt Great Pyramids at sunset, extraterrestrial constellations in sky, cinematic 8k photorealistic, no text"
         },
         {
             "scene_num": 2,
             "narration": "Massive stone blocks carved with pinpoint laser precision that defies our best contemporary machinery.",
-            "image_prompt": "Futuristic ancient technology building Egyptian pyramids, glowing hieroglyphics, hyperrealistic 8k render, no text"
+            "image_prompt": "Futuristic technology building Egyptian pyramids, glowing hieroglyphics, hyperrealistic 8k render, no text"
         },
         {
             "scene_num": 3,
@@ -105,13 +115,17 @@ Do not wrap in markdown or conversational text. Raw JSON array only.
         {
             "scene_num": 4,
             "narration": "Are they mere tombs, or monuments left by an advanced ancient intelligence? The truth awaits.",
-            "image_prompt": "Mysterious golden glow emerging from inside pyramid chamber, cinematic cinematic lighting, photorealistic 8k, no text"
+            "image_prompt": "Mysterious golden glow emerging from inside pyramid chamber, cinematic lighting, photorealistic 8k, no text"
         }
     ]
 
 async def generate_voiceover(text: str, output_path: str):
-    communicate = edge_tts.Communicate(text, voice="en-US-ChristopherNeural", rate="+0%", pitch="+0Hz")
-    await communicate.save(output_path)
+    try:
+        communicate = edge_tts.Communicate(text, voice="en-US-ChristopherNeural", rate="+0%", pitch="+0Hz")
+        await communicate.save(output_path)
+    except Exception as e:
+        print(f"[!] Edge-TTS error, generating silent fallback: {e}")
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "5", output_path], check=False)
 
 def get_audio_duration(file_path: str) -> float:
     try:
@@ -130,15 +144,15 @@ def download_pollinations_image(prompt: str, output_path: str):
     seed = random.randint(1000, 999999)
     url = f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=720&nologo=true&seed={seed}"
     
-    for attempt in range(3):
+    for _ in range(2):
         try:
-            r = requests.get(url, timeout=30)
+            r = requests.get(url, timeout=20)
             if r.status_code == 200 and len(r.content) > 5000:
                 with open(output_path, "wb") as f:
                     f.write(r.content)
                 return True
         except Exception:
-            time.sleep(2)
+            time.sleep(1)
             
     # Fallback solid cinematic background
     subprocess.run([
@@ -185,11 +199,26 @@ def render_scene(img_path: str, audio_path: str, srt_path: str, out_clip: str):
         "-shortest",
         out_clip
     ]
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True)
+    except Exception as e:
+        print(f"[!] Subtitle render failed ({e}), rendering clean video without subtitles...")
+        fallback_vf = "scale=1360:768,crop=1280:720:40:24"
+        cmd_fallback = [
+            "ffmpeg", "-y",
+            "-loop", "1", "-i", img_path,
+            "-i", audio_path,
+            "-vf", fallback_vf,
+            "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-shortest",
+            out_clip
+        ]
+        subprocess.run(cmd_fallback, check=True)
 
 def send_video_to_discord(video_path: str, topic: str, total_duration: float, scenes_count: int):
     if not DISCORD_WEBHOOK:
-        print("[!] No DISCORD_WEBHOOK found to deliver video.")
+        print("[!] No valid DISCORD_WEBHOOK found to deliver video.")
         return
         
     file_size_mb = os.path.getsize(video_path) / (1024 * 1024)
@@ -203,24 +232,29 @@ def send_video_to_discord(video_path: str, topic: str, total_duration: float, sc
     )
     
     if file_size_mb < 24.5:
-        with open(video_path, "rb") as f:
-            files = {"file": (f"documentary_{int(time.time())}.mp4", f, "video/mp4")}
-            data = {"content": content_msg}
-            r = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
-            if r.status_code in [200, 204]:
-                print("[✓] Video posted directly into Discord chat!")
-                return
-            else:
-                print(f"[!] Discord upload error: {r.status_code} - {r.text}")
+        try:
+            with open(video_path, "rb") as f:
+                files = {"file": (f"documentary_{int(time.time())}.mp4", f, "video/mp4")}
+                data = {"content": content_msg}
+                r = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
+                if r.status_code in [200, 204]:
+                    print("[✓] Video posted directly into Discord chat!")
+                    return
+        except Exception as e:
+            print(f"[!] Direct upload exception: {e}")
                 
-    # Fallback message
-    payload = {"content": content_msg + f"\n📦 File size is {file_size_mb:.1f}MB (Saved in GitHub Artifacts)."}
-    requests.post(DISCORD_WEBHOOK, json=payload)
+    # Fallback notification
+    try:
+        payload = {"content": content_msg + f"\n📦 File size is {file_size_mb:.1f}MB (Saved in GitHub Artifacts)."}
+        requests.post(DISCORD_WEBHOOK, json=payload, timeout=15)
+    except Exception:
+        pass
 
 def main():
     topic = get_target_topic()
     print("=" * 50)
     print(f"[*] Starting Video Maker Engine for: {topic}")
+    print(f"[*] Detected Discord Webhook: {'YES' if DISCORD_WEBHOOK else 'NO'}")
     print("=" * 50)
     
     send_instant_discord_alert(topic)
