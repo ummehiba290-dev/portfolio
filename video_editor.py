@@ -48,14 +48,14 @@ def main():
         "-crf", "22",
         "-c:a", "aac",
         "-b:a", "192k",
-        "-af", "volume=1.5", # Voice boost
+        "-af", "volume=1.5",
         output_video
     ]
 
     try:
         res = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)
         if res.returncode == 0 and os.path.exists(output_video):
-            download_url = "https://github.com/ummehiba290-dev/portfolio/raw/main/final_edited.mp4"
+            view_url = "https://github.com/ummehiba290-dev/portfolio/blob/main/final_edited.mp4"
             success_msg = f"""**Sir, aapki video successfully edit ho gayi hai!** 🚀
 
 ✨ **Applied Edits:**
@@ -64,8 +64,9 @@ def main():
 • Boosted Vocal Audio Clarity (+50%).
 • No watermark, 100% Monetization Ready.
 
-🔗 **Download Edited Video:**
-[Click Here to Download final_edited.mp4]({download_url})
+🔗 **Watch & Download Edited Video:**
+[Click Here to Open & Download final_edited.mp4]({view_url})
+*(Note: Workflow finish hone par link foran live ho jata hai)*
 """
             print("Video edit complete!")
             send_discord("🎉 Video Editing Complete (Reels Ready)!", success_msg, color=3066993)
