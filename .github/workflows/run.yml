@@ -42,10 +42,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Install Python Dependencies
+      - name: Install Python Dependencies & Playwright
         run: |
           python -m pip install --upgrade pip
-          pip install requests beautifulsoup4 edge-tts
+          pip install requests beautifulsoup4 edge-tts playwright
+          playwright install --with-deps chromium
 
       - name: 1. Hunter Agent (Find Clients)
         if: github.event.inputs.command == 'daily_work' || github.event_name == 'schedule'
