@@ -1,5 +1,5 @@
 # VIDEO SCRIPTS
-BOSS ORDER: 
+BOSS ORDER: Pyramids of Egypt alien secrets pr video bana kr do 
 
 1. I Built AI Company $0
 2. AI Receptionist Live Test
