@@ -57,7 +57,7 @@ Portfolio: https://ummehiba290-dev.github.io/portfolio/
 
 def send_email_smtp(to_email: str, subject: str, body: str) -> bool:
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
-        print("[!] Gmail credentials missing.")
+        print("[!] Gmail credentials missing in environment.")
         return False
 
     msg = MIMEMultipart()
@@ -93,23 +93,29 @@ def main():
             print(f"[*] Reached safe session limit ({MAX_EMAILS_PER_RUN}). Stopping to protect Gmail.")
             break
 
-        email = lead.get("email", "").strip().lower()
-        if not email or "@" not in email:
+        # Safe extraction: prevents NoneType AttributeError
+        raw_email = lead.get("email")
+        email = str(raw_email or "").strip().lower()
+
+        if not email or "@" not in email or "." not in email.split("@")[-1]:
             continue
 
         # RULE 1: Agar pehle se email bheja ja chuka hai toh dobara HAR GIZ nahi bhejna
         if email in sent_history or lead.get("emailed") is True:
             if email not in sent_history:
-                sent_history[email] = {"count": 1, "last_sent": str(lead.get("emailed_at") or now.strftime("%Y-%m-%d %H:%M:%S"))}
+                sent_history[email] = {
+                    "count": 1,
+                    "last_sent": str(lead.get("emailed_at") or now.strftime("%Y-%m-%d %H:%M:%S"))
+                }
             continue
 
-        # RULE 2: Domain check
+        # RULE 2: Domain check taake bounce na ho
         if not is_domain_live(email):
             print(f"[!] Domain inactive for {email}, skipping.")
             continue
 
-        client_name = lead.get("name", "Business").split(" - ")[0].strip()
-        niche = lead.get("niche", "Clinic")
+        client_name = str(lead.get("name") or "Business").split(" - ")[0].split(" | ")[0].strip()
+        niche = str(lead.get("niche") or "Clinic").strip()
 
         print(f"[*] Pitching fresh lead: {client_name} <{email}>...")
         pitch = generate_pitch(client_name, niche)
