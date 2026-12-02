@@ -1,5 +1,4 @@
 name: UMMEHIBA TECH Autonomous OS
-
 on:
   schedule:
     - cron: '0 */2 * * *'
@@ -22,41 +21,34 @@ on:
         description: 'Special Instructions / Topic (Optional)'
         required: false
         default: ''
-
 jobs:
   run-agents:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
       - name: Install System Tools (FFmpeg)
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-
       - name: Install Python Dependencies & Playwright
         run: |
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4 edge-tts playwright
           playwright install --with-deps chromium
-
       - name: 1. Hunter Agent (Find Clients)
         if: github.event.inputs.command == 'daily_work' || github.event_name == 'schedule'
         env:
           WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
         run: python scraper.py
-
       - name: 2. Email Marketer & Auto Closer
         if: github.event.inputs.command == 'daily_work' || github.event.inputs.command == 'email_only' || github.event_name == 'schedule'
         env:
@@ -66,7 +58,6 @@ jobs:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
         run: python ai_os.py
-
       - name: 3. Research Agent (Viral Topics)
         if: github.event.inputs.command == 'daily_work' || github.event.inputs.command == 'research_trends' || contains(github.event.inputs.boss_order, 'research') || github.event_name == 'schedule'
         env:
@@ -74,7 +65,6 @@ jobs:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python researcher.py
-
       - name: 4. Video Team Agent (Scripts & Planning)
         if: github.event.inputs.command == 'daily_work' || github.event.inputs.command == 'video_plan' || contains(github.event.inputs.boss_order, 'video') || github.event_name == 'schedule'
         env:
@@ -82,7 +72,6 @@ jobs:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python video_team.py
-
       - name: 5. Video Maker (Render Real MP4 Video)
         if: github.event.inputs.command == 'make_video' || contains(github.event.inputs.boss_order, 'make_video') || contains(github.event.inputs.boss_order, 'video banao')
         env:
@@ -90,33 +79,35 @@ jobs:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python video_maker.py
-
       - name: 6. Video Editor Agent (Edit Raw Uploaded Video)
         if: github.event.inputs.command == 'edit_video' || contains(github.event.inputs.boss_order, 'edit') || contains(github.event.inputs.boss_order, 'reels')
         env:
           VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python video_editor.py
-
+      - name: Upload Edited Video (Direct Download)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-edited-video
+          path: final_edited.mp4
+          if-no-files-found: ignore
       - name: 7. WhatsApp Outreach Agent
         if: contains(github.event.inputs.boss_order, 'whatsapp')
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
         run: python whatsapp_agent.py
-
       - name: 8. Strategist Agent (Self-Audit & Fixes)
         if: github.event.inputs.command == 'daily_work' || contains(github.event.inputs.boss_order, 'fix') || contains(github.event.inputs.boss_order, 'YES') || github.event_name == 'schedule'
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: python strategist.py
-
       - name: 9. Commander (Daily Boss Report)
         if: always()
         env:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
         run: python commander.py
-
       - name: Commit & Save Database & Videos
         if: always()
         run: |
