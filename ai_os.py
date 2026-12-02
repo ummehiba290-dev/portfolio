@@ -1,188 +1,251 @@
-# -*- coding: utf-8 -*-
-import os, json, re, smtplib, imaplib, email, time, requests
+import os
+import re
+import json
+import time
+import email
+from email.header import decode_header
+import imaplib
+import smtplib
 from email.mime.text import MIMEText
-from datetime import datetime
+import requests
 
-GMAIL_USER = os.environ.get("GMAIL_USER", "")
-GMAIL_PASS = os.environ.get("GMAIL_APP_PASSWORD", "")
-GEMINI_KEY = os.environ.get("GEMINI_KEY", "")
-WEB_DISCORD = os.environ.get("WEB_DISCORD_WEBHOOK", "")
-PORTFOLIO_LINK = os.environ.get("PORTFOLIO_LINK", "")
+GMAIL_USER = os.getenv("GMAIL_USER")
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
+WEB_DISCORD = os.getenv("WEB_DISCORD_WEBHOOK")
+GEMINI_KEY = os.getenv("GEMINI_KEY")
+PORTFOLIO_LINK = os.getenv("PORTFOLIO_LINK", "https://ummehiba290-dev.github.io/portfolio/")
+
 DB_FILE = "leads_db.json"
 
-PRICING = "Business Website: $349 | Website + 24/7 AI Receptionist (Best Seller): $549 | E-Commerce / Custom App: $897"
+# Strict Dummy / Fake Email Blacklist
+BANNED_EMAIL_DOMAINS = [
+    "domain.com", "example.com", "test.com", "email.com", "yoursite.com",
+    "yourdomain.com", "company.com", "sample.com", "wixpress.com", "sentry.io",
+    "github.com", "google.com", "apple.com", "wordpress.org", "w3.org", "schema.org",
+    "cloudflare.com", "gravatar.com", "newfold.com", "outlook.com"
+]
+
+BANNED_EMAIL_PREFIXES = [
+    "user@", "name@", "test@", "admin@domain", "info@domain", "sample@", "example@"
+]
 
 def load_db():
     if os.path.exists(DB_FILE):
         try:
-            with open(DB_FILE, "r", encoding="utf-8") as f: return json.load(f)
-        except: return []
+            with open(DB_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
     return []
 
 def save_db(data):
-    with open(DB_FILE, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
+    with open(DB_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
-def send_discord(embed, ping=False):
-    if not WEB_DISCORD.startswith("http"): return
-    payload = {"embeds": [embed]}
-    if ping: payload["content"] = "@everyone 🚨 **DEAL CLOSED! CLIENT IS READY TO PAY — SEND YOUR ACCOUNT!**"
-    try: requests.post(WEB_DISCORD, json=payload, timeout=10)
-    except Exception as e: print(e)
-
-def find_email_online(name, city):
-    try:
-        q = f'"{name}" {city} email'
-        r = requests.get(f"https://www.bing.com/search?q={requests.utils.quote(q)}", headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
-        found = re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', r.text)
-        for e in found:
-            el = e.lower()
-            if not any(bad in el for bad in ["example", "sentry", "bing", "microsoft", "wix", "google", ".png", ".jpg"]):
-                return e
-    except: pass
-    return None
-
-def send_email(to_addr, subj, body):
-    msg = MIMEText(body)
-    msg["From"] = f"UMMEHIBA TECH <{GMAIL_USER}>"
-    msg["To"] = to_addr
-    msg["Subject"] = subj
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-        s.login(GMAIL_USER, GMAIL_PASS)
-        s.send_message(msg)
-
-def ai_sales_brain(client_msg):
-    fallback = ("QUESTION", "Client ne sawal pucha hai.", f"Thank you for reaching out!\n\nYou can test our Live Interactive AI Receptionist and view our packages right here: {PORTFOLIO_LINK}\n\nOur packages:\n• Modern Business Website: $349\n• Website + 24/7 AI Booking Agent: $549 (Most Popular)\n• Custom E-Commerce/Software: $897\n\nWhich package would you like us to set up for your business? Reply to let me know!")
-    if not GEMINI_KEY: return fallback
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
-    prompt = f"""You are the Autonomous AI Sales Executive for UMMEHIBA TECH.
-Live Demo & Portfolio: {PORTFOLIO_LINK}
-Official Pricing: {PRICING}
-Delivery Time: 4 Days.
-Client Email: {client_msg[:1200]}
-
-STRICT RULES:
-1. We work 100% asynchronously via email for rapid 4-day turnaround (NO phone/video calls). Direct them to test the live working AI demo on our site: {PORTFOLIO_LINK}
-2. Answer questions professionally, pitch the $549 Website + AI Agent combo, and ask which package they want to lock in.
-3. If client says they are READY TO BUY / PAY / WANT INVOICE / BANK DETAILS, classify intent as READY_TO_PAY. Otherwise QUESTION or NOT_INTERESTED.
-
-Return strictly JSON:
-{{"intent": "READY_TO_PAY" or "QUESTION" or "NOT_INTERESTED", "urdu_summary": "1 line Roman Urdu explanation", "auto_reply": "Polite email reply"}}"""
-    try:
-        res = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=15)
-        raw = res.json()["candidates"][0]["content"]["parts"][0]["text"].replace("```json", "").replace("```", "").strip()
-        data = json.loads(raw)
-        return data.get("intent", "QUESTION"), data.get("urdu_summary", ""), data.get("auto_reply", fallback[2])
-    except:
-        return fallback
-
-def run_os():
-    if not GMAIL_USER or not GMAIL_PASS:
-        print("Gmail credentials missing in Secrets.")
+def send_discord_log(title, desc, color=3066993):
+    if not WEB_DISCORD:
         return
+    embed = {
+        "title": title,
+        "description": desc,
+        "color": color
+    }
+    try:
+        requests.post(WEB_DISCORD, json={"embeds": [embed]}, timeout=10)
+    except Exception:
+        pass
 
-    db = load_db()
-    sent_count = 0
-    for lead in db:
-        if sent_count >= 8: break
-        if lead.get("status") == "NEW":
-            if not lead.get("email"):
-                lead["email"] = find_email_online(lead["name"], lead["city"])
-                if not lead["email"]:
-                    lead["status"] = "NO_EMAIL"
-                    continue
-            subj = f"Quick question for {lead['name']} (24/7 AI Booking + Website)"
-            body = (
-                f"Hello {lead['name']} Team,\n\n"
-                f"I noticed your business in {lead['city']} on Google Maps does not have an automated website with 24/7 online booking attached.\n\n"
-                f"At UMMEHIBA TECH, we build sleek websites integrated with a 24/7 AI Receptionist that answers customer questions and books appointments automatically.\n\n"
-                f"👉 Test our live interactive AI demo & see pricing here: {PORTFOLIO_LINK}\n\n"
-                f"Would you like us to set this up for {lead['name']} this week?\n\n"
-                f"Best regards,\nUMMEHIBA TECH\n(Reply STOP to opt out)"
-            )
-            try:
-                send_email(lead["email"], subj, body)
-                lead["status"] = "EMAILED"
-                lead["emailed_at"] = str(datetime.now())
-                sent_count += 1
-                time.sleep(4)
-            except Exception as e:
-                print(f"Send error: {e}")
+def is_valid_business_email(target_email):
+    if not target_email or "@" not in target_email:
+        return False
+    target = target_email.lower().strip()
+    
+    # Check banned prefixes
+    for pre in BANNED_EMAIL_PREFIXES:
+        if target.startswith(pre):
+            return False
+            
+    # Check banned domains
+    for dom in BANNED_EMAIL_DOMAINS:
+        if target.endswith(f"@{dom}") or f"@{dom}" in target:
+            return False
+            
+    # Check fake extensions
+    if any(target.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]):
+        return False
+        
+    return True
 
+# 1. SEND COLD PITCH
+def send_cold_email(to_email, business_name, city):
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        return False
+    
+    subject = f"Quick question for {business_name} (24/7 AI Booking + Website)"
+    body = f"""Hello {business_name} Team,
+
+I noticed your business in {city} on Google Maps does not have an automated website with 24/7 online booking attached.
+
+At UMMEHIBA TECH, we build sleek websites integrated with a 24/7 AI Receptionist that answers customer questions and books appointments automatically.
+
+🔗 Test our live interactive AI demo & see pricing here: {PORTFOLIO_LINK}
+
+Would you like us to set this up for {business_name} this week?
+
+Best regards,
+UMMEHIBA TECH
+(Reply STOP to opt out)
+"""
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = f"UMMEHIBA TECH <{GMAIL_USER}>"
+    msg["To"] = to_email
+
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        server.send_message(msg)
+        server.quit()
+        return True
+    except Exception as e:
+        print(f"SMTP Error sending to {to_email}: {e}")
+        return False
+
+# 2. AUTO-CLOSER & INBOX MONITOR
+def check_inbox_and_reply(leads):
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        return
     try:
         mail = imaplib.IMAP4_SSL("imap.gmail.com")
-        mail.login(GMAIL_USER, GMAIL_PASS)
-        mail.select("INBOX")
-        _, data = mail.search(None, '(UNSEEN)')
+        mail.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        mail.select("inbox")
 
-        # List of automated bot senders to completely ignore
+        status, messages = mail.search(None, "UNSEEN")
+        if status != "OK":
+            return
+
         ignored_senders = [
-            "noreply", "no-reply", "notification", "notifications",
-            "mailer-daemon", "postmaster", "google.com", "github.com",
-            "vercel.com", "alert", "security", "support@", GMAIL_USER.lower()
+            "noreply", "no-reply", "notification", "notifications", "mailer-daemon",
+            "postmaster", "google.com", "github.com", "vercel.com", "alert", "security", "newfold.com"
         ]
 
-        for num in data[0].split()[:10]:
-            _, msg_data = mail.fetch(num, '(RFC822)')
-            msg = email.message_from_bytes(msg_data[0][1])
-            sender = email.utils.parseaddr(msg.get("From", ""))[1]
-            subj = msg.get("Subject", "Re: Your Project")
+        for num in messages[0].split():
+            res, msg_data = mail.fetch(num, "(RFC822)")
+            for response in msg_data:
+                if isinstance(response, tuple):
+                    msg = email.message_from_bytes(response[1])
+                    sender = msg.get("From", "")
+                    subject, encoding = decode_header(msg.get("Subject", ""))[0]
+                    if isinstance(subject, bytes):
+                        subject = subject.decode(encoding if encoding else "utf-8", errors="ignore")
 
-            # Ignore system, bot, and verification emails
-            if any(b in sender.lower() for b in ignored_senders):
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+                    sender_lower = sender.lower()
+                    if any(x in sender_lower for x in ignored_senders):
+                        continue
 
-            body = ""
-            if msg.is_multipart():
-                for part in msg.walk():
-                    if part.get_content_type() == "text/plain":
-                        body = part.get_payload(decode=True).decode(errors="ignore")
-                        break
-            else:
-                body = msg.get_payload(decode=True).decode(errors="ignore")
+                    body = ""
+                    if msg.is_multipart():
+                        for part in msg.walk():
+                            if part.get_content_type() == "text/plain":
+                                body = part.get_payload(decode=True).decode(errors="ignore")
+                                break
+                    else:
+                        body = msg.get_payload(decode=True).decode(errors="ignore")
 
-            if any(w in body.lower() for w in ["stop", "unsubscribe", "remove me"]):
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+                    raw_from = email.utils.parseaddr(sender)[1]
+                    if not raw_from:
+                        continue
 
-            intent, urdu, reply_text = ai_sales_brain(body)
-            if intent == "NOT_INTERESTED":
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+                    print(f"📥 New client message from {raw_from}: {body[:80]}...")
 
-            if intent == "READY_TO_PAY" or any(k in body.lower() for k in ["ready to pay", "send invoice", "bank details", "how do i pay"]):
-                hold_msg = "Fantastic! We are locking in your project slot. Our billing director is sending your official payment details right now so we can begin immediately."
-                send_email(sender, f"Re: {subj}", hold_msg)
-                embed = {
-                    "title": "💰 DEAL CLOSED! CLIENT MAN GAYA — SEND ACCOUNT!",
-                    "color": 15158332,
-                    "fields": [
-                        {"name": "👤 Client Email", "value": sender, "inline": False},
-                        {"name": "🇵🇰 Client Ne Kya Kaha?", "value": urdu or body[:250], "inline": False},
-                        {"name": "⚡ Aapka Kaam", "value": f"Apne Gmail se `{sender}` ko apna Wise/Bank Account bhej dein!", "inline": False}
-                    ]
-                }
-                send_discord(embed, ping=True)
-            else:
-                send_email(sender, f"Re: {subj}", reply_text)
-                embed = {
-                    "title": "🤖 AI AGENT AUTO-REPLIED TO CLIENT!",
-                    "color": 3066993,
-                    "fields": [
-                        {"name": "👤 Client", "value": sender, "inline": False},
-                        {"name": "🇵🇰 Client Ka Sawal", "value": urdu or body[:200], "inline": False},
-                        {"name": "✅ Agent Ne Khud Jawab Bhej Diya", "value": f"```{reply_text[:500]}```", "inline": False}
-                    ]
-                }
-                send_discord(embed, ping=False)
+                    # AI Auto-Closer
+                    if GEMINI_KEY:
+                        prompt = f"""
+                        You are the Senior Closer at UMMEHIBA TECH (Web & AI Receptionist Agency).
+                        Client Email: "{raw_from}"
+                        Client Message: "{body}"
+                        
+                        Agency Rules:
+                        1. Package: Website + 24/7 AI Receptionist is $549 (Single fee, no hidden charge).
+                        2. No phone/video calls! We close 100% via text & live demo.
+                        3. Demo Link: {PORTFOLIO_LINK}
+                        4. If client says YES or asks HOW TO PAY, state: 'Please confirm and our accounts manager will provide the official direct transfer invoice.'
+                        
+                        Respond in JSON:
+                        {{
+                            "reply_text": "Professional, concise 3-line email response",
+                            "is_ready_to_pay": true/false
+                        }}
+                        """
+                        try:
+                            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+                            resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=12)
+                            if resp.status_code == 200:
+                                raw_ai = resp.json()['candidates'][0]['content']['parts'][0]['text']
+                                clean = re.sub(r'```json\s*|\s*```', '', raw_ai).strip()
+                                ai_res = json.loads(clean)
+                                
+                                # Send Reply
+                                reply_msg = MIMEText(ai_res.get("reply_text", ""), "plain", "utf-8")
+                                reply_msg["Subject"] = f"Re: {subject}"
+                                reply_msg["From"] = f"UMMEHIBA TECH <{GMAIL_USER}>"
+                                reply_msg["To"] = raw_from
 
-            mail.store(num, '+FLAGS', '\\Seen')
+                                srv = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+                                srv.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+                                srv.send_message(reply_msg)
+                                srv.quit()
+
+                                if ai_res.get("is_ready_to_pay"):
+                                    send_discord_log(
+                                        "🚨 @everyone CLIENT READY TO PAY!",
+                                        f"**Client:** {raw_from}\n**Message:** {body}\n\n**Action:** Send Payment Details / Wise Link Now!",
+                                        color=15158332
+                                    )
+                                else:
+                                    send_discord_log(
+                                        "💬 Auto-Replied to Client Inquiry",
+                                        f"**To:** {raw_from}\n**Replied:** {ai_res.get('reply_text')}",
+                                        color=3447003
+                                    )
+                        except Exception as e:
+                            print(f"Closer error: {e}")
+        mail.close()
         mail.logout()
     except Exception as e:
-        print(f"Inbox error: {e}")
+        print(f"IMAP Error: {e}")
 
-    save_db(db)
+def main():
+    print("🚀 Running AI OS (Email Marketer & Auto Closer)...")
+    leads = load_db()
+    
+    # 1. Process Unsent Leads (Max 8 per run)
+    sent_in_this_round = 0
+    for lead in leads:
+        if sent_in_this_round >= 8:
+            break
+        
+        status = lead.get("status", "NEW")
+        target_email = lead.get("email", "")
+        
+        if status == "NEW" and is_valid_business_email(target_email):
+            b_name = lead.get("name", "Business Owner")
+            city = lead.get("city", "Dubai")
+            
+            print(f"📤 Sending cold pitch to: {target_email} ({b_name})")
+            if send_cold_email(target_email, b_name, city):
+                lead["status"] = "EMAILED"
+                lead["last_contact"] = time.strftime("%Y-%m-%d %H:%M")
+                sent_in_this_round += 1
+                time.sleep(2)
+        elif status == "NEW" and not is_valid_business_email(target_email):
+            lead["status"] = "INVALID_EMAIL"
+
+    save_db(leads)
+    
+    # 2. Check Inbox and Close Deals
+    check_inbox_and_reply(leads)
+    print("AI OS cycle complete.")
 
 if __name__ == "__main__":
-    run_os()
+    main()
