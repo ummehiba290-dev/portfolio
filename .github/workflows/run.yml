@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action_type:
-        description: 'CEO Order:'
+        description: 'Order:'
         required: true
         default: 'meeting'
         type: choice
@@ -14,7 +14,6 @@ on:
           - meeting
           - run_company
           - make_video
-          - edit_video
 
 permissions:
   contents: write
@@ -26,57 +25,48 @@ jobs:
       - name: 1. Checkout Repository
         uses: actions/checkout@v4
 
-      - name: 2. Setup Python Environment
+      - name: 2. Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: 3. Install System FFmpeg & Curl
+      - name: 3. Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg curl
+          sudo apt-get install -y ffmpeg
 
       - name: 4. Install Dependencies
         run: |
           pip install --upgrade pip
-          pip install requests edge-tts beautifulsoup4 pillow
+          pip install requests edge-tts pillow beautifulsoup4
 
-      - name: 5. Execute Action
+      - name: 5. Render Exact Conference Meeting Video
         env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          GMAIL_USER: ${{ secrets.GMAIL_USER }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK }}
           ACTION_TYPE: ${{ github.event.inputs.action_type }}
         run: |
           if [ "$ACTION_TYPE" = "meeting" ]; then
             python boardroom_video.py
-          elif [ "$ACTION_TYPE" = "make_video" ]; then
-            python video_maker.py
-          elif [ "$ACTION_TYPE" = "edit_video" ]; then
-            python video_editor.py
           else
-            python researcher.py || true
             python scraper.py || true
-            python whatsapp_agent.py || true
             python ai_os.py || true
             python commander.py || true
           fi
 
-      - name: 6. Save Video Deliverables
+      - name: 6. Save Video Deliverable
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meeting-videos
+          name: conference-video
           path: |
             *.mp4
           if-no-files-found: ignore
 
-      - name: 7. Safe Git Sync
+      - name: 7. Safe Sync
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
           git pull --rebase origin main || true
-          git add leads_db.json memory.json *.txt *.md || true
+          git add leads_db.json memory.json *.txt *.md *.html || true
           git commit -m "Auto sync state [skip ci]" || echo "No changes"
           git push origin main || echo "Git push skipped"
