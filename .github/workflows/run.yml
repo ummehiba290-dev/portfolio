@@ -2,11 +2,11 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *' # Har 2 ghante baad automatic daily hunter cycle
+    - cron: '0 */2 * * *' # Har 2 ghante baad poori agency ka auto hunt cycle
   workflow_dispatch:
     inputs:
       command:
-        description: 'Kaunsa kaam karwana hai?'
+        description: 'Kaunsa agent ya kaam chalana hai?'
         required: true
         default: 'daily_work'
         type: choice
@@ -14,10 +14,15 @@ on:
           - daily_work
           - make_video
           - edit_video
+          - hunt_leads
+          - send_pitches
+          - whatsapp_list
+          - research_topics
+          - boss_report
       boss_order:
-        description: 'Video Topic ya Custom Order (make_video ke liye topic likhein)'
+        description: 'Video Topic ya Custom Hidayat (Agar koi khas topic/order ho)'
         required: false
-        default: 'Pyramids of Egypt alien secrets'
+        default: ''
 
 permissions:
   contents: write
@@ -34,7 +39,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 3. Install System Tools & FFmpeg
+      - name: 3. Install System FFmpeg & Audio Tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg curl
@@ -44,7 +49,7 @@ jobs:
           pip install --upgrade pip
           pip install requests edge-tts beautifulsoup4
 
-      - name: 5. Execute Multi-Agent OS
+      - name: 5. Execute Selected Agent Task
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
@@ -55,30 +60,69 @@ jobs:
           COMMAND_INPUT: ${{ github.event.inputs.command }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
-          # 1. Video Maker Mode
-          if [ "$COMMAND_INPUT" = "make_video" ]; then
-            echo "[*] Triggering Autonomous Video Maker for: $BOSS_ORDER"
-            python video_maker.py "$BOSS_ORDER"
+          echo "=================================================="
+          echo "[*] AGENT TRIGGERED: $COMMAND_INPUT"
+          echo "[*] BOSS ORDER: $BOSS_ORDER"
+          echo "=================================================="
 
-          # 2. Video Editor Mode
-          elif [ "$COMMAND_INPUT" = "edit_video" ]; then
-            echo "[*] Triggering 9:16 Dynamic Reel Video Editor..."
-            python video_editor.py
+          case "$COMMAND_INPUT" in
+            "make_video")
+              echo "[+] Video Maker Agent running..."
+              python video_maker.py "$BOSS_ORDER"
+              ;;
 
-          # 3. Daily Autonomous Company Work (All Agents Active)
-          else
-            echo "[*] Running 24/7 Agency Lead Hunter..."
-            python scraper.py || true
+            "edit_video")
+              echo "[+] 9:16 Video Editor Agent running..."
+              python video_editor.py
+              ;;
 
-            echo "[*] Running WhatsApp Lead Generator..."
-            python whatsapp_agent.py || true
+            "hunt_leads")
+              echo "[+] Hunter Agent searching new global clients..."
+              python scraper.py
+              python commander.py
+              ;;
 
-            echo "[*] Running Cold Pitch & Sales Closer Agent..."
-            python ai_os.py || true
+            "send_pitches")
+              echo "[+] Closer Agent sending tailored proposals..."
+              python ai_os.py
+              python commander.py
+              ;;
 
-            echo "[*] Running Executive Commander Boss Reporter..."
-            python commander.py || true
-          fi
+            "whatsapp_list")
+              echo "[+] WhatsApp Pipeline Agent formatting 1-click links..."
+              python whatsapp_agent.py
+              ;;
+
+            "research_topics")
+              echo "[+] Research & Video Strategy Team drafting scripts..."
+              python researcher.py || true
+              python video_team.py || true
+              ;;
+
+            "boss_report")
+              echo "[+] Commander generating instant executive report..."
+              python commander.py
+              ;;
+
+            "daily_work"|*)
+              echo "[+] RUNNING COMPLETE AGENCY OS (ALL AGENTS)..."
+              echo "--- Step A: Research & Strategy ---"
+              python researcher.py || true
+              python video_team.py || true
+              
+              echo "--- Step B: Lead Hunter ---"
+              python scraper.py || true
+              
+              echo "--- Step C: WhatsApp Formatter ---"
+              python whatsapp_agent.py || true
+              
+              echo "--- Step D: Cold Pitch Closer ---"
+              python ai_os.py || true
+              
+              echo "--- Step E: Executive Boss Report ---"
+              python commander.py || true
+              ;;
+          esac
 
       - name: 6. Save Video Deliverables (Artifacts)
         uses: actions/upload-artifact@v4
@@ -89,7 +133,7 @@ jobs:
             *.mp4
           if-no-files-found: ignore
 
-      - name: 7. Safe Git Database Sync
+      - name: 7. Safe Sync Database State
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
