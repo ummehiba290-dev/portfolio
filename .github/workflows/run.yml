@@ -2,18 +2,22 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '0 */2 * * *' # Har 2 ghante baad auto-pilot run
   workflow_dispatch:
     inputs:
       action_type:
-        description: 'Order:'
+        description: 'Kaunsa Kaam Karwana Hai?'
         required: true
-        default: 'meeting'
+        default: 'run_company'
         type: choice
         options:
-          - meeting
-          - run_company
-          - make_video
+          - run_company    # Full Company Auto-Pilot (Hunt, Safe Email, Report)
+          - meeting        # Conference Video Render
+          - make_video     # Subtitled MP4 Documentary Video
+      boss_order:
+        description: 'Custom Order ya Video Topic (Optional):'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -30,43 +34,66 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 3. Install FFmpeg
+      - name: 3. Install System Tools & FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg curl
 
       - name: 4. Install Dependencies
         run: |
           pip install --upgrade pip
-          pip install requests edge-tts pillow beautifulsoup4
+          pip install requests edge-tts beautifulsoup4 pillow
 
-      - name: 5. Render Exact Conference Meeting Video
+      - name: 5. Execute Autonomous OS
         env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK }}
-          ACTION_TYPE: ${{ github.event.inputs.action_type }}
+          ACTION_TYPE: ${{ github.event.inputs.action_type || 'run_company' }}
+          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
+          echo "=================================================="
+          echo "[*] TRIGGERING ACTION: $ACTION_TYPE"
+          echo "=================================================="
+
           if [ "$ACTION_TYPE" = "meeting" ]; then
+            echo "[+] Rendering Conference Call Video..."
             python boardroom_video.py
+
+          elif [ "$ACTION_TYPE" = "make_video" ]; then
+            echo "[+] Rendering Documentary Video..."
+            python video_maker.py "$BOSS_ORDER"
+
           else
+            echo "[+] Step 1: Hunter Searching High-Ticket Clients..."
             python scraper.py || true
+
+            echo "[+] Step 2: Safe Email Closer Sending Pitches (Max 2)..."
             python ai_os.py || true
+
+            echo "[+] Step 3: Commander Generating Discord Boss Report..."
             python commander.py || true
           fi
 
-      - name: 6. Save Video Deliverable
+      - name: 6. Save Video Deliverables (If Any)
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: conference-video
+          name: deliverables
           path: |
             *.mp4
           if-no-files-found: ignore
 
-      - name: 7. Safe Sync
+      - name: 7. Safe Sync Database State
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
           git pull --rebase origin main || true
-          git add leads_db.json memory.json *.txt *.md *.html || true
-          git commit -m "Auto sync state [skip ci]" || echo "No changes"
-          git push origin main || echo "Git push skipped"
+          git add leads_db.json sent_history.json memory.json *.txt *.md || true
+          if git diff --staged --quiet; then
+            echo "No database changes."
+          else
+            git commit -m "Auto sync fresh leads & sent history [skip ci]"
+            git push origin main || echo "Git push skipped"
+          fi
