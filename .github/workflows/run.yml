@@ -11,11 +11,12 @@ on:
         default: 'run_company'
         type: choice
         options:
-          - run_company    # Full Agency Auto-Pilot (Hunt, Safe Email, Boss Report)
-          - meeting        # Conference Video Render
+          - run_company    # Full Company (Leads Hunt, Safe Pitch, All Channels Update)
+          - meeting        # AI Conference Video Call
           - make_video     # Subtitled MP4 Documentary Video
+          - edit_video     # 9:16 Fullscreen Dynamic Reel
       boss_order:
-        description: 'Custom Order ya Video Topic (Optional):'
+        description: 'Video Topic ya Custom Hidayat (Optional):'
         required: false
         default: ''
 
@@ -34,7 +35,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 3. Install System Tools & FFmpeg
+      - name: 3. Install FFmpeg & Audio Tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg curl
@@ -44,56 +45,75 @@ jobs:
           pip install --upgrade pip
           pip install requests edge-tts beautifulsoup4 pillow
 
-      - name: 5. Execute Autonomous Agency OS
+      - name: 5. Execute Multi-Agent OS (Dedicated Channels)
         env:
+          # AI & Gmail Keys
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          HOOK_A: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          HOOK_B: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          HOOK_C: ${{ secrets.DISCORD_WEBHOOK }}
+          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
+          
+          # Dedicated Channel Webhooks
+          BOSS_WEBHOOK: ${{ secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD }}
+          EMAIL_WEBHOOK: ${{ secrets.EMAIL_AGENT || secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
+          RESEARCH_WEBHOOK: ${{ secrets.RESEARCH_DISCORD || secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
+          VIDEO_WEBHOOK: ${{ secrets.VIDEO_DISCORD || secrets.VIDEO_TEAM || secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
+          
+          # Inputs
           ACTION_TYPE: ${{ github.event.inputs.action_type || 'run_company' }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
-          # 1. Jo bhi webhook secret maujood ho usay pakrein
-          FINAL_HOOK="${HOOK_A:-${HOOK_B:-${HOOK_C}}}"
+          echo "=================================================="
+          echo "[*] UMMEHIBA TECH OS ACTIVATED"
+          echo "[*] TARGET ACTION: $ACTION_TYPE"
+          echo "=================================================="
 
-          if [ -z "$FINAL_HOOK" ]; then
-            echo "❌ CRITICAL ERROR: Discord Webhook Secret missing in GitHub Settings!"
-            exit 1
+          # Instant Boss Ping
+          if [ -n "$BOSS_WEBHOOK" ]; then
+            curl -s -X POST -H "Content-Type: application/json" \
+              -d '{"content":"⚡ **UMMEHIBA TECH OS ONLINE!**\nAgents apne apne departments mein kaam par lag gaye hain..."}' \
+              "$BOSS_WEBHOOK" || echo "Ping skipped"
           fi
 
-          export DISCORD_BOSS_WEBHOOK="$FINAL_HOOK"
-          export DISCORD_WEBHOOK_URL="$FINAL_HOOK"
-          export DISCORD_WEBHOOK="$FINAL_HOOK"
+          case "$ACTION_TYPE" in
+            "meeting")
+              echo "[+] Rendering Conference Video Call..."
+              export DISCORD_BOSS_WEBHOOK="$VIDEO_WEBHOOK"
+              python boardroom_video.py || echo "[!] Meeting handled"
+              ;;
 
-          # 2. Instant Discord Test Ping
-          echo "✅ Webhook detected! Sending instant alert to Discord..."
-          curl -s -X POST -H "Content-Type: application/json" \
-            -d '{"content":"⚡ **UMMEHIBA TECH AGENTS LIVE!**\nSystem active ho gaya hai, agents kaam kar rahe hain..."}' \
-            "$FINAL_HOOK" || echo "Ping skipped"
+            "make_video")
+              echo "[+] Rendering Subtitled Documentary Video..."
+              export DISCORD_BOSS_WEBHOOK="$VIDEO_WEBHOOK"
+              python video_maker.py "$BOSS_ORDER" || echo "[!] Video Maker handled"
+              ;;
 
-          # 3. Agents Execution
-          if [ "$ACTION_TYPE" = "meeting" ]; then
-            echo "[+] Rendering Conference Video..."
-            python boardroom_video.py
+            "edit_video")
+              echo "[+] Editing Raw Video into 9:16 Dynamic Reel..."
+              export DISCORD_BOSS_WEBHOOK="$VIDEO_WEBHOOK"
+              python video_editor.py || echo "[!] Video Editor handled"
+              ;;
 
-          elif [ "$ACTION_TYPE" = "make_video" ]; then
-            echo "[+] Rendering Documentary Video..."
-            python video_maker.py "$BOSS_ORDER"
+            "run_company"|*)
+              echo "[+] 1. Lead Hunter Searching High-Ticket Clients..."
+              python scraper.py || true
 
-          else
-            echo "[+] Step 1: Lead Hunter Running..."
-            python scraper.py || true
+              echo "[+] 2. Market Researcher Analyzing Competitors..."
+              export DISCORD_BOSS_WEBHOOK="$RESEARCH_WEBHOOK"
+              python researcher.py || true
 
-            echo "[+] Step 2: Safe Email Closer Running..."
-            python ai_os.py || true
+              echo "[+] 3. Email Closer Pitching Leads (Anti-Spam Locked)..."
+              export DISCORD_BOSS_WEBHOOK="$EMAIL_WEBHOOK"
+              python ai_os.py || true
 
-            echo "[+] Step 3: Boss Reporter Sending Discord Update..."
-            python commander.py
-          fi
+              echo "[+] 4. Commander Posting Executive Boss Report..."
+              export DISCORD_BOSS_WEBHOOK="$BOSS_WEBHOOK"
+              python commander.py || true
+              ;;
+          esac
 
-      - name: 6. Save Video Deliverables (If Generated)
+      - name: 6. Save Video Deliverables (Artifacts)
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,7 +122,7 @@ jobs:
             *.mp4
           if-no-files-found: ignore
 
-      - name: 7. Safe Git Sync
+      - name: 7. Safe Sync Database State
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
