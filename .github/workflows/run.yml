@@ -6,11 +6,11 @@ on:
       agent_task:
         description: 'Agency Department / Agent Select Karein:'
         required: true
-        default: '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
+        default: '🚀 Full Autonomous Company Run (Hunter + Closer + Report)'
         type: choice
         options:
-          - '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
           - '🚀 Full Autonomous Company Run (Hunter + Closer + Report)'
+          - '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
           - '🎯 Lead Hunter Agent (Worldwide Business Scraping)'
           - '✉️ Email Closer Agent (Cold Outbound Pitching)'
       target_region:
@@ -33,7 +33,7 @@ on:
           - 'E-Commerce Store Overhaul ($1,200-$1,800)'
           - 'Custom Web App & Enterprise Portal ($2,500-$4,500+)'
       pitch_limit:
-        description: 'Pitch Limit:'
+        description: 'Pitch Limit (Emails per run):'
         required: true
         default: '12'
         type: choice
@@ -43,7 +43,7 @@ on:
           - '12'
 
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '0 */4 * * *'  # Runs autonomously every 4 hours
 
 permissions:
   contents: write
@@ -69,8 +69,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests edge-tts discord.py PyNaCl
 
-      # Agar Boardroom Meeting Select Ki Hai to Live Call Chalegi
-      - name: Join Live Discord Voice Meeting
+      # 1. Live Voice Call Step
+      - name: Run Boardroom Voice Meeting
         if: "${{ github.event.inputs.agent_task == '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)' }}"
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -79,7 +79,7 @@ jobs:
         run: |
           python voice_meeting.py
 
-      # Normal Outreach & Hunter Operations
+      # 2. Main Agency Outreach & Hunter Step
       - name: Execute Autonomous Agency Staff
         if: "${{ github.event.inputs.agent_task != '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)' }}"
         env:
@@ -99,6 +99,7 @@ jobs:
         run: |
           python ai_os.py
 
+      # 3. Save Database Safely
       - name: Sync Leads Database & History
         run: |
           git config --global user.name "github-actions[bot]"
