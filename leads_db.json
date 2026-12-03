@@ -28,7 +28,7 @@
     "emailed_at": null
   },
   {
-    "name": "One Aesthetic clinic / ون أستيتيك",
+    "name": "One Aesthetic clinic / \u0648\u0646 \u0623\u0633\u062a\u064a\u062a\u064a\u0643",
     "city": "Dubai UAE",
     "email": null,
     "status": "NO_EMAIL",
@@ -161,7 +161,7 @@
     "emailed_at": null
   },
   {
-    "name": "Emkiro Health Services | Toronto's Landmark for Healthcare®",
+    "name": "Emkiro Health Services | Toronto's Landmark for Healthcare\u00ae",
     "city": "Toronto Canada",
     "email": null,
     "status": "NO_EMAIL",
@@ -255,7 +255,9 @@
     "phone": "+971 4 343 5424",
     "website": "https://crossroadsdentalclinic.com/",
     "status": "EMAILED",
-    "emailed_at": "2026-12-01 21:49:14.208497"
+    "emailed_at": "2026-12-01 21:49:14.208497",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:19 UTC"
   },
   {
     "name": "Go Dental Clinic, Bur Dubai",
@@ -384,7 +386,7 @@
     "emailed_at": null
   },
   {
-    "name": "Dr Patrícia Oliveira",
+    "name": "Dr Patr\u00edcia Oliveira",
     "city": "Dubai UAE",
     "email": null,
     "phone": "",
@@ -402,7 +404,7 @@
     "emailed_at": null
   },
   {
-    "name": "Thérapie Clinic Flatiron",
+    "name": "Th\u00e9rapie Clinic Flatiron",
     "city": "New York USA",
     "email": null,
     "phone": "",
@@ -436,7 +438,9 @@
     "website": "https://www.drpaulsdentalclinic.com/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:52"
+    "last_contact": "2026-12-02 13:52",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Kings - Dental Center Karama Dubai",
@@ -446,7 +450,9 @@
     "website": "http://kingsdentalcenter.ae/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:52"
+    "last_contact": "2026-12-02 13:52",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Best Dentist Clinic - Dubai",
@@ -474,7 +480,9 @@
     "phone": "+971 4 399 4937",
     "website": "https://www.exclusive-links.com/?utm_source=localmaps&utm_medium=gbp&utm_campaign=Dubaimarina&utm_term=listing",
     "status": "INVALID_EMAIL",
-    "emailed_at": null
+    "emailed_at": null,
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Dacha - Real Estate Agents in Dubai Marina",
@@ -484,7 +492,9 @@
     "website": "https://www.dacha.ae/contact/real-estate-agents-in-dubai-marina/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:53"
+    "last_contact": "2026-12-02 13:53",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Exclusive Links Real Estate Brokers Dubai",
@@ -503,7 +513,9 @@
     "website": "https://takweenaldar.ae/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:53"
+    "last_contact": "2026-12-02 13:53",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Harbor Real Estate Broker LLC",
@@ -513,7 +525,9 @@
     "website": "https://www.harbordubai.com/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:53"
+    "last_contact": "2026-12-02 13:53",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
     "name": "Homes 4 Life Real Estate Broker LLC",
@@ -532,17 +546,21 @@
     "website": "https://www.whiteandcogroup.com/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:53"
+    "last_contact": "2026-12-02 13:53",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:20 UTC"
   },
   {
-    "name": "Christie’s International Real Estate Dubai",
+    "name": "Christie\u2019s International Real Estate Dubai",
     "city": "Dubai UAE",
     "email": "info@christiesrealestatedubai.com",
     "phone": "+971 4 425 2780",
     "website": "https://christiesrealestatedubai.com/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 13:53"
+    "last_contact": "2026-12-02 13:53",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:21 UTC"
   },
   {
     "name": "The Beauty House Dubai",
@@ -615,7 +633,9 @@
     "website": "https://dolcevita.vip/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 15:05"
+    "last_contact": "2026-12-02 15:05",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:21 UTC"
   },
   {
     "name": "Dexters London Bridge Estate Agent",
@@ -634,7 +654,9 @@
     "website": "https://realestateagentslondon.co.uk/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 15:05"
+    "last_contact": "2026-12-02 15:05",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:21 UTC"
   },
   {
     "name": "London Estates",
@@ -644,7 +666,9 @@
     "website": "https://www.london-estates.net/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 15:05"
+    "last_contact": "2026-12-02 15:05",
+    "contacted": true,
+    "last_contacted": "2026-12-03 02:21 UTC"
   },
   {
     "name": "Grange London Limited",
