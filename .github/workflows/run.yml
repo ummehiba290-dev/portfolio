@@ -44,27 +44,36 @@ jobs:
           pip install --upgrade pip
           pip install requests edge-tts beautifulsoup4 pillow
 
-      - name: 5. Direct Discord Ping (Test Notification)
-        env:
-          HOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-        run: |
-          if [ -n "$HOOK" ]; then
-            curl -s -H "Content-Type: application/json" -X POST \
-              -d '{"content":"⚡ **UMMEHIBA TECH AGENTS LIVE!**\nSystem active ho gaya hai, agents kaam kar rahe hain..."}' \
-              "$HOOK" || echo "Ping skipped"
-          fi
-
-      - name: 6. Execute Autonomous Agency OS
+      - name: 5. Execute Autonomous Agency OS
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          HOOK_A: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          HOOK_B: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          HOOK_C: ${{ secrets.DISCORD_WEBHOOK }}
           ACTION_TYPE: ${{ github.event.inputs.action_type || 'run_company' }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order }}
         run: |
+          # 1. Jo bhi webhook secret maujood ho usay pakrein
+          FINAL_HOOK="${HOOK_A:-${HOOK_B:-${HOOK_C}}}"
+
+          if [ -z "$FINAL_HOOK" ]; then
+            echo "❌ CRITICAL ERROR: Discord Webhook Secret missing in GitHub Settings!"
+            exit 1
+          fi
+
+          export DISCORD_BOSS_WEBHOOK="$FINAL_HOOK"
+          export DISCORD_WEBHOOK_URL="$FINAL_HOOK"
+          export DISCORD_WEBHOOK="$FINAL_HOOK"
+
+          # 2. Instant Discord Test Ping
+          echo "✅ Webhook detected! Sending instant alert to Discord..."
+          curl -s -X POST -H "Content-Type: application/json" \
+            -d '{"content":"⚡ **UMMEHIBA TECH AGENTS LIVE!**\nSystem active ho gaya hai, agents kaam kar rahe hain..."}' \
+            "$FINAL_HOOK" || echo "Ping skipped"
+
+          # 3. Agents Execution
           if [ "$ACTION_TYPE" = "meeting" ]; then
             echo "[+] Rendering Conference Video..."
             python boardroom_video.py
@@ -75,16 +84,16 @@ jobs:
 
           else
             echo "[+] Step 1: Lead Hunter Running..."
-            python scraper.py
+            python scraper.py || true
 
             echo "[+] Step 2: Safe Email Closer Running..."
-            python ai_os.py
+            python ai_os.py || true
 
             echo "[+] Step 3: Boss Reporter Sending Discord Update..."
             python commander.py
           fi
 
-      - name: 7. Save Video Deliverables (If Generated)
+      - name: 6. Save Video Deliverables (If Generated)
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -93,7 +102,7 @@ jobs:
             *.mp4
           if-no-files-found: ignore
 
-      - name: 8. Safe Git Sync
+      - name: 7. Safe Git Sync
         run: |
           git config --global user.name "UMMEHIBA TECH Bot"
           git config --global user.email "bot@ummehibatech.local"
