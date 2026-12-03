@@ -4,32 +4,19 @@ import time
 import asyncio
 import requests
 import subprocess
-from datetime import datetime
+import discord
+from discord.ext import commands
 
 BOSS_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("BOSS_DISCORD", "")
-DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "")
+DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 
-def send_discord_text(msg):
+def send_discord_log(msg):
+    print(f"[LOG] {msg}")
     if BOSS_WEBHOOK and "http" in BOSS_WEBHOOK:
         try:
             requests.post(BOSS_WEBHOOK, json={"content": msg}, timeout=10)
         except Exception:
             pass
-
-def send_discord_audio(file_path, caption):
-    if not BOSS_WEBHOOK or "http" not in BOSS_WEBHOOK:
-        return
-    try:
-        with open(file_path, "rb") as f:
-            requests.post(
-                BOSS_WEBHOOK,
-                data={"content": caption},
-                files={"file": (os.path.basename(file_path), f, "audio/mpeg")},
-                timeout=60
-            )
-        print("[SUCCESS] Meeting Audio uploaded to Discord!")
-    except Exception as e:
-        print(f"[ERROR] Audio upload failed: {e}")
 
 def generate_voice_clip(text, voice, output_file):
     cmd = [
@@ -40,127 +27,118 @@ def generate_voice_clip(text, voice, output_file):
     ]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def build_meeting_audio():
-    agenda = [
-        {
-            "agent": "👑 Host (Executive OS)",
-            "voice": "en-US-ChristopherNeural",
-            "text": "Assalam-o-Alaikum Boss. Welcome to the UMMEHIBA TECH Executive Boardroom Meeting. All department agents are assembled and online."
-        },
-        {
-            "agent": "✉️ Email Closer Agent",
-            "voice": "en-US-GuyNeural",
-            "text": "Outreach Closer Desk reporting Boss. We have actively targeted high ticket aesthetic clinics and real estate brokers across Dubai and London. Every outreach email is personalized with zero spam flags, quoting strictly 349 to 549 dollars."
-        },
-        {
-            "agent": "🎯 Lead Hunter Agent",
-            "voice": "en-US-EricNeural",
-            "text": "Lead Hunter Desk reporting Boss. Our global scrapers are continuously discovering verified decision makers. Every prospect has been checked to prevent any duplicate email."
-        },
-        {
-            "agent": "💼 Deal Strategist",
-            "voice": "en-US-JennyNeural",
-            "text": "Senior Strategist reporting Boss. When clients reply to your email, no phone calls are needed. We close them asynchronously via text and email. E-commerce deals are locked at 1200 to 1800 dollars, and enterprise web applications above 2500 dollars."
-        },
-        {
-            "agent": "👑 Host (Executive OS)",
-            "voice": "en-US-ChristopherNeural",
-            "text": "That concludes our briefing Boss. All systems are running autonomous on cloud. We await your commands."
-        }
-    ]
+if not DISCORD_BOT_TOKEN:
+    send_discord_log("❌ **ERROR:** `DISCORD_BOT_TOKEN` secret GitHub me nahi mila! Bot live call par nahi aa sakta.")
+    print("[ERROR] No bot token.")
+    sys.exit(1)
 
-    os.makedirs("temp_meeting", exist_ok=True)
-    audio_files = []
+intents = discord.Intents.all()
+bot = commands.Bot(command_prefix="!", intents=intents)
 
-    for idx, item in enumerate(agenda):
-        clip_path = f"temp_meeting/clip_{idx}.mp3"
-        print(f"[*] Recording: {item['agent']}...")
-        generate_voice_clip(item["text"], item["voice"], clip_path)
-        if os.path.exists(clip_path):
-            audio_files.append(clip_path)
+agenda = [
+    {
+        "agent": "👑 Host (Executive OS)",
+        "voice": "en-US-ChristopherNeural",
+        "text": "Assalam-o-Alaikum Boss. We are live in the conference room. All department agents have joined the call and are ready to report."
+    },
+    {
+        "agent": "✉️ Email Closer Agent",
+        "voice": "en-US-GuyNeural",
+        "text": "Email Closer Agent here Boss. Our global outbound pipeline is fully active. We are targeting high-ticket clinics and luxury real estate in Dubai and London. Every email is verified with zero spam flags, locked strictly at 349 to 549 dollars."
+    },
+    {
+        "agent": "🎯 Lead Hunter Agent",
+        "voice": "en-US-EricNeural",
+        "text": "Lead Hunter Agent reporting Boss. We are continuously scraping verified decision makers and business owners. No duplicate emails are ever contacted. The database is loaded with fresh prospects."
+    },
+    {
+        "agent": "💼 Senior Deal Strategist",
+        "voice": "en-US-JennyNeural",
+        "text": "Senior Deal Strategist here Boss. Remember, you never need to speak on client phone calls. We handle everything through email and text. For e-commerce stores we lock 1200 to 1800 dollars, and enterprise web applications above 2500 dollars. 50 percent deposit is required upfront."
+    },
+    {
+        "agent": "👑 Host (Executive OS)",
+        "voice": "en-US-ChristopherNeural",
+        "text": "That concludes our live verbal briefing Boss. The floor is open. All agents will remain on standby."
+    }
+]
 
-    concat_txt = "temp_meeting/concat.txt"
-    with open(concat_txt, "w") as f:
-        for a in audio_files:
-            f.write(f"file '{os.path.abspath(a)}'\n")
+@bot.event
+async def on_ready():
+    print(f"[+] Bot logged in as: {bot.user.name} ({bot.user.id})")
+    send_discord_log(f"🤖 **Bot Online:** `{bot.user.name}` is connecting to your Voice Channel...")
 
-    master_audio = "Boardroom_Meeting_Recording.mp3"
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", concat_txt, "-c", "copy", master_audio
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    return master_audio
-
-async def run_live_discord_voice(master_audio_path):
-    if not DISCORD_BOT_TOKEN:
-        print("[!] No DISCORD_BOT_TOKEN provided. Skipping live VC join.")
+    if len(bot.guilds) == 0:
+        send_discord_log("❌ **ERROR:** Bot aapke Discord server me mojood nahi hai! Pehle bot ko server me invite karein.")
+        await bot.close()
         return
 
+    # Find Voice Channel
+    target_vc = None
+    target_guild = bot.guilds[0]
+
+    # Priority 1: Channel where human is currently sitting
+    for vc in target_guild.voice_channels:
+        human_members = [m for m in vc.members if not m.bot]
+        if len(human_members) > 0:
+            target_vc = vc
+            print(f"[*] Found active user in VC: {vc.name}")
+            break
+
+    # Priority 2: General Voice Channel
+    if not target_vc:
+        for vc in target_guild.voice_channels:
+            if "general" in vc.name.lower():
+                target_vc = vc
+                break
+
+    # Priority 3: First available Voice Channel
+    if not target_vc and len(target_guild.voice_channels) > 0:
+        target_vc = target_guild.voice_channels[0]
+
+    if not target_vc:
+        send_discord_log("❌ **ERROR:** Server me koi Voice Channel nahi mila! Ek voice channel (e.g. General) banayein.")
+        await bot.close()
+        return
+
+    send_discord_log(f"🟢 **Live Call Connected!** Bot has entered `🔊 {target_vc.name}`. Suniye, staff aawaz me bol raha hai!")
+
     try:
-        import discord
-        from discord.ext import commands
-
-        intents = discord.Intents.default()
-        intents.voice_states = True
-        intents.guilds = True
-        bot = commands.Bot(command_prefix="!", intents=intents)
-
-        @bot.event
-        async def on_ready():
-            print(f"[+] Bot logged in as {bot.user.name}")
-            target_vc = None
-
-            # 1. Join Voice Channel where human user is currently sitting
-            for guild in bot.guilds:
-                for vc in guild.voice_channels:
-                    humans = [m for m in vc.members if not m.bot]
-                    if len(humans) > 0:
-                        target_vc = vc
-                        break
-                    if "general" in vc.name.lower() and target_vc is None:
-                        target_vc = vc
-                if target_vc:
-                    break
-
-            if target_vc:
-                print(f"[*] Connecting to Voice Channel: {target_vc.name}...")
-                vc_client = await target_vc.connect()
-                audio_source = discord.FFmpegPCMAudio(master_audio_path)
-                vc_client.play(audio_source)
-                while vc_client.is_playing():
-                    await asyncio.sleep(1)
-                await asyncio.sleep(5)
-                await vc_client.disconnect()
-                print("[*] Meeting speech complete in Voice Channel.")
-
-            await bot.close()
-
-        await bot.start(DISCORD_BOT_TOKEN)
+        vc_client = await target_vc.connect(timeout=25.0, reconnect=True)
     except Exception as e:
-        print(f"[!] Discord live VC error: {e}")
+        send_discord_log(f"❌ **Voice Connect Error:** `{e}`")
+        await bot.close()
+        return
+
+    os.makedirs("live_meeting_temp", exist_ok=True)
+
+    # Speak each agent sequentially into the live call
+    for idx, item in enumerate(agenda):
+        clip = f"live_meeting_temp/speech_{idx}.mp3"
+        print(f"[*] Live Speaking: {item['agent']}...")
+        generate_voice_clip(item["text"], item["voice"], clip)
+
+        if os.path.exists(clip):
+            audio_source = discord.FFmpegPCMAudio(clip)
+            vc_client.play(audio_source)
+            while vc_client.is_playing():
+                await asyncio.sleep(0.5)
+            await asyncio.sleep(0.8)
+
+    print("[*] All agents finished speaking live.")
+    send_discord_log("✅ **Meeting Finished:** All agents have delivered their verbal reports in the Voice Channel.")
+    
+    # Stay in call for 30 seconds before disconnecting
+    await asyncio.sleep(30)
+    await vc_client.disconnect()
+    await bot.close()
 
 def main():
-    print("=== [START] BOARDROOM MEETING BRIEFING ===")
-    send_discord_text("🎙️ **[BOARDROOM MEETING] Staff is assembling in the Executive Conference Room...**")
-
-    master_audio = build_meeting_audio()
-
-    # Upload MP3 Recording to Discord Boss Room
-    if os.path.exists(master_audio):
-        caption = (
-            f"🎙️ **UMMEHIBA TECH - LIVE BOARDROOM AUDIO BRIEFING**\n"
-            f"📅 **Date:** `{datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}`\n"
-            f"👥 **Speakers:** Executive Host, Email Closer, Hunter Agent, Senior Strategist\n\n"
-            f"🔊 **Recording Attach Hai:** Suniye poore staff ki aawaz me briefing 👇"
-        )
-        send_discord_audio(master_audio, caption)
-
-    # Join Voice Channel if Bot Token available
-    if DISCORD_BOT_TOKEN:
-        asyncio.run(run_live_discord_voice(master_audio))
-
-    print("=== [DONE] Meeting completed successfully! ===")
+    print("=== [START] CONNECTING TO DISCORD LIVE VOICE ===")
+    try:
+        bot.run(DISCORD_BOT_TOKEN)
+    except Exception as e:
+        send_discord_log(f"❌ **Bot Login Failed:** `{e}`. Check your `DISCORD_BOT_TOKEN` in GitHub Secrets.")
 
 if __name__ == "__main__":
     main()
