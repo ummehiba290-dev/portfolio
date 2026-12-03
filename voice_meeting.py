@@ -20,12 +20,15 @@ def send_discord_log(msg):
             pass
 
 def generate_voice_clip(text, voice, output_mp3):
+    txt_path = output_mp3 + ".txt"
+    with open(txt_path, "w", encoding="utf-8") as f:
+        f.write(text)
     cmd = [
         "edge-tts",
         "--voice", voice,
         "--rate=+2%",
         "--volume=+50%",
-        "--text", text,
+        "-f", txt_path,
         "--write-media", output_mp3
     ]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -41,7 +44,7 @@ def load_json(file_path, default_data):
         return default_data
 
 if not DISCORD_BOT_TOKEN:
-    send_discord_log("❌ `DISCORD_BOT_TOKEN` secret nahi mila!")
+    send_discord_log("ERROR: DISCORD_BOT_TOKEN secret nahi mila!")
     sys.exit(1)
 
 intents = discord.Intents.default()
@@ -52,51 +55,49 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 
 vc_client = None
 
-# REAL 4-WAY BOARDROOM CONVERSATION
 def get_conference_dialogue():
     leads_db = load_json("leads_db.json", [])
     sent_history = load_json("sent_history.json", {})
     total_sent = len(sent_history)
     waiting_leads = sum(1 for l in leads_db if not l.get("contacted"))
 
-    dialogue = [
+    return [
         {
-            "speaker": "👑 Host (Ummehiba OS)",
+            "speaker": "Host (Ummehiba OS)",
             "voice": "ur-PK-AsadNeural",
-            "text": "Assalam-o-Alaikum Boss! Hum sab is waqt live call par connect ho chuke hain. Saari executive team line par mojood hai. Chaliye aaj ki meeting shuru karte hain."
+            "text": "Assalam-o-Alaikum Boss! Hum sab is waqt live call par connect ho chuke hain. Saari team line par mojood hai. Aaj ki meeting shuru karte hain."
         },
         {
-            "speaker": "👑 Host (Ummehiba OS)",
+            "speaker": "Host (Ummehiba OS)",
             "voice": "ur-PK-AsadNeural",
-            "text": "Email Closer Agent, pehle aap Boss ko batayein ke hamara cold outreach kaisa chal raha hai aur kitne clients ko pitch kiya hai?"
+            "text": "Email Closer Agent, pehle aap Boss ko batayein ke hamara cold outreach kaisa chal raha hai?"
         },
         {
-            "speaker": "✉️ Email Closer Agent",
+            "speaker": "Email Closer Agent",
             "voice": "hi-IN-MadhurNeural",
-            "text": f"Ji Host! Email desk se report ye hai ke humne ab tak total {total_sent} high-ticket clients ko pitches send ki hain. Dubai aur London ke cosmetic clinics aur real estate brokers ko target kiya ja raha hai, aur anti-spam rule ki wajah se hamari koi bhi email blacklist ya spam mein nahi gayi."
+            "text": f"Ji Host! Email desk se report ye hai ke humne ab tak total {total_sent} high-ticket clients ko pitches send ki hain. Dubai aur London ke clinics aur real estate brokers ko target kiya ja raha hai, aur anti-spam rule active hai."
         },
         {
-            "speaker": "👑 Host (Ummehiba OS)",
+            "speaker": "Host (Ummehiba OS)",
             "voice": "ur-PK-AsadNeural",
-            "text": "Bohat khoob. Aur Hunter Agent, aap batayein ke hamari pipeline mein fresh leads ka kya status hai?"
+            "text": "Bohat khoob. Aur Hunter Agent, aap batayein ke pipeline mein fresh leads ka kya status hai?"
         },
         {
-            "speaker": "🎯 Hunter Agent",
+            "speaker": "Hunter Agent",
             "voice": "ur-PK-AsadNeural",
-            "text": f"Host, hamare global scrapers continuous active hain. Database mein is waqt {waiting_leads} verified businesses ki leads bilkul ready pari hain. Kisi bhi purane client ko dobara repeat nahi kiya ja raha, har lead 100 percent unique aur verified hai."
+            "text": f"Host, hamare scrapers continuous active hain. Database mein is waqt {waiting_leads} verified businesses ki leads bilkul ready hain. Har lead 100 percent verified hai."
         },
         {
-            "speaker": "💼 Senior Deal Strategist",
+            "speaker": "Deal Strategist",
             "voice": "hi-IN-SwaraNeural",
-            "text": "Main yahan ek ahem point add karna chahti hoon. Jab in clients ke replies hamare Gmail par aayenge, to Boss ko phone call par baat karne ki bilkul zaroorat nahi hai. Hum saari dealing text aur email par close karenge. Standard clinics se 549 dollars, ecommerce se 1500 dollars aur custom software se 2500 dollars ka package lock kiya jayega, aur 50 percent advance payment zaroor li jayegi."
+            "text": "Deal strategy report Boss. Jab clients ke replies aayenge, to aapko call lene ki bilkul zaroorat nahi hai. Hum text aur email par deals close karenge. Website 549 dollars, ecommerce 1500 dollars aur custom software 2500 dollars se lock karenge."
         },
         {
-            "speaker": "👑 Host (Ummehiba OS)",
+            "speaker": "Host (Ummehiba OS)",
             "voice": "ur-PK-AsadNeural",
-            "text": "Behtareen. To poori team poore focus ke sath kaam kar rahi hai. Boss, ye thi hamari aaj ki poori conference report. Hum meeting conclude kar rahe hain. Allah Hafiz!"
+            "text": "Behtareen. To poori team full focus ke sath kaam kar rahi hai. Boss, meeting conclude hoti hai. Allah Hafiz!"
         }
     ]
-    return dialogue
 
 @bot.event
 async def on_ready():
@@ -118,4 +119,51 @@ async def on_ready():
     if not target_vc and len(guild.voice_channels) > 0:
         target_vc = guild.voice_channels[0]
 
-    send_discord_log(f"🟢 **Live Staff Call Connected!** Bot joined `🔊 {target_vc.name}`.\n🎙️ Charon 
+    send_discord_log(f"🟢 **Live Staff Call Connected!** Bot joined `🔊 {target_vc.name}`. Suniye staff aawaz me bol raha hai!")
+
+    try:
+        vc_client = await target_vc.connect(timeout=25.0, reconnect=True)
+    except Exception as e:
+        send_discord_log(f"Voice connect failed: {e}")
+        await bot.close()
+        return
+
+    os.makedirs("meeting_clips", exist_ok=True)
+    dialogue = get_conference_dialogue()
+
+    for idx, item in enumerate(dialogue):
+        if not vc_client or not vc_client.is_connected():
+            break
+        mp3_file = f"meeting_clips/speech_{idx}.mp3"
+        success = generate_voice_clip(item["text"], item["voice"], mp3_file)
+        if success and vc_client.is_connected():
+            print(f"[*] Speaking: {item['speaker']}...")
+            audio_source = discord.FFmpegOpusAudio(mp3_file, options="-filter:a volume=1.8")
+            vc_client.play(audio_source)
+            while vc_client.is_playing():
+                await asyncio.sleep(0.4)
+            await asyncio.sleep(0.8)
+
+    send_discord_log("✅ **Meeting Concluded:** Chaaron agents ne meeting mukammal kar li hai.")
+    await asyncio.sleep(5)
+
+    if vc_client and vc_client.is_connected():
+        await vc_client.disconnect()
+    await bot.close()
+
+@bot.command(name="cut_call")
+async def cut_call(ctx):
+    global vc_client
+    send_discord_log("🔴 **Call Cut:** Call band kar di gayi hai.")
+    if vc_client and vc_client.is_connected():
+        await vc_client.disconnect()
+    await bot.close()
+
+def main():
+    try:
+        bot.run(DISCORD_BOT_TOKEN)
+    except Exception as e:
+        send_discord_log(f"Bot Error: {e}")
+
+if __name__ == "__main__":
+    main()
