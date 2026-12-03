@@ -1,23 +1,9 @@
 name: UMMEHIBA TECH Autonomous OS
 
 on:
-  schedule:
-    - cron: '0 */2 * * *'
   workflow_dispatch:
-    inputs:
-      action_type:
-        description: 'Order:'
-        required: true
-        default: 'run_company'
-        type: choice
-        options:
-          - run_company     # 24/7 Agency Hunter & Safe Emails
-          - live_meeting    # Discord Voice Channel Mein Live Conference Call
-          - make_video      # Subtitled Documentary Video
-      boss_order:
-        description: 'Topic/Order:'
-        required: false
-        default: ''
+  schedule:
+    - cron: '0 */4 * * *'  # Runs automatically every 4 hours
 
 permissions:
   contents: write
@@ -26,52 +12,39 @@ jobs:
   run-agents:
     runs-on: ubuntu-latest
     steps:
-      - name: 1. Checkout Repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: 2. Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: 3. Install System Audio & FFmpeg
+      - name: Install Dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg curl libffi-dev libnacl-dev
+          python -m pip install --upgrade pip
+          pip install requests edge-tts
 
-      - name: 4. Install Dependencies
-        run: |
-          pip install --upgrade pip
-          pip install "discord.py[voice]" PyNaCl edge-tts requests beautifulsoup4
-
-      - name: 5. Execute Action
+      - name: Run Agency Outreach Engine
         env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD }}
-          ACTION_TYPE: ${{ github.event.inputs.action_type || 'run_company' }}
-          BOSS_ORDER: ${{ github.event.inputs.boss_order }}
+          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          EMAIL_AGENT: ${{ secrets.EMAIL_AGENT }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ "$ACTION_TYPE" = "live_meeting" ]; then
-            echo "[*] Launching Live Discord Voice Conference Bot (Active for 30 minutes)..."
-            timeout 1800 python voice_boardroom.py || echo "[!] Meeting session completed."
+          python ai_os.py
 
-          elif [ "$ACTION_TYPE" = "make_video" ]; then
-            python video_maker.py "$BOSS_ORDER"
-
-          else
-            python scraper.py || true
-            python ai_os.py || true
-            python commander.py || true
-          fi
-
-      - name: 6. Safe Git Sync
+      - name: Sync and Save Pipeline Data
         run: |
-          git config --global user.name "UMMEHIBA TECH Bot"
-          git config --global user.email "bot@ummehibatech.local"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin main || true
-          git add leads_db.json sent_history.json memory.json *.txt *.md || true
-          git commit -m "Auto sync state [skip ci]" || echo "No changes"
-          git push origin main || echo "Git push skipped"
+          git add leads_db.json sent_history.json || true
+          git diff --staged --quiet || git commit -m "Auto-update leads pipeline [skip ci]"
+          git push origin main || echo "Nothing to push or already synced"
