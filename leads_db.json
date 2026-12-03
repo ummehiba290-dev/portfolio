@@ -16,22 +16,6 @@
     "service_pitch": "Enterprise Web Portal + CRM"
   },
   {
-    "business_name": "Knight Frank Prime London",
-    "email": "londonprime@knightfrank.co.uk",
-    "phone": "+442076298171",
-    "city": "London, UK",
-    "category": "Luxury Real Estate",
-    "service_pitch": "Ultra-Fast Property Showcase App"
-  },
-  {
-    "business_name": "Knight Frank Prime UAE",
-    "email": "contact@knightfrank.ae",
-    "phone": "+97144512000",
-    "city": "Dubai, UAE",
-    "category": "Luxury Real Estate",
-    "service_pitch": "Interactive 3D Property Web App"
-  },
-  {
     "business_name": "Emirates Corporate Law Partners",
     "email": "info@emirateslawpartners.ae",
     "phone": "+97143120000",
@@ -126,5 +110,21 @@
     "city": "Vancouver, Canada",
     "category": "Venture / Tech",
     "service_pitch": "Custom SaaS / Web Platform Engineering"
+  },
+  {
+    "business_name": "Kensington Dental Practice London",
+    "email": "info@kensingtondental.co.uk",
+    "phone": "+442079379098",
+    "city": "London, UK",
+    "category": "Medical / Health",
+    "service_pitch": "AI Receptionist + Modern Portal"
+  },
+  {
+    "business_name": "Chelsea Aesthetic Clinic",
+    "email": "info@chelseaclinic.com",
+    "phone": "+442073517550",
+    "city": "London, UK",
+    "category": "Aesthetic Clinic",
+    "service_pitch": "Booking Engine + 24/7 AI Receptionist"
   }
 ]

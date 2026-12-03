@@ -14,5 +14,17 @@
     "category": "Aesthetic Clinic",
     "sent_at": "2026-12-03 20:39:44 UTC",
     "status": "SENT_VERIFIED"
+  },
+  {
+    "business_name": "Knight Frank Prime London",
+    "email": "londonprime@knightfrank.co.uk",
+    "city": "London, UK",
+    "sent_at": "2026-12-03 20:49:42 UTC"
+  },
+  {
+    "business_name": "Knight Frank Prime UAE",
+    "email": "contact@knightfrank.ae",
+    "city": "Dubai, UAE",
+    "sent_at": "2026-12-03 20:50:03 UTC"
   }
 ]
