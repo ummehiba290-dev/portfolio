@@ -6,13 +6,13 @@ on:
       agent_task:
         description: 'Agency Department / Agent Select Karein:'
         required: true
-        default: '🚀 Full Autonomous Company Run (Hunter + Closer + Report)'
+        default: '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
         type: choice
         options:
+          - '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
           - '🚀 Full Autonomous Company Run (Hunter + Closer + Report)'
           - '🎯 Lead Hunter Agent (Worldwide Business Scraping)'
           - '✉️ Email Closer Agent (Cold Outbound Pitching)'
-          - '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)'
       target_region:
         description: 'Target Market / Region:'
         required: true
@@ -23,9 +23,8 @@ on:
           - 'London & UK'
           - 'USA & Canada'
           - 'Riyadh & Saudi Arabia'
-          - 'Global High-Ticket Mix'
       service_focus:
-        description: 'Pitch Kis Service Ka Karna Hai?'
+        description: 'Service Focus:'
         required: true
         default: 'Web Design + 24/7 AI Receptionist ($349-$549)'
         type: choice
@@ -34,7 +33,7 @@ on:
           - 'E-Commerce Store Overhaul ($1,200-$1,800)'
           - 'Custom Web App & Enterprise Portal ($2,500-$4,500+)'
       pitch_limit:
-        description: 'Kitne Fresh Clients Ko Pitch Bhejni Hai?'
+        description: 'Pitch Limit:'
         required: true
         default: '12'
         type: choice
@@ -42,10 +41,9 @@ on:
           - '5'
           - '10'
           - '12'
-          - '15'
 
   schedule:
-    - cron: '0 */4 * * *'  # Autonomous 24/7 background engine runs every 4 hours
+    - cron: '0 */4 * * *'
 
 permissions:
   contents: write
@@ -64,12 +62,26 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install System Dependencies
+      - name: Install System Packages & Audio Libraries
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsodium-dev
           python -m pip install --upgrade pip
-          pip install requests edge-tts
+          pip install requests edge-tts discord.py PyNaCl
 
+      # Agar Boardroom Meeting Select Ki Hai to Live Call Chalegi
+      - name: Join Live Discord Voice Meeting
+        if: "${{ github.event.inputs.agent_task == '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)' }}"
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+        run: |
+          python voice_meeting.py
+
+      # Normal Outreach & Hunter Operations
       - name: Execute Autonomous Agency Staff
+        if: "${{ github.event.inputs.agent_task != '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)' }}"
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
