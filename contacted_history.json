@@ -1,0 +1,18 @@
+[
+  {
+    "business_name": "Kensington Dental Practice London",
+    "email": "info@kensingtondental.co.uk",
+    "city": "London, UK",
+    "category": "Medical / Health",
+    "sent_at": "2026-12-03 20:39:22 UTC",
+    "status": "SENT_VERIFIED"
+  },
+  {
+    "business_name": "Chelsea Aesthetic Clinic",
+    "email": "info@chelseaclinic.com",
+    "city": "London, UK",
+    "category": "Aesthetic Clinic",
+    "sent_at": "2026-12-03 20:39:44 UTC",
+    "status": "SENT_VERIFIED"
+  }
+]

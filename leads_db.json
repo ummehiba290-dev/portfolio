@@ -1,1 +1,130 @@
-[]
+[
+  {
+    "business_name": "Mayfair Wealth Partners UK",
+    "email": "clientcare@mayfairwealth.co.uk",
+    "phone": "+442071234567",
+    "city": "London, UK",
+    "category": "Wealth Management / Finance",
+    "service_pitch": "Custom Client Portal & Automation"
+  },
+  {
+    "business_name": "Belgravia Legal Solicitors",
+    "email": "enquiries@belgravialegal.co.uk",
+    "phone": "+442079460120",
+    "city": "London, UK",
+    "category": "Corporate Law",
+    "service_pitch": "Enterprise Web Portal + CRM"
+  },
+  {
+    "business_name": "Knight Frank Prime London",
+    "email": "londonprime@knightfrank.co.uk",
+    "phone": "+442076298171",
+    "city": "London, UK",
+    "category": "Luxury Real Estate",
+    "service_pitch": "Ultra-Fast Property Showcase App"
+  },
+  {
+    "business_name": "Knight Frank Prime UAE",
+    "email": "contact@knightfrank.ae",
+    "phone": "+97144512000",
+    "city": "Dubai, UAE",
+    "category": "Luxury Real Estate",
+    "service_pitch": "Interactive 3D Property Web App"
+  },
+  {
+    "business_name": "Emirates Corporate Law Partners",
+    "email": "info@emirateslawpartners.ae",
+    "phone": "+97143120000",
+    "city": "Dubai, UAE",
+    "category": "Corporate Law",
+    "service_pitch": "Bilingual AI Receptionist & Web System"
+  },
+  {
+    "business_name": "Riyadh Apex Logistics Group",
+    "email": "info@apexlogistics.com.sa",
+    "phone": "+966114567890",
+    "city": "Riyadh, KSA",
+    "category": "Logistics & Supply Chain",
+    "service_pitch": "Custom ERP & Shipment Tracking Portal"
+  },
+  {
+    "business_name": "Al-Nakheel Architectural Studio",
+    "email": "projects@nakheelarchitecture.ae",
+    "phone": "+97142234567",
+    "city": "Dubai, UAE",
+    "category": "Architecture & Interior",
+    "service_pitch": "Ultra-Modern Portfolio & Lead Engine"
+  },
+  {
+    "business_name": "Jeddah Prime Healthcare Center",
+    "email": "care@jeddahprimehealth.com.sa",
+    "phone": "+966126543210",
+    "city": "Jeddah, KSA",
+    "category": "Healthcare",
+    "service_pitch": "Automated WhatsApp & Web AI Booking"
+  },
+  {
+    "business_name": "Manhattan Prime Dental Group",
+    "email": "hello@manhattanprimedental.com",
+    "phone": "+12125550198",
+    "city": "New York, USA",
+    "category": "Dental / Healthcare",
+    "service_pitch": "Automated Patient Lead Engine"
+  },
+  {
+    "business_name": "Beverly Hills Plastic Surgery Institute",
+    "email": "contact@bhpsinstitute.com",
+    "phone": "+13105550144",
+    "city": "Los Angeles, USA",
+    "category": "Aesthetic / Surgery",
+    "service_pitch": "Luxury Web Redesign + AI Consultation"
+  },
+  {
+    "business_name": "Silicon Valley Cloud Logistics",
+    "email": "operations@svcloudlogistics.com",
+    "phone": "+14085550189",
+    "city": "San Jose, USA",
+    "category": "Supply Chain / Tech",
+    "service_pitch": "Custom Dashboard & API Automation"
+  },
+  {
+    "business_name": "Austin Horizon Real Estate Group",
+    "email": "info@austinhorizonhomes.com",
+    "phone": "+15125550123",
+    "city": "Austin, USA",
+    "category": "Real Estate",
+    "service_pitch": "High-Converting Property Lead Portal"
+  },
+  {
+    "business_name": "Miami Luxe Yacht Charters",
+    "email": "charters@miamiluxeyachts.com",
+    "phone": "+13055550177",
+    "city": "Miami, USA",
+    "category": "Luxury Hospitality",
+    "service_pitch": "Instant Booking Engine & E-Commerce"
+  },
+  {
+    "business_name": "Toronto Bay Corporate Legal",
+    "email": "info@torontobaylegal.ca",
+    "phone": "+14165550111",
+    "city": "Toronto, Canada",
+    "category": "Corporate Law",
+    "service_pitch": "Client Onboarding Portal & Web App"
+  },
+  {
+    "business_name": "Sydney Prestige Properties",
+    "email": "enquiries@sydneyprestigerealty.com.au",
+    "phone": "+61298765432",
+    "city": "Sydney, Australia",
+    "category": "Luxury Real Estate",
+    "service_pitch": "Full-Stack Web App + Automated Chat"
+  },
+  {
+    "business_name": "Vancouver Tech Ventures Group",
+    "email": "connect@vancouvertechventures.ca",
+    "phone": "+16045550199",
+    "city": "Vancouver, Canada",
+    "category": "Venture / Tech",
+    "service_pitch": "Custom SaaS / Web Platform Engineering"
+  }
+]
