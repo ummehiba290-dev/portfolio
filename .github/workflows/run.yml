@@ -62,20 +62,22 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install System Packages & Audio Libraries
+      - name: Install System Audio Drivers & Packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libsodium-dev
+          sudo apt-get install -y ffmpeg libopus0 libopus-dev libsodium-dev
           python -m pip install --upgrade pip
           pip install requests edge-tts "discord.py[voice]" PyNaCl davey
 
-      # 1. Live Voice Call Step
+      # 1. Live Voice Call Step (Full Audio + Interactive Chat Listening)
       - name: Run Boardroom Voice Meeting
         if: "${{ github.event.inputs.agent_task == '🎙️ Boardroom Meeting (Staff Voice Audio Briefing)' }}"
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python voice_meeting.py
 
