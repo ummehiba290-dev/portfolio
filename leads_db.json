@@ -678,7 +678,9 @@
     "website": "http://www.grange.london/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 15:05"
+    "last_contact": "2026-12-02 15:05",
+    "contacted": true,
+    "last_contacted": "2026-12-03 06:04 UTC"
   },
   {
     "name": "Circa London Southwark Estate Agents",
@@ -697,7 +699,9 @@
     "website": "http://www.storyofhome.co.uk/",
     "status": "EMAILED",
     "emailed_at": null,
-    "last_contact": "2026-12-02 15:05"
+    "last_contact": "2026-12-02 15:05",
+    "contacted": true,
+    "last_contacted": "2026-12-03 06:04 UTC"
   },
   {
     "name": "Fox and Jane Salon",
@@ -836,7 +840,9 @@
     "phone": "+971 52 404 7766",
     "website": "http://www.familydentaluae.com/",
     "status": "INVALID_EMAIL",
-    "emailed_at": null
+    "emailed_at": null,
+    "contacted": true,
+    "last_contacted": "2026-12-03 06:04 UTC"
   },
   {
     "name": "Best Dental Clinic LLC in Dubai - Teeth Cleaning AED99 - Al Karama (Br)",
