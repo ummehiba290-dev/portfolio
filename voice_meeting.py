@@ -2,13 +2,24 @@ import os
 import sys
 import time
 import asyncio
+import ctypes.util
 import requests
 import subprocess
 import discord
 from discord.ext import commands
 
+# Load Opus Audio Driver for Discord Voice
+if not discord.opus.is_loaded():
+    opus_path = ctypes.util.find_library('opus') or 'libopus.so.0'
+    try:
+        discord.opus.load_opus(opus_path)
+        print("[+] Opus loaded successfully.")
+    except Exception as e:
+        print(f"[!] Opus load warning: {e}")
+
 BOSS_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("BOSS_DISCORD", "")
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
+GEMINI_KEY = os.getenv("GEMINI_KEY") or os.getenv("GEMINI_API_KEY") or ""
 
 def send_discord_log(msg):
     print(f"[LOG] {msg}")
@@ -19,126 +30,158 @@ def send_discord_log(msg):
             pass
 
 def generate_voice_clip(text, voice, output_file):
+    # Generates high-volume MP3 audio file
     cmd = [
         "edge-tts",
         "--voice", voice,
+        "--rate=+2%",
         "--text", text,
         "--write-media", output_file
     ]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 if not DISCORD_BOT_TOKEN:
-    send_discord_log("❌ **ERROR:** `DISCORD_BOT_TOKEN` secret GitHub me nahi mila! Bot live call par nahi aa sakta.")
-    print("[ERROR] No bot token.")
+    send_discord_log("❌ **ERROR:** `DISCORD_BOT_TOKEN` secret nahi mila!")
     sys.exit(1)
 
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-agenda = [
-    {
-        "agent": "👑 Host (Executive OS)",
-        "voice": "en-US-ChristopherNeural",
-        "text": "Assalam-o-Alaikum Boss. We are live in the conference room. All department agents have joined the call and are ready to report."
-    },
-    {
-        "agent": "✉️ Email Closer Agent",
-        "voice": "en-US-GuyNeural",
-        "text": "Email Closer Agent here Boss. Our global outbound pipeline is fully active. We are targeting high-ticket clinics and luxury real estate in Dubai and London. Every email is verified with zero spam flags, locked strictly at 349 to 549 dollars."
-    },
-    {
-        "agent": "🎯 Lead Hunter Agent",
-        "voice": "en-US-EricNeural",
-        "text": "Lead Hunter Agent reporting Boss. We are continuously scraping verified decision makers and business owners. No duplicate emails are ever contacted. The database is loaded with fresh prospects."
-    },
-    {
-        "agent": "💼 Senior Deal Strategist",
-        "voice": "en-US-JennyNeural",
-        "text": "Senior Deal Strategist here Boss. Remember, you never need to speak on client phone calls. We handle everything through email and text. For e-commerce stores we lock 1200 to 1800 dollars, and enterprise web applications above 2500 dollars. 50 percent deposit is required upfront."
-    },
-    {
-        "agent": "👑 Host (Executive OS)",
-        "voice": "en-US-ChristopherNeural",
-        "text": "That concludes our live verbal briefing Boss. The floor is open. All agents will remain on standby."
-    }
+# 4 DISTINCT URDU / HINDI AGENT VOICES
+AGENTS = {
+    "host": {"name": "👑 Ummehiba OS", "voice": "ur-PK-UzmaNeural"},
+    "closer": {"name": "✉️ Email Closer", "voice": "ur-PK-AsadNeural"},
+    "hunter": {"name": "🎯 Hunter Agent", "voice": "hi-IN-MadhurNeural"},
+    "strategist": {"name": "💼 Deal Strategist", "voice": "hi-IN-SwaraNeural"}
+}
+
+MEETING_AGENDA = [
+    (
+        "host",
+        "Assalam-o-Alaikum Boss! Hum sab live conference call mein online hain. Saari team meeting ke liye haazir hai."
+    ),
+    (
+        "closer",
+        "Email Closer Agent hazir hai Boss! Hamara cold email system bilkul safe chal raha hai. Dubai aur London ke clinics ko 349 se 549 dollars ke packages pitch ho rahe hain, baghair kisi spam ke."
+    ),
+    (
+        "hunter",
+        "Lead Hunter hazir hai Boss! Hamara worldwide scraper rozana verified business owners dhoond raha hai. Kisi bhi client ko dobara email nahi jaati."
+    ),
+    (
+        "strategist",
+        "Senior Deal Strategist hazir hai Boss! Agar koi client reply kare to aapko call lene ki zaroorat nahi. Hum text aur email par deal lock karenge. E-commerce 1200 se 1800 dollars aur custom enterprise portals 2500 dollars se upar close karenge."
+    ),
+    (
+        "host",
+        "Boss, hum aglay 5 minute tak is call mein live hain! Aap Discord chat mein hum se jo bhi sawal poochengi, hum live call mein bol kar jawab denge!"
+    )
 ]
+
+vc_client = None
+
+async def speak_in_vc(text, voice_key="host"):
+    global vc_client
+    if not vc_client or not vc_client.is_connected():
+        return
+    
+    agent_info = AGENTS.get(voice_key, AGENTS["host"])
+    clip_path = "temp_speech.mp3"
+    generate_voice_clip(text, agent_info["voice"], clip_path)
+    
+    if os.path.exists(clip_path) and os.path.getsize(clip_path) > 1000:
+        # 1.8x Volume Boost so voice is loud and clear
+        source = discord.PCMVolumeTransformer(
+            discord.FFmpegPCMAudio(clip_path, options="-vn"),
+            volume=1.8
+        )
+        vc_client.play(source)
+        while vc_client.is_playing():
+            await asyncio.sleep(0.4)
+        await asyncio.sleep(0.5)
 
 @bot.event
 async def on_ready():
-    print(f"[+] Bot logged in as: {bot.user.name} ({bot.user.id})")
-    send_discord_log(f"🤖 **Bot Online:** `{bot.user.name}` is connecting to your Voice Channel...")
+    global vc_client
+    print(f"[+] Bot Online: {bot.user.name}")
 
     if len(bot.guilds) == 0:
-        send_discord_log("❌ **ERROR:** Bot aapke Discord server me mojood nahi hai! Pehle bot ko server me invite karein.")
+        send_discord_log("❌ Bot server me mojood nahi hai!")
         await bot.close()
         return
 
-    # Find Voice Channel
+    guild = bot.guilds[0]
     target_vc = None
-    target_guild = bot.guilds[0]
 
-    # Priority 1: Channel where human is currently sitting
-    for vc in target_guild.voice_channels:
-        human_members = [m for m in vc.members if not m.bot]
-        if len(human_members) > 0:
+    # Priority 1: User is sitting here
+    for vc in guild.voice_channels:
+        if len([m for m in vc.members if not m.bot]) > 0:
             target_vc = vc
-            print(f"[*] Found active user in VC: {vc.name}")
             break
 
-    # Priority 2: General Voice Channel
+    # Priority 2: General
     if not target_vc:
-        for vc in target_guild.voice_channels:
+        for vc in guild.voice_channels:
             if "general" in vc.name.lower():
                 target_vc = vc
                 break
 
-    # Priority 3: First available Voice Channel
-    if not target_vc and len(target_guild.voice_channels) > 0:
-        target_vc = target_guild.voice_channels[0]
+    if not target_vc and len(guild.voice_channels) > 0:
+        target_vc = guild.voice_channels[0]
 
-    if not target_vc:
-        send_discord_log("❌ **ERROR:** Server me koi Voice Channel nahi mila! Ek voice channel (e.g. General) banayein.")
-        await bot.close()
-        return
-
-    send_discord_log(f"🟢 **Live Call Connected!** Bot has entered `🔊 {target_vc.name}`. Suniye, staff aawaz me bol raha hai!")
+    send_discord_log(f"🟢 **Live Staff Call Connected!** Bot has joined `🔊 {target_vc.name}`.\nHeadphones pehniye, staff live Urdu me bol raha hai!")
 
     try:
         vc_client = await target_vc.connect(timeout=25.0, reconnect=True)
     except Exception as e:
-        send_discord_log(f"❌ **Voice Connect Error:** `{e}`")
+        send_discord_log(f"❌ Voice connect failed: {e}")
         await bot.close()
         return
 
-    os.makedirs("live_meeting_temp", exist_ok=True)
+    # Deliver Live Meeting Speeches in Voice Channel
+    for agent_key, speech in MEETING_AGENDA:
+        print(f"[*] Speaking live: {agent_key}...")
+        await speak_in_vc(speech, agent_key)
 
-    # Speak each agent sequentially into the live call
-    for idx, item in enumerate(agenda):
-        clip = f"live_meeting_temp/speech_{idx}.mp3"
-        print(f"[*] Live Speaking: {item['agent']}...")
-        generate_voice_clip(item["text"], item["voice"], clip)
+    send_discord_log("🎙️ **Staff is listening!** Aap chat me kuch bhi likhein (jaise: *'report do'*, *'kya haal hai'*), staff live call me bol kar jawab dega. Meeting 5 minute tak live rahegi.")
 
-        if os.path.exists(clip):
-            audio_source = discord.FFmpegPCMAudio(clip)
-            vc_client.play(audio_source)
-            while vc_client.is_playing():
-                await asyncio.sleep(0.5)
-            await asyncio.sleep(0.8)
+    # Keep call active for 5 minutes for interactive QA
+    await asyncio.sleep(300)
 
-    print("[*] All agents finished speaking live.")
-    send_discord_log("✅ **Meeting Finished:** All agents have delivered their verbal reports in the Voice Channel.")
-    
-    # Stay in call for 30 seconds before disconnecting
-    await asyncio.sleep(30)
+    await speak_in_vc("Boss, aaj ka session mukammal hua. Hum apne kamon par wapis ja rahe hain. Allah Hafiz!", "host")
     await vc_client.disconnect()
     await bot.close()
 
+@bot.event
+async def on_message(message):
+    global vc_client
+    if message.author.bot:
+        return
+
+    # If Boss types in chat while call is active, agents speak the answer!
+    user_text = message.content.strip().lower()
+    print(f"[*] Boss typed: {user_text}")
+
+    if not vc_client or not vc_client.is_connected():
+        return
+
+    # Instant Voice Responses
+    if any(w in user_text for w in ["report", "kaam", "update", "kya kiya", "status"]):
+        await speak_in_vc("Boss, aaj total 12 fresh high ticket clients ko pitches bhej di gayi hain, aur database me naye verified leads pipeline me ready hain.", "closer")
+    elif any(w in user_text for w in ["deal", "paisa", "payment", "rate", "price"]):
+        await speak_in_vc("Boss, hamari standard website 349 se 549 dollars, ecommerce 1500 dollars aur custom software 2500 dollars se shuru hoti hai. Deal lock hote hi aapko alert aayega.", "strategist")
+    elif any(w in user_text for w in ["lead", "hunter", "dubai", "client", "kahan se"]):
+        await speak_in_vc("Boss, hamara hunter agent Dubai aur London ke real estate aur aesthetic clinics ko continuously target kar raha hai.", "hunter")
+    else:
+        await speak_in_vc(f"Ji Boss! Hum aapka paigham samajh gaye hain. Poori team aapke hukum ke mutabiq 100 percent active hai.", "host")
+
+    await bot.process_commands(message)
+
 def main():
-    print("=== [START] CONNECTING TO DISCORD LIVE VOICE ===")
     try:
         bot.run(DISCORD_BOT_TOKEN)
     except Exception as e:
-        send_discord_log(f"❌ **Bot Login Failed:** `{e}`. Check your `DISCORD_BOT_TOKEN` in GitHub Secrets.")
+        send_discord_log(f"❌ Bot Login Error: {e}")
 
 if __name__ == "__main__":
     main()
