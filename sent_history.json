@@ -73,5 +73,30 @@
     "name": "Family Dental Clinic",
     "niche": "Premium Services",
     "date": "2026-12-03 06:04 UTC"
+  },
+  "info@drmichaels.com": {
+    "name": "Dr Michael Dental Clinic Dubai",
+    "niche": "Cosmetic & Dental Healthcare",
+    "date": "2026-12-03 16:40 UTC"
+  },
+  "info@aldasclinic.com": {
+    "name": "Al Das Medical Clinic Palm Jumeirah",
+    "niche": "Luxury Aesthetic Clinic",
+    "date": "2026-12-03 16:40 UTC"
+  },
+  "info@espace.ae": {
+    "name": "Espace Real Estate Dubai",
+    "niche": "Ultra Luxury Real Estate",
+    "date": "2026-12-03 16:40 UTC"
+  },
+  "info@londonaestheticclinic.com": {
+    "name": "London Aesthetic Clinic Harley Street",
+    "niche": "Harley Street Medical Aesthetic",
+    "date": "2026-12-03 16:41 UTC"
+  },
+  "contact@mayfairprime.co.uk": {
+    "name": "Mayfair Prime Properties UK",
+    "niche": "Prime London Properties",
+    "date": "2026-12-03 16:41 UTC"
   }
 }

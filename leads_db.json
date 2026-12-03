@@ -5,7 +5,8 @@
     "email": "info@drmichaels.com",
     "niche": "Cosmetic & Dental Healthcare",
     "country": "Dubai, UAE",
-    "contacted": false
+    "contacted": true,
+    "last_contacted": "2026-12-03 16:40 UTC"
   },
   {
     "name": "Al Das Medical Clinic Palm Jumeirah",
@@ -13,7 +14,8 @@
     "email": "info@aldasclinic.com",
     "niche": "Luxury Aesthetic Clinic",
     "country": "Dubai, UAE",
-    "contacted": false
+    "contacted": true,
+    "last_contacted": "2026-12-03 16:40 UTC"
   },
   {
     "name": "Espace Real Estate Dubai",
@@ -21,7 +23,8 @@
     "email": "info@espace.ae",
     "niche": "Ultra Luxury Real Estate",
     "country": "Dubai, UAE",
-    "contacted": false
+    "contacted": true,
+    "last_contacted": "2026-12-03 16:40 UTC"
   },
   {
     "name": "London Aesthetic Clinic Harley Street",
@@ -29,7 +32,8 @@
     "email": "info@londonaestheticclinic.com",
     "niche": "Harley Street Medical Aesthetic",
     "country": "London, UK",
-    "contacted": false
+    "contacted": true,
+    "last_contacted": "2026-12-03 16:41 UTC"
   },
   {
     "name": "Mayfair Prime Properties UK",
@@ -37,6 +41,7 @@
     "email": "contact@mayfairprime.co.uk",
     "niche": "Prime London Properties",
     "country": "London, UK",
-    "contacted": false
+    "contacted": true,
+    "last_contacted": "2026-12-03 16:41 UTC"
   }
 ]
