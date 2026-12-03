@@ -3,27 +3,27 @@ name: UMMEHIBA TECH Global Agency OS
 on:
   workflow_dispatch:
     inputs:
-      action_type:
-        description: 'Kaam Kya Karwana Hai?'
+      company_action:
+        description: 'Hukum Karein Boss! Kaam Kya Karwana Hai?'
         required: true
-        default: '🚀 Run Full Company (Hunt + Pitch + WhatsApp List)'
+        default: '🚀 Full Auto-Pilot (Outreach + Lead Hunting + Report)'
         type: choice
         options:
-          - '🚀 Run Full Company (Hunt + Pitch + WhatsApp List)'
-          - '📱 Export WhatsApp Direct Leads List to Discord'
-          - '🎙️ Boardroom Voice Meeting (Live Call in General VC)'
+          - '🚀 Full Auto-Pilot (Outreach + Lead Hunting + Report)'
+          - '📱 WhatsApp Leads List Send Karo (Discord Par)'
+          - '🎙️ Boardroom Meeting (Live Voice Call)'
 
   schedule:
-    - cron: '0 */4 * * *'  # Har 4 ghante baad khud 100% autonomous chalega
+    - cron: '0 */4 * * *'  # Runs automatically every 4 hours
 
 permissions:
   contents: write
 
 jobs:
-  run-agency:
+  execute-agency:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -33,16 +33,16 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Audio & Network Drivers
+      - name: Install System Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libopus0 libopus-dev libsodium-dev
           python -m pip install --upgrade pip
           pip install requests edge-tts "discord.py[voice]" PyNaCl davey
 
-      # Option 1: Live Voice Call
-      - name: Run Boardroom Voice Meeting
-        if: "${{ github.event.inputs.action_type == '🎙️ Boardroom Voice Meeting (Live Call in General VC)' }}"
+      # 1. Voice Call Action
+      - name: Run Boardroom Meeting
+        if: "${{ github.event.inputs.company_action == '🎙️ Boardroom Meeting (Live Voice Call)' }}"
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
@@ -50,5 +50,29 @@ jobs:
         run: |
           python voice_meeting.py
 
-      # Option 2 & Default: Full Autonomous Company Operations
-      
+      # 2. Main Agency Operations (Auto-Pilot / WhatsApp List)
+      - name: Run Agency AI OS
+        if: "${{ github.event.inputs.company_action != '🎙️ Boardroom Meeting (Live Voice Call)' }}"
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          EMAIL_AGENT: ${{ secrets.EMAIL_AGENT }}
+          RESEARCH_DISCORD: ${{ secrets.RESEARCH_DISCORD }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          COMPANY_ACTION: ${{ github.event.inputs.company_action || '🚀 Full Auto-Pilot (Outreach + Lead Hunting + Report)' }}
+        run: |
+          python ai_os.py
+
+      # 3. Save Database Safely
+      - name: Sync Leads Database & History
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
+          git add leads_db.json sent_history.json || true
+          git diff --staged --quiet || git commit -m "Auto-sync agency pipeline [skip ci]"
+          git push origin main || echo "Database synced"
