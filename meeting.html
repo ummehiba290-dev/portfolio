@@ -1,133 +1,279 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>UMMEHIBA TECH - AI Conference Room</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #121214; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 15px; }
-    
-    .meet-container { width: 100%; max-width: 420px; height: 860px; background: #1a1a1e; border-radius: 28px; padding: 12px; display: flex; flex-direction: column; gap: 10px; position: relative; box-shadow: 0 20px 40px rgba(0,0,0,0.8); }
-    
-    /* Top "You" Tile */
-    .tile-you { width: 100%; height: 320px; background: #282a30; border-radius: 18px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 2px solid #363942; }
-    .tile-you video { width: 100%; height: 100%; object-fit: cover; }
-    .avatar-you { width: 90px; height: 90px; border-radius: 50%; background: #454854; display: flex; align-items: center; justify-content: center; font-size: 36px; }
-    
-    /* 2x2 Grid Tiles */
-    .grid-agents { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; flex: 1; }
-    .tile-agent { background: #26272b; border-radius: 18px; border: 2px solid #363840; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.3s ease; }
-    
-    /* Active Speaking State */
-    .tile-agent.active { border-color: #3b82f6; box-shadow: 0 0 20px rgba(59, 130, 246, 0.4); }
-    
-    /* Claude Starburst Icon */
-    .claude-circle { width: 70px; height: 70px; border-radius: 50%; background: #f5eee6; display: flex; align-items: center; justify-content: center; position: relative; }
-    .starburst { width: 44px; height: 44px; background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23d97757" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/><line x1="2" y1="8" x2="22" y2="16"/><line x1="8" y1="2" x2="16" y2="22"/></svg>') center/contain no-repeat; }
-    
-    .pill-label { position: absolute; bottom: 12px; left: 12px; background: rgba(18, 18, 20, 0.85); padding: 5px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; }
-    
-    /* Ripple wave animation */
-    .tile-agent.active .claude-circle::before {
-      content: ""; position: absolute; width: 100%; height: 100%; border-radius: 50%; border: 2px solid #3b82f6; animation: ripple 1.2s infinite;
-    }
-    @keyframes ripple { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
-
-    /* Control Bar */
-    .controls { display: flex; justify-content: center; gap: 15px; padding: 10px 0; }
-    .btn { background: #3b82f6; color: white; border: none; padding: 10px 20px; border-radius: 20px; font-weight: 600; cursor: pointer; transition: 0.2s; }
-    .btn:hover { background: #2563eb; }
-    .btn-cam { background: #374151; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UMMEHIBA TECH - Live Boardroom Group Call</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .speaking-ring {
+            box-shadow: 0 0 0 8px rgba(34, 197, 94, 0.6), 0 0 25px rgba(34, 197, 94, 0.8);
+            animation: pulse-ring 1.5s infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
 </head>
-<body>
+<body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between font-sans">
 
-  <div class="meet-container">
-    <!-- Top Tile: You -->
-    <div class="tile-you" id="youTile">
-      <div class="avatar-you" id="avatarYou">👑</div>
-      <video id="webcam" autoplay playsinline muted style="display:none;"></video>
-      <div class="pill-label">You</div>
-    </div>
+    <!-- Top Header -->
+    <header class="p-4 flex justify-between items-center bg-slate-900 border-b border-slate-800">
+        <div class="flex items-center gap-3">
+            <span class="w-3 h-3 rounded-full bg-red-500 animate-ping" id="live-indicator"></span>
+            <h1 class="font-bold text-lg tracking-wide">UMMEHIBA TECH <span class="text-xs text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded ml-2">4-WAY GROUP CALL</span></h1>
+        </div>
+        <div class="text-xs text-slate-400" id="call-timer">00:00</div>
+    </header>
 
-    <!-- Bottom 4 Agents (Exact Match) -->
-    <div class="grid-agents">
-      <div class="tile-agent" id="tile-email">
-        <div class="claude-circle"><div class="starburst"></div></div>
-        <div class="pill-label">Email Agent</div>
-      </div>
-      <div class="tile-agent" id="tile-researcher">
-        <div class="claude-circle"><div class="starburst"></div></div>
-        <div class="pill-label">Researcher</div>
-      </div>
-      <div class="tile-agent" id="tile-strategist">
-        <div class="claude-circle"><div class="starburst"></div></div>
-        <div class="pill-label">Strategist</div>
-      </div>
-      <div class="tile-agent" id="tile-editor">
-        <div class="claude-circle"><div class="starburst"></div></div>
-        <div class="pill-label">Editor</div>
-      </div>
-    </div>
+    <!-- Main Conference Room (4 People Call Grid) -->
+    <main class="flex-1 p-4 flex flex-col justify-center max-w-md mx-auto w-full">
+        <div class="grid grid-cols-2 gap-4 my-auto">
+            
+            <!-- User / Boss Card -->
+            <div id="card-boss" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center relative aspect-square transition-all duration-300">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 flex items-center justify-center text-2xl font-bold shadow-lg text-slate-950" id="avatar-boss">
+                    👑
+                </div>
+                <h3 class="mt-3 font-semibold text-sm">Boss (Aap)</h3>
+                <span class="text-[11px] text-slate-400 mt-0.5" id="status-boss">Mic Active</span>
+                <div class="absolute top-2 right-2 text-xs text-emerald-400"><i class="fa-solid fa-microphone"></i></div>
+            </div>
 
-    <!-- Live Meeting Action Controls -->
-    <div class="controls">
-      <button class="btn btn-cam" onclick="toggleCamera()">📷 Camera</button>
-      <button class="btn" onclick="startTeamCall()">🎙️ Start Meeting</button>
-    </div>
-  </div>
+            <!-- Email Closer Agent -->
+            <div id="card-closer" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center relative aspect-square transition-all duration-300">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-600 to-cyan-400 flex items-center justify-center text-2xl font-bold shadow-lg" id="avatar-closer">
+                    ✉️
+                </div>
+                <h3 class="mt-3 font-semibold text-sm">Email Closer</h3>
+                <span class="text-[11px] text-slate-400 mt-0.5" id="status-closer">Online</span>
+                <div class="absolute top-2 right-2 text-xs text-slate-500" id="mic-closer"><i class="fa-solid fa-microphone-slash"></i></div>
+            </div>
 
-  <script>
-    let stream = null;
-    async function toggleCamera() {
-      const v = document.getElementById('webcam');
-      const a = document.getElementById('avatarYou');
-      if(!stream) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          v.srcObject = stream;
-          v.style.display = 'block';
-          a.style.display = 'none';
-        } catch(e) { alert("Camera access allowed nahi hua."); }
-      } else {
-        stream.getTracks().forEach(t => t.stop());
-        stream = null;
-        v.style.display = 'none';
-        a.style.display = 'flex';
-      }
-    }
+            <!-- Hunter Agent -->
+            <div id="card-hunter" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center relative aspect-square transition-all duration-300">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-2xl font-bold shadow-lg" id="avatar-hunter">
+                    🎯
+                </div>
+                <h3 class="mt-3 font-semibold text-sm">Lead Hunter</h3>
+                <span class="text-[11px] text-slate-400 mt-0.5" id="status-hunter">Online</span>
+                <div class="absolute top-2 right-2 text-xs text-slate-500" id="mic-hunter"><i class="fa-solid fa-microphone-slash"></i></div>
+            </div>
 
-    const speeches = [
-      { id: "tile-email", text: "Madam Boss, Email Agent reporting. Dubai clinics pitched and pricing guardrails are strictly active!" },
-      { id: "tile-researcher", text: "Researcher here! Competitor analysis complete and viral high ticket angles are ready." },
-      { id: "tile-strategist", text: "Strategist reporting. Full agency conversion funnel is operating smoothly at maximum margin." },
-      { id: "tile-editor", text: "Editor ready, Boss! Video scripts, subtitles and assets are ready for your green light." }
-    ];
+            <!-- Senior Strategist -->
+            <div id="card-strategist" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center relative aspect-square transition-all duration-300">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-purple-600 to-pink-500 flex items-center justify-center text-2xl font-bold shadow-lg" id="avatar-strategist">
+                    💼
+                </div>
+                <h3 class="mt-3 font-semibold text-sm">Deal Strategist</h3>
+                <span class="text-[11px] text-slate-400 mt-0.5" id="status-strategist">Online</span>
+                <div class="absolute top-2 right-2 text-xs text-slate-500" id="mic-strategist"><i class="fa-solid fa-microphone-slash"></i></div>
+            </div>
 
-    function speakText(text, callback) {
-      const ut = new SpeechSynthesisUtterance(text);
-      ut.rate = 1.0;
-      ut.onend = callback;
-      window.speechSynthesis.speak(ut);
-    }
+        </div>
 
-    function startTeamCall() {
-      let idx = 0;
-      function nextSpeaker() {
-        document.querySelectorAll('.tile-agent').forEach(t => t.classList.remove('active'));
-        if (idx >= speeches.length) return;
-        const current = speeches[idx];
-        const el = document.getElementById(current.id);
-        el.classList.add('active');
-        speakText(current.text, () => {
-          el.classList.remove('active');
-          idx++;
-          setTimeout(nextSpeaker, 800);
+        <!-- Live Subtitles / What's being said -->
+        <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-3 text-center min-h-[55px] flex items-center justify-center mt-3">
+            <p id="live-captions" class="text-xs text-slate-300 italic">"Start Call dabayein aur speaker par aawaz me baat karein..."</p>
+        </div>
+    </main>
+
+    <!-- Call Controls Bar (Like WhatsApp / Phone Call) -->
+    <footer class="p-6 bg-slate-900/95 border-t border-slate-800 flex justify-center items-center gap-6">
+        
+        <!-- Speaker Toggle -->
+        <button id="btn-speaker" class="w-14 h-14 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xl transition-all">
+            <i class="fa-solid fa-volume-high text-emerald-400"></i>
+        </button>
+
+        <!-- Main Connect / Disconnect Call Button -->
+        <button id="btn-call" class="w-16 h-16 rounded-full bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center text-2xl shadow-xl transition-all shadow-emerald-900/50">
+            <i class="fa-solid fa-phone" id="call-icon"></i>
+        </button>
+
+        <!-- Mute Mic Toggle -->
+        <button id="btn-mute" class="w-14 h-14 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xl transition-all">
+            <i class="fa-solid fa-microphone text-white" id="mute-icon"></i>
+        </button>
+
+    </footer>
+
+    <!-- Audio Speech & AI Logic -->
+    <script>
+        let isCallActive = false;
+        let isMuted = false;
+        let recognition = null;
+        let timerInterval = null;
+        let seconds = 0;
+
+        const btnCall = document.getElementById('btn-call');
+        const callIcon = document.getElementById('call-icon');
+        const btnMute = document.getElementById('btn-mute');
+        const muteIcon = document.getElementById('mute-icon');
+        const captions = document.getElementById('live-captions');
+        const timerText = document.getElementById('call-timer');
+
+        // Speech Recognition Setup (Listens to Human Voice automatically)
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        function updateTimer() {
+            seconds++;
+            const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
+            const secs = String(seconds % 60).padStart(2, '0');
+            timerText.innerText = `${mins}:${secs}`;
+        }
+
+        function setSpeakingAgent(agentKey) {
+            // Reset all rings
+            ['boss', 'closer', 'hunter', 'strategist'].forEach(k => {
+                document.getElementById(`avatar-${k}`).classList.remove('speaking-ring');
+                document.getElementById(`status-${k}`).innerText = 'Online';
+            });
+
+            if (agentKey) {
+                document.getElementById(`avatar-${agentKey}`).classList.add('speaking-ring');
+                document.getElementById(`status-${agentKey}`).innerText = 'Bol raha hai...';
+            }
+        }
+
+        // Voice Engine: Speaks out loud on phone speaker
+        function speakOutLoud(text, agentKey, callback) {
+            setSpeakingAgent(agentKey);
+            captions.innerText = text;
+
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.0;
+                utterance.pitch = agentKey === 'strategist' ? 1.2 : agentKey === 'hunter' ? 0.9 : 1.0;
+                utterance.lang = 'hi-IN'; // Natural Urdu/Hindi accent
+
+                utterance.onend = () => {
+                    setSpeakingAgent(null);
+                    if (callback) callback();
+                };
+                utterance.onerror = () => {
+                    setSpeakingAgent(null);
+                    if (callback) callback();
+                };
+
+                window.speechSynthesis.speak(utterance);
+            } else {
+                setTimeout(() => {
+                    setSpeakingAgent(null);
+                    if (callback) callback();
+                }, 3000);
+            }
+        }
+
+        // Brain: Decides which agent replies to what you said
+        function processBossVoice(query) {
+            const q = query.toLowerCase();
+            setSpeakingAgent(null);
+
+            if (q.includes('closer') || q.includes('email') || q.includes('pitch') || q.includes('bheji')) {
+                speakOutLoud("Ji Boss! Email Closer bol raha hoon. Humne aaj 12 fresh clients ko personalized offers bheji hain aur koi bhi email spam mein nahi gayi.", 'closer', restartListening);
+            } else if (q.includes('hunter') || q.includes('lead') || q.includes('dubai') || q.includes('london') || q.includes('dhoonda')) {
+                speakOutLoud("Hunter Agent hazir hai Boss! Hum Dubai aur London ke real estate brokers aur high-end aesthetic clinics ka verified database ready kar chuke hain.", 'hunter', restartListening);
+            } else if (q.includes('deal') || q.includes('rate') || q.includes('paisa') || q.includes('payment') || q.includes('dollar') || q.includes('advance')) {
+                speakOutLoud("Deal Strategist hazir hai Boss! Hamari deals standard website par 549 dollars, ecommerce par 1500 dollars aur custom enterprise portals 2500 dollars se shuru hoti hain. Fifty percent advance payment compulsory hai.", 'strategist', restartListening);
+            } else if (q.includes('khatam') || q.includes('cut') || q.includes('bye') || q.includes('theek hai')) {
+                speakOutLoud("Bohat shukriya Boss! Meeting khatam karte hain. Allah Hafiz!", 'closer', () => { endCall(); });
+            } else {
+                speakOutLoud("Ji Boss! Hum chaaron team members online hain. Aapka order mil gaya hai aur hum uspe lagay huway hain.", 'closer', restartListening);
+            }
+        }
+
+        function restartListening() {
+            if (isCallActive && !isMuted && recognition) {
+                try { recognition.start(); } catch(e) {}
+            }
+        }
+
+        function startListening() {
+            if (!SpeechRecognition) {
+                alert("Aapka browser voice recognition support nahi karta. Chrome use karein!");
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.lang = 'ur-PK'; // Urdu / Hindi listening
+
+            recognition.onstart = () => {
+                document.getElementById('status-boss').innerText = 'Listening...';
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[event.results.length - 1][0].transcript.trim();
+                captions.innerText = `Aap ne kaha: "${transcript}"`;
+                setSpeakingAgent('boss');
+                recognition.stop();
+                setTimeout(() => {
+                    processBossVoice(transcript);
+                }, 800);
+            };
+
+            recognition.onerror = (e) => {
+                restartListening();
+            };
+
+            recognition.onend = () => {
+                if (isCallActive && !isMuted) {
+                    try { recognition.start(); } catch(e) {}
+                }
+            };
+
+            try { recognition.start(); } catch(e) {}
+        }
+
+        function startCall() {
+            isCallActive = true;
+            btnCall.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+            btnCall.classList.add('bg-red-600', 'hover:bg-red-500');
+            callIcon.classList.remove('fa-phone');
+            callIcon.classList.add('fa-phone-slash');
+
+            seconds = 0;
+            timerInterval = setInterval(updateTimer, 1000);
+
+            // Intro Welcome from Agents
+            speakOutLoud("Assalam-o-Alaikum Boss! Hum chaaron call par live hain. Speaker on hai, aap aawaz mein hukum karein!", 'closer', () => {
+                startListening();
+            });
+        }
+
+        function endCall() {
+            isCallActive = false;
+            clearInterval(timerInterval);
+            timerText.innerText = "00:00";
+
+            btnCall.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+            btnCall.classList.remove('bg-red-600', 'hover:bg-red-500');
+            callIcon.classList.add('fa-phone');
+            callIcon.classList.remove('fa-phone-slash');
+
+            if (recognition) {
+                try { recognition.stop(); } catch(e) {}
+            }
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+
+            setSpeakingAgent(null);
+            captions.innerText = "Call disconnect ho gayi.";
+        }
+
+        btnCall.addEventListener('click', () => {
+            if (!isCallActive) {
+                startCall();
+            } else {
+                endCall();
+            }
         });
-      }
-      nextSpeaker();
-    }
-  </script>
-</body>
-</html>
+
+        
