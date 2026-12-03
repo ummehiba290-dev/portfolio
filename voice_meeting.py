@@ -8,14 +8,13 @@ import subprocess
 import discord
 from discord.ext import commands
 
-# Load Opus Audio Driver for Discord Voice
+# Ensure Audio Driver is active
 if not discord.opus.is_loaded():
-    opus_path = ctypes.util.find_library('opus') or 'libopus.so.0'
     try:
+        opus_path = ctypes.util.find_library('opus') or 'libopus.so.0'
         discord.opus.load_opus(opus_path)
-        print("[+] Opus loaded successfully.")
-    except Exception as e:
-        print(f"[!] Opus load warning: {e}")
+    except Exception:
+        pass
 
 BOSS_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("BOSS_DISCORD", "")
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
@@ -30,7 +29,6 @@ def send_discord_log(msg):
             pass
 
 def generate_voice_clip(text, voice, output_file):
-    # Generates high-volume MP3 audio file
     cmd = [
         "edge-tts",
         "--voice", voice,
@@ -40,14 +38,47 @@ def generate_voice_clip(text, voice, output_file):
     ]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-if not DISCORD_BOT_TOKEN:
-    send_discord_log("❌ **ERROR:** `DISCORD_BOT_TOKEN` secret nahi mila!")
-    sys.exit(1)
+def ask_gemini_brain(user_query):
+    """Processes Boss's audio/text query and picks which agent should respond."""
+    if not GEMINI_KEY:
+        return "closer", "Ji Boss, hamari team active hai aur saara kaam scheduled chal raha hai."
+    
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_KEY}"
+    headers = {"Content-Type": "application/json"}
+    prompt = f"""
+You are the central brain for UMMEHIBA TECH (High-ticket Web & AI agency).
+The Boss just spoke this to the staff during a live meeting: "{user_query}"
+
+Choose the correct agent to answer:
+- 'closer': for questions about emails sent, clients pitched, responses.
+- 'hunter': for questions about finding leads, Dubai/London scraping, databases.
+- 'strategist': for pricing ($349-$549 websites, $1500 e-com, $2500 enterprise), deal closing, payments.
+- 'host': for general greetings, status, or praise.
+
+Write a natural, respectful, professional 2-3 sentence answer in natural URDU / HINDI (Roman Urdu).
+Return ONLY a valid JSON object with keys: "agent", "speech".
+"""
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.4}
+    }
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=20)
+        if r.status_code == 200:
+            import json, re
+            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if txt.startswith("```"):
+                txt = re.sub(r"^```[a-zA-Z]*\n", "", txt)
+                txt = re.sub(r"```$", "", txt).strip()
+            res = json.loads(txt)
+            return res.get("agent", "host"), res.get("speech", "Ji Boss, bilkul theek hai.")
+    except Exception as e:
+        print(f"[!] Brain error: {e}")
+    return "host", "Ji Boss! Poori team aapke orders par 100 percent active hai."
 
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# 4 DISTINCT URDU / HINDI AGENT VOICES
 AGENTS = {
     "host": {"name": "👑 Ummehiba OS", "voice": "ur-PK-UzmaNeural"},
     "closer": {"name": "✉️ Email Closer", "voice": "ur-PK-AsadNeural"},
@@ -56,41 +87,24 @@ AGENTS = {
 }
 
 MEETING_AGENDA = [
-    (
-        "host",
-        "Assalam-o-Alaikum Boss! Hum sab live conference call mein online hain. Saari team meeting ke liye haazir hai."
-    ),
-    (
-        "closer",
-        "Email Closer Agent hazir hai Boss! Hamara cold email system bilkul safe chal raha hai. Dubai aur London ke clinics ko 349 se 549 dollars ke packages pitch ho rahe hain, baghair kisi spam ke."
-    ),
-    (
-        "hunter",
-        "Lead Hunter hazir hai Boss! Hamara worldwide scraper rozana verified business owners dhoond raha hai. Kisi bhi client ko dobara email nahi jaati."
-    ),
-    (
-        "strategist",
-        "Senior Deal Strategist hazir hai Boss! Agar koi client reply kare to aapko call lene ki zaroorat nahi. Hum text aur email par deal lock karenge. E-commerce 1200 se 1800 dollars aur custom enterprise portals 2500 dollars se upar close karenge."
-    ),
-    (
-        "host",
-        "Boss, hum aglay 5 minute tak is call mein live hain! Aap Discord chat mein hum se jo bhi sawal poochengi, hum live call mein bol kar jawab denge!"
-    )
+    ("host", "Assalam-o-Alaikum Boss! Hum live call mein haazir hain. Poori team line par mojood hai."),
+    ("closer", "Email Closer Desk reporting Boss! Dubai aur London ke businesses ko 349 se 549 dollars ke packages successfully pitch kiye ja rahe hain."),
+    ("hunter", "Hunter Agent hazir hai Boss! Verified decision makers ka fresh data rozana hunt ho raha hai."),
+    ("strategist", "Deal Strategist hazir hai Boss! Client se phone call ki zaroorat nahi, hum text par deal close kar ke advance payment maangen ge."),
+    ("host", "Boss, meeting open hai! Ab aap mic par voice note bhej kar hum se aawaz mein sawal poochein, hum live jawab denge.")
 ]
 
 vc_client = None
 
-async def speak_in_vc(text, voice_key="host"):
+async def speak_in_vc(text, agent_key="host"):
     global vc_client
     if not vc_client or not vc_client.is_connected():
         return
-    
-    agent_info = AGENTS.get(voice_key, AGENTS["host"])
-    clip_path = "temp_speech.mp3"
+    agent_info = AGENTS.get(agent_key, AGENTS["host"])
+    clip_path = "temp_agent_reply.mp3"
     generate_voice_clip(text, agent_info["voice"], clip_path)
     
     if os.path.exists(clip_path) and os.path.getsize(clip_path) > 1000:
-        # 1.8x Volume Boost so voice is loud and clear
         source = discord.PCMVolumeTransformer(
             discord.FFmpegPCMAudio(clip_path, options="-vn"),
             volume=1.8
@@ -104,32 +118,23 @@ async def speak_in_vc(text, voice_key="host"):
 async def on_ready():
     global vc_client
     print(f"[+] Bot Online: {bot.user.name}")
-
     if len(bot.guilds) == 0:
-        send_discord_log("❌ Bot server me mojood nahi hai!")
-        await bot.close()
         return
 
     guild = bot.guilds[0]
     target_vc = None
 
-    # Priority 1: User is sitting here
     for vc in guild.voice_channels:
         if len([m for m in vc.members if not m.bot]) > 0:
             target_vc = vc
             break
-
-    # Priority 2: General
-    if not target_vc:
-        for vc in guild.voice_channels:
-            if "general" in vc.name.lower():
-                target_vc = vc
-                break
+        if "general" in vc.name.lower() and target_vc is None:
+            target_vc = vc
 
     if not target_vc and len(guild.voice_channels) > 0:
         target_vc = guild.voice_channels[0]
 
-    send_discord_log(f"🟢 **Live Staff Call Connected!** Bot has joined `🔊 {target_vc.name}`.\nHeadphones pehniye, staff live Urdu me bol raha hai!")
+    send_discord_log(f"🟢 **Meeting Connected:** Bot joined `🔊 {target_vc.name}`.\n🎙️ **Staff Live:** Suniye, staff bol raha hai!")
 
     try:
         vc_client = await target_vc.connect(timeout=25.0, reconnect=True)
@@ -138,17 +143,16 @@ async def on_ready():
         await bot.close()
         return
 
-    # Deliver Live Meeting Speeches in Voice Channel
+    # Deliver Opening Speeches Live in Voice Channel
     for agent_key, speech in MEETING_AGENDA:
-        print(f"[*] Speaking live: {agent_key}...")
         await speak_in_vc(speech, agent_key)
 
-    send_discord_log("🎙️ **Staff is listening!** Aap chat me kuch bhi likhein (jaise: *'report do'*, *'kya haal hai'*), staff live call me bol kar jawab dega. Meeting 5 minute tak live rahegi.")
+    send_discord_log("🎙️ **Floor is Open Boss!**\nAap mic ka button daba kar **Voice Note** bolein, staff live call mein bol kar jawab dega! (Meeting 5 minute open hai).")
 
-    # Keep call active for 5 minutes for interactive QA
+    # Stay in call for 5 minutes listening to Boss
     await asyncio.sleep(300)
 
-    await speak_in_vc("Boss, aaj ka session mukammal hua. Hum apne kamon par wapis ja rahe hain. Allah Hafiz!", "host")
+    await speak_in_vc("Boss, meeting ka waqt mukammal hua. Hum apne kaam par lag rahe hain. Allah Hafiz!", "host")
     await vc_client.disconnect()
     await bot.close()
 
@@ -157,23 +161,46 @@ async def on_message(message):
     global vc_client
     if message.author.bot:
         return
-
-    # If Boss types in chat while call is active, agents speak the answer!
-    user_text = message.content.strip().lower()
-    print(f"[*] Boss typed: {user_text}")
-
     if not vc_client or not vc_client.is_connected():
         return
 
-    # Instant Voice Responses
-    if any(w in user_text for w in ["report", "kaam", "update", "kya kiya", "status"]):
-        await speak_in_vc("Boss, aaj total 12 fresh high ticket clients ko pitches bhej di gayi hain, aur database me naye verified leads pipeline me ready hain.", "closer")
-    elif any(w in user_text for w in ["deal", "paisa", "payment", "rate", "price"]):
-        await speak_in_vc("Boss, hamari standard website 349 se 549 dollars, ecommerce 1500 dollars aur custom software 2500 dollars se shuru hoti hai. Deal lock hote hi aapko alert aayega.", "strategist")
-    elif any(w in user_text for w in ["lead", "hunter", "dubai", "client", "kahan se"]):
-        await speak_in_vc("Boss, hamara hunter agent Dubai aur London ke real estate aur aesthetic clinics ko continuously target kar raha hai.", "hunter")
-    else:
-        await speak_in_vc(f"Ji Boss! Hum aapka paigham samajh gaye hain. Poori team aapke hukum ke mutabiq 100 percent active hai.", "host")
+    user_query = ""
+
+    # Check 1: Did Boss send a Voice Note / Audio clip?
+    if len(message.attachments) > 0:
+        att = message.attachments[0]
+        if any(att.filename.lower().endswith(ext) for ext in [".ogg", ".mp3", ".wav", ".m4a"]):
+            print(f"[*] Voice Note received from Boss: {att.filename}")
+            # Transcribe audio using Gemini multimodal
+            try:
+                audio_data = requests.get(att.url).content
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_KEY}"
+                import base64
+                encoded_audio = base64.b64encode(audio_data).decode('utf-8')
+                payload = {
+                    "contents": [{
+                        "parts": [
+                            {"inlineData": {"mimeType": att.content_type or "audio/mp3", "data": encoded_audio}},
+                            {"text": "Transcribe what the human said in this voice recording accurately in Urdu/English."}
+                        ]
+                    }]
+                }
+                r = requests.post(url, json=payload, timeout=20)
+                if r.status_code == 200:
+                    user_query = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    print(f"[+] Boss Voice Transcribed: '{user_query}'")
+            except Exception as e:
+                print(f"[!] Audio transcribe error: {e}")
+
+    # Check 2: Did Boss type text?
+    if not user_query and message.content:
+        user_query = message.content.strip()
+
+    if user_query:
+        print(f"[*] Processing Boss Query: {user_query}")
+        chosen_agent, reply_speech = ask_gemini_brain(user_query)
+        # Speak back into the Live Voice Channel!
+        await speak_in_vc(reply_speech, chosen_agent)
 
     await bot.process_commands(message)
 
@@ -181,7 +208,7 @@ def main():
     try:
         bot.run(DISCORD_BOT_TOKEN)
     except Exception as e:
-        send_discord_log(f"❌ Bot Login Error: {e}")
+        send_discord_log(f"❌ Bot Error: {e}")
 
 if __name__ == "__main__":
     main()
