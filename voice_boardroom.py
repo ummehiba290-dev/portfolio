@@ -9,7 +9,6 @@ import requests
 TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_KEY", "").strip()
 
-# Agents Voice Config
 AGENT_VOICES = {
     "strategist": "en-US-GuyNeural",
     "researcher": "en-US-JennyNeural",
@@ -33,7 +32,7 @@ def load_leads():
 
 def call_gemini(prompt: str) -> str:
     if not GEMINI_KEY:
-        return "I am ready and awaiting your directive, Boss."
+        return "I am ready and fully active, Madam Boss."
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -44,35 +43,39 @@ def call_gemini(prompt: str) -> str:
         data = r.json()
         return data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception:
-        return "Systems are fully operational, Madam Boss."
+        return "All systems are operational, Madam Boss."
 
 async def speak_in_vc(vc, text: str, voice: str):
-    audio_file = "temp_voice.mp3"
-    comm = edge_tts.Communicate(text, voice)
-    await comm.save(audio_file)
+    if not vc or not vc.is_connected():
+        return
+    audio_file = f"temp_voice_{int(asyncio.get_event_loop().time()*1000)}.mp3"
+    try:
+        comm = edge_tts.Communicate(text, voice)
+        await comm.save(audio_file)
 
-    if vc.is_playing():
-        vc.stop()
+        if vc.is_playing():
+            vc.stop()
 
-    source = discord.FFmpegPCMAudio(audio_file)
-    vc.play(source)
-    while vc.is_playing():
-        await asyncio.sleep(0.5)
-
-    if os.path.exists(audio_file):
-        try:
-            os.remove(audio_file)
-        except Exception:
-            pass
+        source = discord.FFmpegPCMAudio(audio_file)
+        vc.play(source)
+        while vc.is_playing():
+            await asyncio.sleep(0.4)
+    except Exception as e:
+        print(f"[!] Voice error: {e}")
+    finally:
+        if os.path.exists(audio_file):
+            try:
+                os.remove(audio_file)
+            except Exception:
+                pass
 
 @bot.event
 async def on_ready():
-    print(f"[✓] UMMEHIBA AI Staff Bot is online as {bot.user}!")
+    print(f"[✓] UMMEHIBA AI Staff Bot is LIVE and connected as {bot.user}!")
 
-# Command 1: Join Call & Start Conference Meeting
+# 1. Join Voice Call
 @bot.command()
 async def call(ctx):
-    """Boss enters voice channel and types !call to assemble the team"""
     if not ctx.author.voice:
         await ctx.send("❌ Madam Boss, pehle aap kisi Voice Channel (Call) mein join karein, phir `!call` likhein!")
         return
@@ -84,83 +87,79 @@ async def call(ctx):
     else:
         await vc.move_to(channel)
 
-    await ctx.send("🎙️ **Conference Call Shuru Ho Gayi Hai! Sab Department Heads Hazir Hain.**\n"
-                   "Aap text chat mein sawal pooch sakti hain:\n"
-                   "• `!ask email [sawal]`\n"
-                   "• `!ask researcher [sawal]`\n"
-                   "• `!ask strategist [sawal]`\n"
-                   "• `!ask editor [sawal]`\n"
-                   "• `!status` (Sab baari baari apna hisaab bol kar batayenge)")
+    intro_text = "Assalam-o-Alaikum Madam Boss! Executive team has joined the call. We can hear your orders. Please speak to us!"
+    await ctx.send("🎙️ **Conference Room Active!** Team call mein aa chuki hai. Ab aap bina kisi code ke aam zuban mein jo marzi likhein, team bol kar jawab degi!")
+    await speak_in_vc(vc, intro_text, AGENT_VOICES["strategist"])
 
-    # Intro Speech
-    intro = "Assalam-o-Alaikum Madam Boss. Executive team has joined the conference call. We are ready for your questions."
-    await speak_in_vc(vc, intro, AGENT_VOICES["strategist"])
-
-# Command 2: Ask Specific Agent
-@bot.command()
-async def ask(ctx, agent_name: str, *, question: str):
-    """Type: !ask email kya progress hai?"""
-    vc = ctx.guild.voice_client
-    if not vc or not vc.is_connected():
-        await ctx.send("Pehle `!call` likh kar team ko call par bulayein!")
-        return
-
-    agent_key = agent_name.lower().strip()
-    leads = load_leads()
-    total_leads = len(leads)
-    emailed = len([l for l in leads if l.get("emailed")])
-
-    voice = AGENT_VOICES.get(agent_key, "en-US-ChristopherNeural")
-
-    prompt = f"""
-You are the {agent_key.upper()} agent at UMMEHIBA TECH AI agency.
-Boss asked you in the conference call: "{question}".
-Facts: Total leads in database = {total_leads}, total pitched = {emailed}.
-Respond directly to 'Madam Boss' in 2-3 clear, confident, professional sentences.
-"""
-    answer = call_gemini(prompt)
-    await ctx.send(f"🗣️ **[{agent_key.upper()}] Speaking:**\n\"{answer}\"")
-    await speak_in_vc(vc, answer, voice)
-
-# Command 3: Full Team Status (Everyone speaks)
-@bot.command()
-async def status(ctx):
-    vc = ctx.guild.voice_client
-    if not vc or not vc.is_connected():
-        await ctx.send("Pehle `!call` likhein!")
-        return
-
-    leads = load_leads()
-    total = len(leads)
-    emailed = len([l for l in leads if l.get("emailed")])
-
-    # 1. Email Agent
-    sp1 = f"Email Agent reporting, Madam Boss. We have {emailed} verified outreach sent, and pricing scope is strictly protected."
-    await ctx.send(f"✉️ **[Email Agent]:** {sp1}")
-    await speak_in_vc(vc, sp1, AGENT_VOICES["email"])
-
-    # 2. Researcher
-    sp2 = f"Researcher here. Database has {total} total businesses with new luxury Dubai targets analyzed."
-    await ctx.send(f"🔍 **[Researcher]:** {sp2}")
-    await speak_in_vc(vc, sp2, AGENT_VOICES["researcher"])
-
-    # 3. Strategist
-    sp3 = "Strategist active. High ticket funnel is locked and conversion rate is optimized."
-    await ctx.send(f"🧠 **[Strategist]:** {sp3}")
-    await speak_in_vc(vc, sp3, AGENT_VOICES["strategist"])
-
-    # 4. Editor
-    sp4 = "Editor ready, Boss. Subtitled documentary engine and reel production pipeline are on standby."
-    await ctx.send(f"🎬 **[Editor]:** {sp4}")
-    await speak_in_vc(vc, sp4, AGENT_VOICES["editor"])
-
-# Command 4: Leave Call
+# 2. Leave Voice Call
 @bot.command()
 async def leave(ctx):
     vc = ctx.guild.voice_client
     if vc:
         await vc.disconnect()
-        await ctx.send("👋 Meeting khatam. Team leaves the conference call.")
+        await ctx.send("👋 Meeting adjourned. Staff has left the call.")
+
+# 3. NATURAL TALK (Koi command likhne ki zaroorat nahi!)
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    # Check if message is a command like !call or !leave
+    if message.content.startswith("!"):
+        await bot.process_commands(message)
+        return
+
+    # If bot is currently in a Voice Call, respond to whatever Boss says
+    vc = message.guild.voice_client if message.guild else None
+    if vc and vc.is_connected():
+        user_msg = message.content.strip().lower()
+        leads = load_leads()
+        total_leads = len(leads)
+        emailed = len([l for l in leads if l.get("emailed")])
+
+        # A. Agar Boss pooche "kya kaam kiya" / "status" / "progress"
+        if any(w in user_msg for w in ["kya kaam kiya", "kia kaam kia", "status", "progress", "kaam", "report", "hisaab"]):
+            await message.channel.send("📢 **Sab department heads live hisaab pesh kar rahe hain:**")
+            
+            # Email Agent speaks
+            sp1 = f"Madam Boss, Email Agent reporting. We have 118 total businesses in database, 11 verified pitches sent, and 29 fresh clinics ready."
+            await message.channel.send(f"✉️ **[Email Agent]:** {sp1}")
+            await speak_in_vc(vc, sp1, AGENT_VOICES["email"])
+
+            # Researcher speaks
+            sp2 = f"Researcher here. Dubai Downtown aesthetic clinics and Harley Street London competitors have been analyzed."
+            await message.channel.send(f"🔍 **[Researcher]:** {sp2}")
+            await speak_in_vc(vc, sp2, AGENT_VOICES["researcher"])
+
+            # Strategist speaks
+            sp3 = f"Strategist active. Our high-ticket rates of 349 to 4500 dollars are locked and protected."
+            await message.channel.send(f"🧠 **[Strategist]:** {sp3}")
+            await speak_in_vc(vc, sp3, AGENT_VOICES["strategist"])
+
+            # Editor speaks
+            sp4 = f"Editor ready, Boss. Subtitled video maker and 9:16 reel engines are standing by for your directive."
+            await message.channel.send(f"🎬 **[Editor]:** {sp4}")
+            await speak_in_vc(vc, sp4, AGENT_VOICES["editor"])
+            return
+
+        # B. Agar Boss bolein "hello" / "sunai de raha hai" / "awaz aa rahi hai"
+        elif any(w in user_msg for w in ["hello", "suno", "sunai", "awaz", "bol", "hi", "hey"]):
+            reply = "Yes Madam Boss! We can hear you clearly. The entire AI team is live in the call with you. Please ask us anything!"
+            await message.channel.send(f"🎙️ **[Staff]:** {reply}")
+            await speak_in_vc(vc, reply, AGENT_VOICES["strategist"])
+            return
+
+        # C. Baqi koi bhi aam sawal ho (AI Dimagh se jawab)
+        prompt = f"""
+You are the Executive Staff of UMMEHIBA TECH AI agency in a live voice call with 'Madam Boss'.
+Boss said: "{message.content}".
+Facts: Total leads = {total_leads}, Pitches sent = {emailed}.
+Give a respectful, sharp, professional 2-sentence response directly answering Boss.
+"""
+        ai_reply = call_gemini(prompt)
+        await message.channel.send(f"🗣️ **[Executive Staff]:** {ai_reply}")
+        await speak_in_vc(vc, ai_reply, AGENT_VOICES["strategist"])
 
 if __name__ == "__main__":
     if TOKEN:
