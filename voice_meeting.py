@@ -1,212 +1,113 @@
+"""
+UMMEHIBA TECH - Autonomous Discord Voice Boardroom Meeting
+4 Software House Executives conducting a live briefing inside Discord Voice Channel 'General'
+100% Focused on Software Sales, Web Development, Custom AI Agents, and Client Deals.
+"""
+
 import os
 import sys
-import json
 import time
 import asyncio
-import ctypes.util
 import subprocess
-import requests
+import ctypes
+import ctypes.util
 import discord
 from discord.ext import commands
 
-# 1. Force Load Opus Audio Driver (Essential for Discord Voice)
-if not discord.opus.is_loaded():
-    for lib_name in ['libopus.so.0', 'libopus.so', 'opus', ctypes.util.find_library('opus')]:
-        if lib_name:
-            try:
-                discord.opus.load_opus(lib_name)
-                print(f"[+] Loaded Opus Driver: {lib_name}")
-                break
-            except Exception:
-                pass
+# Load Opus
+try:
+    if not discord.opus.is_loaded():
+        libopus_path = ctypes.util.find_library("opus") or "libopus.so.0"
+        discord.opus.load_opus(libopus_path)
+except Exception as e:
+    print(f"[!] Opus Warning: {e}")
 
-print(f"[*] Discord Opus Status: {'READY' if discord.opus.is_loaded() else 'FAILED'}")
+BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "")
+TARGET_CHANNEL_NAME = "General"
 
-BOSS_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("BOSS_DISCORD", "")
-DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
+VOICES = {
+    "Zeeshan": ("hi-IN-MadhurNeural", "Global Sales & Business Head"),
+    "Sarah": ("ur-PK-UzmaNeural", "Chief Technology Officer / AI Lead"),
+    "Hamza": ("ur-PK-AsadNeural", "Lead Hunter & Growth Architect"),
+    "Ayesha": ("hi-IN-SwaraNeural", "Inbound Closing & Client Relations")
+}
 
-def send_discord_log(msg):
-    print(f"[LOG] {msg}")
-    if BOSS_WEBHOOK and "http" in BOSS_WEBHOOK:
-        try:
-            requests.post(BOSS_WEBHOOK, json={"content": msg}, timeout=10)
-        except Exception:
-            pass
-
-def generate_loud_wav(text, voice, out_wav):
-    """Generates speech and converts it to Discord's native 48kHz 16-bit Stereo format with 2.5x volume."""
-    temp_txt = out_wav + ".txt"
-    temp_mp3 = out_wav + ".mp3"
-
-    with open(temp_txt, "w", encoding="utf-8") as f:
-        f.write(text)
-
-    # 1. Edge-TTS speech generation
-    cmd_tts = [
-        "edge-tts",
-        "--voice", voice,
-        "-f", temp_txt,
-        "--write-media", temp_mp3
-    ]
-    subprocess.run(cmd_tts, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    # 2. Convert to Discord 48000Hz Stereo WAV with Loud Volume Boost
-    if os.path.exists(temp_mp3) and os.path.getsize(temp_mp3) > 1000:
-        cmd_convert = [
-            "ffmpeg", "-y",
-            "-i", temp_mp3,
-            "-af", "volume=2.5",
-            "-ar", "48000",
-            "-ac", "2",
-            out_wav
-        ]
-        subprocess.run(cmd_convert, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return os.path.exists(out_wav) and os.path.getsize(out_wav) > 5000
-    return False
-
-def load_json(file_path, default_data):
-    if not os.path.exists(file_path):
-        return default_data
-    try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return default_data
-
-if not DISCORD_BOT_TOKEN:
-    send_discord_log("❌ `DISCORD_BOT_TOKEN` secret nahi mila!")
-    sys.exit(1)
+MEETING_SCRIPT = [
+    ("Zeeshan", "Assalam-o-Alaikum Boss aur Team! Ummehiba Tech Software House ki Global Boardroom Meeting shuru karte hain. Aaj humne Dubai, London, New York aur Riyadh ke top tier corporate clients par comprehensive tech outreach run kiya hai."),
+    ("Sarah", "Bilkul Zeeshan bhai! Technology side se hamara Web Development stack, Custom AI Receptionist engine aur Enterprise CRM systems 100% ready hain. Clients ko ultra-fast loading aur direct WhatsApp AI integration provide ki ja rahi hai."),
+    ("Hamza", "Lead Hunting update ye hai Boss: Hamari pipeline mein USA, UK aur Middle East ke high-ticket Real Estate, Healthcare, Law Firms aur E-Commerce businesses active hain. Tamam email domains live DNS verification ke sath 0% bounce rate par execute ho rahe hain."),
+    ("Ayesha", "Aur Inbound desk se main ensure kar rahi hoon ke jaise hi client ka reply ummehiba290@gmail.com par aaye, usko within 15 minutes custom portfolio link aur 349 dollar se 1800 dollar ka asynchronous pitch deliver ho jaye bina kisi phone call ke."),
+    ("Zeeshan", "Excellent work team! Boss, aapka software house full auto-pilot par worldwide revenue generate karne ke liye ready hai. Tamam verified leads aur WhatsApp links Discord boss-room mein delivered hain. Meeting concluded!")
+]
 
 intents = discord.Intents.default()
 intents.voice_states = True
 intents.guilds = True
-intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-vc_client = None
+def generate_loud_audio(text, voice_id, output_path):
+    txt_file = f"{output_path}.txt"
+    raw_mp3 = f"{output_path}_raw.mp3"
+    with open(txt_file, "w", encoding="utf-8") as f:
+        f.write(text)
+    
+    cmd_tts = f'edge-tts --voice "{voice_id}" --file "{txt_file}" --write-media "{raw_mp3}"'
+    subprocess.run(cmd_tts, shell=True, check=True)
 
-def get_dialogue():
-    leads_db = load_json("leads_db.json", [])
-    sent_history = load_json("sent_history.json", {})
-    total_sent = len(sent_history)
-    waiting_leads = sum(1 for l in leads_db if not l.get("contacted"))
+    cmd_ffmpeg = f'ffmpeg -y -i "{raw_mp3}" -af "volume=2.8" -ar 48000 -ac 2 "{output_path}"'
+    subprocess.run(cmd_ffmpeg, shell=True, check=True)
 
-    return [
-        {
-            "speaker": "👑 Host (Ummehiba OS)",
-            "voice": "ur-PK-AsadNeural",
-            "text": "Assalam-o-Alaikum Boss! Hum sab live conference call par mojood hain. Team ki aawaz bilkul clear aa rahi hai. Aaj ki meeting shuru karte hain."
-        },
-        {
-            "speaker": "👑 Host (Ummehiba OS)",
-            "voice": "ur-PK-AsadNeural",
-            "text": "Email Closer Agent, pehle aap Boss ko batayein ke hamara cold email outreach kaisa chal raha hai?"
-        },
-        {
-            "speaker": "✉️ Email Closer Agent",
-            "voice": "hi-IN-MadhurNeural",
-            "text": f"Ji Host! Email desk se report ye hai ke humne ab tak total {total_sent} high-ticket clients ko pitches bhej di hain. Dubai aur London ke cosmetic clinics ko target kiya ja raha hai, aur zero spam complaint aayi hai."
-        },
-        {
-            "speaker": "👑 Host (Ummehiba OS)",
-            "voice": "ur-PK-AsadNeural",
-            "text": "Bohat zabardast. Aur Hunter Agent, hamari pipeline mein fresh leads ka kya status hai?"
-        },
-        {
-            "speaker": "🎯 Hunter Agent",
-            "voice": "ur-PK-AsadNeural",
-            "text": f"Host, hamare scrapers continuous active hain. Database mein is waqt {waiting_leads} verified businesses bilkul tayyar khare hain. Kisi bhi purane client ko dobara repeat nahi kiya ja raha."
-        },
-        {
-            "speaker": "💼 Senior Deal Strategist",
-            "voice": "hi-IN-SwaraNeural",
-            "text": "Main strategy point clear kar doon. Jab client ka reply aayega to Boss ko phone call par aane ki zaroorat nahi. Hum text aur email par deal close karenge. Website 549 dollars, ecommerce 1500 dollars aur custom enterprise 2500 dollars se lock karenge, 50 percent advance deposit lazmi hoga."
-        },
-        {
-            "speaker": "👑 Host (Ummehiba OS)",
-            "voice": "ur-PK-AsadNeural",
-            "text": "Behtareen. To poora staff poori taqat se kaam kar raha hai. Boss, aaj ki meeting conclude hoti hai. Allah Hafiz!"
-        }
-    ]
+    for tmp in [txt_file, raw_mp3]:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+async def play_audio_file(vc, file_path):
+    if not os.path.exists(file_path):
+        return
+    source = discord.FFmpegPCMAudio(file_path)
+    vc.play(source)
+    while vc.is_playing():
+        await asyncio.sleep(0.4)
 
 @bot.event
 async def on_ready():
-    global vc_client
-    print(f"[+] Bot Logged In: {bot.user.name}")
-
-    if len(bot.guilds) == 0:
-        send_discord_log("❌ Bot server me mojood nahi hai!")
-        await bot.close()
-        return
-
-    guild = bot.guilds[0]
+    print(f"[*] Voice Bot Logged in as: {bot.user}")
     target_vc = None
-
-    # Find Voice Channel where Boss is sitting
-    for vc in guild.voice_channels:
-        if len([m for m in vc.members if not m.bot]) > 0:
-            target_vc = vc
+    for guild in bot.guilds:
+        for channel in guild.voice_channels:
+            if TARGET_CHANNEL_NAME.lower() in channel.name.lower():
+                target_vc = channel
+                break
+        if target_vc:
             break
-        if "general" in vc.name.lower() and target_vc is None:
-            target_vc = vc
 
-    if not target_vc and len(guild.voice_channels) > 0:
-        target_vc = guild.voice_channels[0]
-
-    send_discord_log(f"🟢 **Live Staff Call Connected!** Bot joined `🔊 {target_vc.name}`.\n🎙️ Suniye, staff bohot buland aawaz me bol raha hai!")
-
-    try:
-        vc_client = await target_vc.connect(timeout=30.0, reconnect=True)
-    except Exception as e:
-        send_discord_log(f"❌ Voice connect failed: {e}")
+    if not target_vc:
+        print(f"[!] Voice Channel '{TARGET_CHANNEL_NAME}' not found.")
         await bot.close()
         return
 
-    os.makedirs("audio_cache", exist_ok=True)
-    dialogue = get_dialogue()
+    print(f"[*] Connecting to Voice Channel: {target_vc.name} in {target_vc.guild.name}...")
+    vc = await target_vc.connect()
 
-    # Pre-generate and play native 48kHz WAV files
-    for idx, item in enumerate(dialogue):
-        if not vc_client or not vc_client.is_connected():
-            break
+    await asyncio.sleep(2)
+    os.makedirs("meeting_audio", exist_ok=True)
 
-        wav_file = f"audio_cache/line_{idx}.wav"
-        print(f"[*] Rendering audio for: {item['speaker']}...")
-        success = generate_loud_wav(item["text"], item["voice"], wav_file)
+    print("[*] Commencing Software House Boardroom Dialogue...")
+    for idx, (speaker, speech) in enumerate(MEETING_SCRIPT, start=1):
+        voice_id, role = VOICES[speaker]
+        audio_file = f"meeting_audio/part_{idx}_{speaker}.mp3"
+        print(f"[{speaker} - {role}]: {speech}")
+        generate_loud_audio(speech, voice_id, audio_file)
+        await play_audio_file(vc, audio_file)
+        await asyncio.sleep(1)
 
-        if success and vc_client.is_connected():
-            print(f"[+] Playing in Voice: {item['speaker']}")
-            source = discord.FFmpegPCMAudio(wav_file)
-            vc_client.play(source)
-
-            # Wait while audio is actually playing in the channel
-            while vc_client.is_playing():
-                await asyncio.sleep(0.3)
-            await asyncio.sleep(0.6)
-        else:
-            print(f"[!] Audio generation failed for line {idx}")
-
-    send_discord_log("✅ **Meeting Concluded:** Chaaron agents ne poori meeting live aawaz me deliver kar di hai.")
-    await asyncio.sleep(3)
-
-    if vc_client and vc_client.is_connected():
-        await vc_client.disconnect()
+    print("[+] Meeting complete. Disconnecting...")
+    await asyncio.sleep(2)
+    await vc.disconnect()
     await bot.close()
-
-# Instant Cut Command
-@bot.command(name="cut_call")
-async def cut_call(ctx):
-    global vc_client
-    send_discord_log("🔴 **Call Cut:** Call band kar di gayi hai.")
-    if vc_client and vc_client.is_connected():
-        await vc_client.disconnect()
-    await bot.close()
-
-def main():
-    try:
-        bot.run(DISCORD_BOT_TOKEN)
-    except Exception as e:
-        send_discord_log(f"❌ Bot Crash: {e}")
 
 if __name__ == "__main__":
-    main()
+    if not BOT_TOKEN:
+        print("[!] DISCORD_BOT_TOKEN is missing!")
+        sys.exit(1)
+    bot.run(BOT_TOKEN)
