@@ -7,6 +7,9 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+# Socket timeout taake domain check par script freeze na ho
+socket.setdefaulttimeout(5)
+
 LEADS_FILE = "leads_db.json"
 SENT_HISTORY_FILE = "sent_history.json"
 
@@ -92,6 +95,9 @@ def main():
         if emails_sent >= MAX_EMAILS_PER_RUN:
             print(f"[*] Reached safe session limit ({MAX_EMAILS_PER_RUN}). Stopping to protect Gmail.")
             break
+
+        if not isinstance(lead, dict):
+            continue
 
         # Safe extraction: prevents NoneType AttributeError
         raw_email = lead.get("email")
