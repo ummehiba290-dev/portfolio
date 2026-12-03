@@ -7,9 +7,8 @@ import random
 import urllib.parse
 import subprocess
 import requests
-import google.generativeai as genai
 
-# Setup webhooks
+# Setup webhooks and API Key
 DISCORD_WEBHOOK = (
     os.getenv("VIDEO_DISCORD") or 
     os.getenv("VIDEO_TEAM") or 
@@ -41,6 +40,27 @@ def send_discord_file(file_path, caption):
     except Exception as e:
         print(f"[ERROR] Discord upload error: {e}")
 
+def call_gemini_rest(prompt_text):
+    """Direct REST API call to Gemini (Zero Google module required)."""
+    if not GEMINI_KEY:
+        return None
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_KEY}"
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {"temperature": 0.7}
+    }
+    try:
+        resp = requests.post(url, headers=headers, json=payload, timeout=25)
+        if resp.status_code == 200:
+            data = resp.json()
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        else:
+            print(f"[WARN] Gemini HTTP {resp.status_code}: {resp.text}")
+    except Exception as e:
+        print(f"[WARN] Gemini request failed: {e}")
+    return None
+
 def generate_roman_urdu_script(topic):
     fallback_scenes = [
         {
@@ -61,33 +81,28 @@ def generate_roman_urdu_script(topic):
         }
     ]
 
-    if not GEMINI_KEY:
-        return fallback_scenes
+    prompt = (
+        f"You are a top documentary director creating a viral short video about: '{topic}'.\n"
+        "Create exactly 4 sequential scenes.\n"
+        "CRITICAL INSTRUCTIONS:\n"
+        "1. 'visual_prompt' MUST be in English describing visual aesthetics (lighting, angle, 8k realism, documentary style).\n"
+        "2. 'narration' MUST be in engaging ROMAN URDU (Urdu written in English alphabets like 'Taj Mahal dunya ke ajeebon mein se aik hai').\n"
+        "Return ONLY a valid JSON array of 4 objects with keys: visual_prompt, narration."
+    )
 
-    try:
-        genai.configure(api_key=GEMINI_KEY)
-        model = genai.GenerativeModel("gemini-2.5-flash")
-        
-        prompt = (
-            f"You are a top documentary director creating a viral short video about: '{topic}'.\n"
-            "Create exactly 4 sequential scenes.\n"
-            "CRITICAL INSTRUCTIONS:\n"
-            "1. 'visual_prompt' MUST be in English describing visual aesthetics (lighting, angle, 8k realism, documentary style).\n"
-            "2. 'narration' MUST be in engaging ROMAN URDU (Urdu written in English alphabets like 'Taj Mahal dunya ke ajeebon mein se aik hai').\n"
-            "Return ONLY a valid JSON array of 4 objects with keys: visual_prompt, narration."
-        )
-
-        response = model.generate_content(prompt)
-        text = response.text.strip()
-        if text.startswith("```"):
-            text = re.sub(r"^```[a-zA-Z]*\n", "", text)
-            text = re.sub(r"```$", "", text).strip()
-            
-        data = json.loads(text)
-        if isinstance(data, list) and len(data) >= 4:
-            return data[:4]
-    except Exception as e:
-        print(f"[WARN] Gemini error ({e}), using default scenes.")
+    raw_text = call_gemini_rest(prompt)
+    if raw_text:
+        try:
+            text = raw_text.strip()
+            if text.startswith("```"):
+                text = re.sub(r"^```[a-zA-Z]*\n", "", text)
+                text = re.sub(r"```$", "", text).strip()
+            data = json.loads(text)
+            if isinstance(data, list) and len(data) >= 4:
+                print("[SUCCESS] Gemini generated 4 Roman Urdu scenes successfully.")
+                return data[:4]
+        except Exception as e:
+            print(f"[WARN] JSON parsing failed ({e}), using default scenes.")
 
     return fallback_scenes
 
@@ -108,7 +123,7 @@ def download_image(prompt, filename, index):
         except Exception:
             time.sleep(2)
 
-    # Fallback solid background if internet fails
+    # Fallback dark background
     subprocess.run([
         "ffmpeg", "-y", "-f", "lavfi",
         "-i", "color=c=0x0f172a:s=1280x720:d=1",
@@ -117,7 +132,7 @@ def download_image(prompt, filename, index):
     return True
 
 def generate_voiceover(text, audio_filename, txt_filename):
-    """Safely saves text to file first to eliminate any quote/syntax errors."""
+    """Saves text to a temp file and generates audio safely via edge-tts."""
     with open(txt_filename, "w", encoding="utf-8") as f:
         f.write(text)
         
@@ -129,7 +144,6 @@ def generate_voiceover(text, audio_filename, txt_filename):
     ]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     
-    # Fallback voice if ur-PK fails
     if not os.path.exists(audio_filename) or os.path.getsize(audio_filename) == 0:
         cmd_fallback = [
             "edge-tts",
@@ -152,11 +166,10 @@ def get_audio_duration(filename):
         return 4.0
 
 def create_scene_video(img_path, audio_path, output_path, duration, scene_idx):
-    """Smooth Ken Burns motion - looping image continuously so NO BLACK SCREEN occurs."""
+    """Creates smooth motion for the entire duration so no black frames exist."""
     fps = 25
     zoom_motion = "min(zoom+0.0012,1.25)" if scene_idx % 2 == 0 else "max(1.0,zoom-0.0012)"
     
-    # Looped input (-loop 1) guarantees the visual never expires before audio finishes
     vf = (
         f"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,"
         f"zoompan=z='{zoom_motion}':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps={fps},"
@@ -176,7 +189,6 @@ def create_scene_video(img_path, audio_path, output_path, duration, scene_idx):
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def generate_srt(scenes, durations, srt_file):
-    """Creates Roman Urdu subtitles."""
     current_time = 0.0
     with open(srt_file, "w", encoding="utf-8") as f:
         for idx, (scene, dur) in enumerate(zip(scenes, durations)):
@@ -196,7 +208,6 @@ def generate_srt(scenes, durations, srt_file):
             current_time = end_s
 
 def burn_subtitles_and_export(input_video, srt_path, final_output):
-    """Burns yellow bold Roman Urdu subtitles with black borders."""
     sub_filter = (
         f"subtitles={srt_path}:force_style='FontName=Arial,FontSize=22,"
         f"PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,MarginV=35,Alignment=2'"
