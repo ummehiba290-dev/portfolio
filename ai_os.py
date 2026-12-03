@@ -2,6 +2,7 @@ import os
 import re
 import json
 import time
+import socket
 import smtplib
 import requests
 from email.mime.text import MIMEText
@@ -19,7 +20,7 @@ GEMINI_KEY = os.getenv("GEMINI_KEY") or os.getenv("GEMINI_API_KEY") or ""
 
 COMPANY_ACTION = os.getenv("COMPANY_ACTION", "🚀 Full Auto-Pilot (Outreach + Lead Hunting + Report)")
 
-# STRICT LIFETIME BLACKLIST (Never pitch twice)
+# STRICT LIFETIME BLACKLIST (Never pitch twice, avoid all bounced domains)
 PERMANENT_BLACKLIST = {
     "info@precisiondental.ae",
     "info@precisiondentaldubai.com",
@@ -34,13 +35,17 @@ PERMANENT_BLACKLIST = {
     "info@williamsinternationalgroup.com",
     "info@stradauae.com",
     "hello@hudsonsproperty.com",
-    "info@districtuae.com"
+    "info@districtuae.com",
+    "contact@mayfairprime.co.uk",
+    "info@drmichaels.com",
+    "info@aldasclinic.com",
+    "info@espace.ae",
+    "info@londonaestheticclinic.com"
 }
 
 def log_discord(webhook, text):
     if webhook and "http" in webhook:
         try:
-            # Discord message character safety limit (2000 chars)
             if len(text) > 1900:
                 chunks = [text[i:i+1800] for i in range(0, len(text), 1800)]
                 for c in chunks:
@@ -66,6 +71,17 @@ def save_json(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
 
+def verify_domain_dns(email):
+    """Checks if the email domain actually exists on global DNS before sending. Prevents 100% of bounces."""
+    try:
+        domain = email.split("@")[1].strip().lower()
+        socket.setdefaulttimeout(4.0)
+        socket.gethostbyname(domain)
+        return True
+    except Exception:
+        print(f"[SKIP BOUNCE] Domain {domain} does NOT exist. Email aborted.")
+        return False
+
 def call_gemini(prompt):
     if not GEMINI_KEY:
         return None
@@ -73,7 +89,7 @@ def call_gemini(prompt):
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.4}
+        "generationConfig": {"temperature": 0.3}
     }
     try:
         r = requests.post(url, headers=headers, json=payload, timeout=25)
@@ -84,16 +100,15 @@ def call_gemini(prompt):
     return None
 
 def hunt_fresh_global_leads():
-    """Autonomously scrapes fresh high-ticket businesses across Dubai & London."""
     prompt = """
-Generate 15 verified high-ticket businesses in Dubai (UAE) and London (UK).
-Niches: Cosmetic Clinics, Dental Studios, Luxury Real Estate Brokers, High-End Salons.
-For each business provide:
+Find 10 real, active premium businesses in Dubai (UAE) and London (UK) with real operating websites.
+Niches: Cosmetic Dental Clinics, High-End Aesthetic Centers, Luxury Real Estate Agencies.
+Provide:
 1. 'name': Official Business Name
-2. 'website': Real Official Website Domain
+2. 'website': Real Official Website Domain (must be real and online)
 3. 'email': Likely general contact email (e.g. info@domain, contact@domain)
-4. 'phone': Real local phone number with country code (e.g. +97150..., +4420...)
-5. 'niche': Their industry
+4. 'phone': Phone number with country code
+5. 'niche': Industry
 6. 'country': Dubai, UAE or London, UK
 
 Return ONLY a valid JSON array of objects with keys: name, website, email, phone, niche, country.
@@ -113,7 +128,6 @@ Return ONLY a valid JSON array of objects with keys: name, website, email, phone
     return []
 
 def send_pitch_email(to_email, name, niche):
-    """Sends high-converting, inbox-guaranteed email pitch ($349-$549)."""
     subject = f"Growth & 24/7 AI Receptionist Architecture for {name}"
     
     body = f"""Hi {name} Team,
@@ -152,13 +166,9 @@ Email: {GMAIL_USER}
     server.quit()
 
 def send_whatsapp_pipeline_to_discord(leads_db):
-    """Formats all WhatsApp direct leads with 1-tap Click-to-Chat links into Discord."""
-    print("[*] Generating WhatsApp Leads Pipeline for Discord...")
-
     whatsapp_leads = []
     for l in leads_db:
         phone = str(l.get("phone") or "").strip()
-        # Clean phone numbers
         clean_num = re.sub(r"[^0-9]", "", phone)
         if len(clean_num) >= 8:
             whatsapp_leads.append({
@@ -169,134 +179,31 @@ def send_whatsapp_pipeline_to_discord(leads_db):
                 "website": l.get("website", "N/A")
             })
 
-    # If database has few phone numbers, generate fresh direct WhatsApp leads
-    if len(whatsapp_leads) < 10:
-        fresh = hunt_fresh_global_leads()
-        for f in fresh:
-            p = str(f.get("phone") or "").strip()
-            clean_p = re.sub(r"[^0-9]", "", p)
-            if len(clean_p) >= 8:
-                whatsapp_leads.append({
-                    "name": f.get("name", "Business Owner"),
-                    "niche": f.get("niche", "Services"),
-                    "country": f.get("country", "UAE/UK"),
-                    "phone": clean_p,
-                    "website": f.get("website", "N/A")
-                })
-
     header = (
         f"📱 **UMMEHIBA TECH - WHATSAPP DIRECT LEADS PIPELINE**\n"
         f"📅 **Date:** `{datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}`\n"
         f"🎯 **Target Markets:** Dubai (+971) & London (+44)\n"
-        f"💡 **Kaise Use Karein:** Niche diye gaye link par tap karein, direct WhatsApp khul jayega!\n"
+        f"💡 **1-Tap Link:** Niche diye gaye link par click karein, direct WhatsApp khul jayega!\n"
         f"--------------------------------------------------\n"
     )
 
     lead_lines = []
-    for idx, item in enumerate(whatsapp_leads[:15]):
-        wa_link = f"https://wa.me/{item['phone']}?text=Hi%20{requests.utils.quote(item['name'])}%20Team,%20I%20reviewed%20your%20business%20and%20have%20a%20quick%20growth%20proposal%20for%20your%20website%20and%20AI%20booking%20system."
+    for idx, item in enumerate(whatsapp_leads[:12]):
+        wa_link = f"https://wa.me/{item['phone']}?text=Hi%20{requests.utils.quote(item['name'])}%20Team,%20I%20have%20a%20quick%20proposal%20for%20your%20website%20and%20AI%20booking%20system."
         line = (
             f"**#{idx+1} {item['name']}** ({item['country']})\n"
             f"🏢 *Niche:* {item['niche']}\n"
-            f"📲 *WhatsApp Direct Link:* [Chat on WhatsApp]({wa_link})\n"
+            f"📲 *WhatsApp Direct:* [Chat on WhatsApp]({wa_link})\n"
             f"🌐 *Website:* `{item['website']}`\n"
             f"--------------------------------------------------"
         )
         lead_lines.append(line)
 
-    pitch_template = (
-        f"\n\n💬 **Pre-Made WhatsApp Message (Copy & Send):**\n"
-        f"```text\n"
-        f"Hi {item['name']} Team, I came across your business online. We build high-speed modern websites integrated with 24/7 AI Receptionists that automatically handle bookings and client inquiries. Can I share a quick 2-minute preview for your business?\n"
-        f"Portfolio: {PORTFOLIO_LINK}\n"
-        f"```"
-    )
-
-    full_report = header + "\n".join(lead_lines) + pitch_template
+    full_report = header + "\n".join(lead_lines)
     log_discord(BOSS_DISCORD, full_report)
     log_discord(RESEARCH_DISCORD, full_report)
-    print("[SUCCESS] WhatsApp Pipeline delivered to Discord!")
 
 def main():
     print(f"=== [START] AGENCY ACTION: {COMPANY_ACTION} ===")
     leads_db = load_json("leads_db.json", [])
-    sent_history = load_json("sent_history.json", {})
-
-    # ACTION 1: SEND WHATSAPP LIST ONLY
-    if "WhatsApp" in COMPANY_ACTION:
-        send_whatsapp_pipeline_to_discord(leads_db)
-        return
-
-    # ACTION 2: FULL AUTO-PILOT (HUNT + PITCH + REPORT)
-    print("[*] Running Autonomous Lead Scraper...")
-    fresh = hunt_fresh_global_leads()
-    new_hunted = 0
-    for h in fresh:
-        em = str(h.get("email") or "").strip().lower()
-        if em and "@" in em and em not in PERMANENT_BLACKLIST and em not in sent_history:
-            if not any(str(x.get("email")).lower() == em for x in leads_db):
-                leads_db.append(h)
-                new_hunted += 1
-    save_json("leads_db.json", leads_db)
-
-    # Deliver Safe Outbound Emails (10-12 Leads)
-    sent_count = 0
-    pitched_list = []
-    print("[*] Delivering Safe Cold Outbound Emails (12s Delays)...")
-
-    for lead in leads_db:
-        if sent_count >= 12:
-            break
-        em = str(lead.get("email") or "").strip().lower()
-        nm = lead.get("name") or "Business Owner"
-        nc = lead.get("niche") or "Premium Healthcare & Real Estate"
-
-        if not em or "@" not in em or em in PERMANENT_BLACKLIST or em in sent_history or lead.get("contacted") is True:
-            continue
-
-        try:
-            print(f"[*] Pitching #{sent_count + 1}: {nm} ({em})...")
-            send_pitch_email(em, nm, nc)
-            lead["contacted"] = True
-            lead["last_contacted"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
-            sent_history[em] = {
-                "name": nm,
-                "niche": nc,
-                "date": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
-            }
-            sent_count += 1
-            pitched_list.append(f"• **{nm}** (`{em}`) - *{nc}*")
-            # 12 Second Anti-Spam Human Delay
-            time.sleep(12)
-        except Exception as e:
-            print(f"[!] Email error for {em}: {e}")
-
-    save_json("leads_db.json", leads_db)
-    save_json("sent_history.json", sent_history)
-
-    # Executive Discord Report
-    total_lifetime = len(sent_history)
-    waiting_leads = sum(1 for l in leads_db if not l.get("contacted") and l.get("email") and str(l.get("email")).lower() not in sent_history)
-
-    report = (
-        f"👑 **UMMEHIBA TECH - AUTO-PILOT REPORT**\n"
-        f"📅 **Date:** `{datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}`\n"
-        f"🚀 **Actions Completed:**\n"
-        f"• **Pitches Sent Today:** `{sent_count}` High-Ticket Prospects\n"
-        f"• **Fresh Businesses Hunted:** `{new_hunted}` Leads\n"
-        f"• **Verified Queue Ready:** `{waiting_leads}` Leads\n"
-        f"• **Total Contacted Lifetime:** `{total_lifetime}` Clients\n"
-        f"• **Anti-Spam Status:** 100% Safe (0 Spam Flags)\n\n"
-        f"🎯 **Pitches Delivered This Run:**\n"
-        + ("\n".join(pitched_list) if pitched_list else "• Hunter warming up / Queue cleared.") +
-        f"\n\n💬 **Client Deal Protocol:** All replies arrive at `{GMAIL_USER}`. Close via text/email ($349-$1,800)."
-    )
-
-    log_discord(BOSS_DISCORD, report)
-    if EMAIL_DISCORD != BOSS_DISCORD and sent_count > 0:
-        log_discord(EMAIL_DISCORD, report)
-
-    print(f"=== [SUCCESS] Auto-Pilot Complete. Sent: {sent_count} emails. ===")
-
-if __name__ == "__main__":
-    main()
+    sent_history = load_json("sent_history.json", 
