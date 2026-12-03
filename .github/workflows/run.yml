@@ -2,8 +2,35 @@ name: UMMEHIBA TECH Autonomous OS
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'Kaam Kya Karwana Hai? (Select Task)'
+        required: true
+        default: 'Agency Outreach (Pitch Clients)'
+        type: choice
+        options:
+          - 'Agency Outreach (Pitch Clients)'
+          - 'Generate Documentary Video'
+          - 'Hunt Fresh Leads'
+          - 'Full System Run (All Agents)'
+      video_topic:
+        description: 'Documentary Video Ka Topic Likhein:'
+        required: false
+        default: 'The 2008 Wall Street Collapse and Global Financial Crisis'
+        type: string
+      email_limit:
+        description: 'Kitne Naye Clients Ko Pitch Bhejni Hai?'
+        required: true
+        default: '12'
+        type: choice
+        options:
+          - '5'
+          - '10'
+          - '12'
+          - '15'
+
   schedule:
-    - cron: '0 */4 * * *'  # Runs automatically every 4 hours
+    - cron: '0 */4 * * *'  # Har 4 ghante baad khud ba khud outreach chalega
 
 permissions:
   contents: write
@@ -22,12 +49,16 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Dependencies
+      - name: Install System Packages & FFmpeg
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           python -m pip install --upgrade pip
           pip install requests edge-tts
 
-      - name: Run Agency Outreach Engine
+      # TASK 1: Outreach (Email Clients)
+      - name: Run Agency Outreach
+        if: "${{ github.event_name == 'schedule' || github.event.inputs.task == 'Agency Outreach (Pitch Clients)' || github.event.inputs.task == 'Full System Run (All Agents)' }}"
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -35,16 +66,30 @@ jobs:
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
           EMAIL_AGENT: ${{ secrets.EMAIL_AGENT }}
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EMAIL_LIMIT: ${{ github.event.inputs.email_limit || '12' }}
         run: |
           python ai_os.py
 
+      # TASK 2: 1-Minute+ Documentary Video
+      - name: Produce Documentary Video
+        if: "${{ github.event.inputs.task == 'Generate Documentary Video' || github.event.inputs.task == 'Full System Run (All Agents)' }}"
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VIDEO_DISCORD: ${{ secrets.VIDEO_DISCORD }}
+          VIDEO_TEAM: ${{ secrets.VIDEO_TEAM }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+        run: |
+          TOPIC="${{ github.event.inputs.video_topic || 'The Collapse of Wall Street & Global Financial Crisis' }}"
+          python video_maker.py "$TOPIC"
+
+      # TASK 3: Save Updated Leads Pipeline to GitHub
       - name: Sync and Save Pipeline Data
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin main || true
           git add leads_db.json sent_history.json || true
-          git diff --staged --quiet || git commit -m "Auto-update leads pipeline [skip ci]"
-          git push origin main || echo "Nothing to push or already synced"
+          git diff --staged --quiet || git commit -m "Auto-update pipeline data [skip ci]"
+          git push origin main || echo "Already synced or no changes"
