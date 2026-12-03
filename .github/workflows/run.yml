@@ -2,7 +2,8 @@ name: UMMEHIBA TECH - Autonomous Global Software Agency
 
 on:
   schedule:
-    - cron: '0 8,16 * * *'  # Runs automatically 2 times daily
+    # Runs automatically every 3 hours (8 times a day = 40-48 verified emails daily)
+    - cron: '0 */3 * * *'
   workflow_dispatch:
     inputs:
       action_type:
@@ -11,7 +12,7 @@ on:
         default: 'auto_outreach'
         type: choice
         options:
-          - '🚀 Global Auto-Pilot (Verified Outreach + Hunt + Discord Report)'
+          - '🚀 Aggressive Auto-Pilot (Outreach + Hunt + Discord Report)'
           - '📱 WhatsApp Global Leads List (Send to Discord)'
           - '🎙️ Boardroom Meeting (Live Voice Call in Discord General)'
 
@@ -33,8 +34,8 @@ jobs:
           sudo apt-get install -y ffmpeg libopus0 libopus-dev
           pip install requests discord.py edge-tts PyNaCl
 
-      - name: Execute Global Outreach & Hunt Engine
-        if: "${{ github.event.inputs.action_type == '' || contains(github.event.inputs.action_type, 'Global Auto-Pilot') }}"
+      - name: Execute Aggressive Global Outreach Engine
+        if: "${{ github.event.inputs.action_type == '' || contains(github.event.inputs.action_type, 'Aggressive Auto-Pilot') }}"
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -66,6 +67,6 @@ jobs:
         run: |
           git config --global user.name "Ummehiba-AI-Staff"
           git config --global user.email "ummehiba290@gmail.com"
-          git add leads_db.json contacted_history.json || true
-          git commit -m "Auto-sync global leads & contacted history [skip ci]" || true
+          git add leads_db.json contacted_history.json handled_replies.json || true
+          git commit -m "Auto-sync high-velocity leads & contacted history [skip ci]" || true
           git push || true
