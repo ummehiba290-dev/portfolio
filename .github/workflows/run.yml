@@ -2,7 +2,7 @@ name: 🌐 24/7 Autonomous Global Agency Engine (12 Runs/Day)
 
 on:
   schedule:
-    - cron: '0 */2 * * *'  # Exactly 12 times a day (every 2 hours)
+    - cron: '0 */2 * * *'  # 12 times a day
   workflow_dispatch:
     inputs:
       boss_command:
@@ -45,6 +45,7 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_KEY || secrets.GEMINI_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK || secrets.DEAL_LOCK_DISCORD || secrets.DEALS_LOCK }}
           BOSS_COMMAND: ${{ github.event.inputs.boss_command || 'standard_run' }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order || '' }}
         run: python ai_os.py
