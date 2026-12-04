@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v3
+        with:
+          persist-credentials: true
 
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -21,20 +23,20 @@ jobs:
           python-version: '3.10'
 
       - name: Install Dependencies
-        run: pip install requests beautifulsoup4
+        run: pip install requests
 
       - name: Execute Autonomous Outreach
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_KEY || secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
         run: python ai_os.py
 
-      - name: Persist Contact History (Prevent Duplicates Forever)
+      - name: Save History
         run: |
-          git config --global user.name "Ummehiba-AI-Bot"
+          git config --global user.name "Ummehiba-AI"
           git config --global user.email "bot@ummehibatech.com"
           touch contacted_history.json
           git add contacted_history.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Save contacted leads history [skip ci]" && git push)
+          git diff --staged --quiet || (git commit -m "Auto-update history [skip ci]" && git push || echo "History push skipped safely")
