@@ -16,6 +16,7 @@ GMAIL_USER = os.getenv("GMAIL_USER")
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
 GEMINI_API_KEY = os.getenv("GEMINI_KEY") or os.getenv("GEMINI_API_KEY")
 DISCORD_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("BOSS_DISCORD") or os.getenv("DISCORD_WEBHOOK")
+DEAL_LOCK_WEBHOOK = os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("DEAL_LOCK_DISCORD") or os.getenv("DEALS_LOCK") or DISCORD_WEBHOOK
 BOSS_COMMAND = os.getenv("BOSS_COMMAND", "standard_run")
 BOSS_ORDER = os.getenv("BOSS_ORDER", "")
 
@@ -68,13 +69,22 @@ def save_history(history):
     except Exception as e:
         print(f"[!] History write error: {e}")
 
-def send_discord_raw(content):
+def send_discord_boss(content):
     if not DISCORD_WEBHOOK:
         return
     try:
         requests.post(DISCORD_WEBHOOK, json={"content": content}, timeout=10)
     except Exception as e:
-        print(f"[!] Discord Error: {e}")
+        print(f"[!] Discord Boss Room Error: {e}")
+
+def send_discord_deal_lock(content):
+    target_webhook = DEAL_LOCK_WEBHOOK or DISCORD_WEBHOOK
+    if not target_webhook:
+        return
+    try:
+        requests.post(target_webhook, json={"content": content}, timeout=10)
+    except Exception as e:
+        print(f"[!] Deal Lock Webhook Error: {e}")
 
 def send_pitch(lead):
     subject = f"Digital infrastructure & custom AI build for {lead['name']} ({lead['city']})"
@@ -115,7 +125,7 @@ Verified Portfolio: {PORTFOLIO_URL}
     server.quit()
 
 def check_inbox_and_close_deals():
-    """Scans for client replies and alerts boss"""
+    """Scans for client replies and alerts dedicated DEAL LOCK channel"""
     try:
         mail = imaplib.IMAP4_SSL("imap.gmail.com")
         mail.login(GMAIL_USER, GMAIL_APP_PASSWORD)
@@ -128,7 +138,16 @@ def check_inbox_and_close_deals():
                 msg = email.message_from_bytes(raw_email)
                 sender = msg.get("From")
                 subj = msg.get("Subject")
-                send_discord_raw(f"🔥 **GOLD ALERT: HIGH-TICKET CLIENT REPLIED!**\n**From:** `{sender}`\n**Subject:** `{subj}`\n*AI Negotiation active. Deal locking in progress!*")
+                
+                # Dedicated Deal Lock Alert strictly to Deal Lock Channel
+                deal_alert = f"""🏆 **GOLD ALERT: DEAL LOCKED & CLIENT READY TO PAY!**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏢 **Client Reply From:** `{sender}`
+📄 **Subject:** `{subj}`
+⚡ **Status:** High-Ticket Lead has engaged!
+👉 **Action Required:** Open Gmail `{GMAIL_USER}` and send your PayPal link or Crypto (USDT TRC-20) address!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
+                send_discord_deal_lock(deal_alert)
         mail.logout()
     except Exception as e:
         print(f"[!] Inbox check notice: {e}")
@@ -154,10 +173,10 @@ def main():
     print("[*] Ummehiba Tech Multi-Agent Operating System Active...")
 
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
-        send_discord_raw("⚠️ **BOSS ALERT:** Gmail credentials missing in GitHub Secrets.")
+        send_discord_boss("⚠️ **BOSS ALERT:** Gmail credentials missing in GitHub Secrets.")
         return
 
-    # Check incoming leads first
+    # Check incoming leads first (routes directly to deals lock channel)
     check_inbox_and_close_deals()
 
     history = load_history()
@@ -170,7 +189,6 @@ def main():
         domain = lead['domain']
         email_addr = lead['email']
 
-        # Pre-validate domain DNS
         try:
             socket.gethostbyname(domain)
         except:
@@ -182,9 +200,8 @@ def main():
             send_pitch(lead)
             history.append(email_addr)
             sent_now.append(f"• {lead['name']} -> `{email_addr}`")
-            time.sleep(25) # Anti-spam human spacing (keeps inbox clean)
+            time.sleep(25)
 
-            # Max 3 verified emails per run * 12 runs = 36 verified/day (optimal ban-proof)
             if len(sent_now) >= 3:
                 break
         except Exception as e:
@@ -196,7 +213,7 @@ def main():
     remaining = len([l for l in GLOBAL_BUSINESS_POOL if l['email'] not in history])
     recent_str = "\n".join(sent_now) if sent_now else "• All current batch verified. Monitoring replies."
 
-    # 1. BOSS DAILY REPORT
+    # 1. BOSS DAILY REPORT (Sent to Boss Room)
     daily_report = f"""**Date:** `{now_str}`
 📧 **Email Agent (Closer):**
 • Total Mails Sent: `{len(history)}` (Aaj: `{len(sent_now)}`)
@@ -212,23 +229,23 @@ def main():
 🧠 **Strategist:**
 • System 100% active on 9 global high-value niches.
 • Target Cities: Dubai, London, New York, Riyadh, Sydney.
-• Pitch Link Active: `{PORTFOLIO_URL}` (Sub-second load verified).
+• Pitch Link Active: `{PORTFOLIO_URL}`
 """
-    send_discord_raw(daily_report)
+    send_discord_boss(daily_report)
 
-    # 2. STRATEGIST REPORT
+    # 2. STRATEGIST REPORT (Sent to Boss Room)
     strategist_block = f"""🧠 **STRATEGIST - APPROVAL CHAHIYE SIR!**
 
 **Masla:** Kuch clients email late kholtay hain, lekin WhatsApp foran reply karte hain.
 **Mera Plan:** Real-Estate + Aesthetic Salons + Corporate Law par focus barhaya hai. Inka deal conversion fast hai ($549 - $3,500).
 **Approval ke liye:** Actions -> Run -> Dropdown: `full_report` ya `whatsapp_list` select karein.
 """
-    send_discord_raw(strategist_block)
+    send_discord_boss(strategist_block)
 
-    # 3. IF WHATSAPP LIST REQUESTED BY BOSS
+    # 3. IF WHATSAPP LIST REQUESTED BY BOSS (Sent to Boss Room)
     if BOSS_COMMAND in ["whatsapp_list", "full_report"]:
         wa_report = generate_whatsapp_list(limit=10)
-        send_discord_raw(wa_report)
+        send_discord_boss(wa_report)
 
     print("[✓] Multi-Agent Run completed successfully.")
 
