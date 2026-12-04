@@ -1,72 +1,39 @@
-name: UMMEHIBA TECH - Autonomous Global Software Agency
+name: 🌐 24/7 Autonomous Global Agency Engine
 
 on:
   schedule:
-    # Runs automatically every 3 hours (8 times a day = 40-48 verified emails daily)
     - cron: '0 */3 * * *'
   workflow_dispatch:
-    inputs:
-      action_type:
-        description: 'Choose Agency Action to Execute:'
-        required: true
-        default: 'auto_outreach'
-        type: choice
-        options:
-          - '🚀 Aggressive Auto-Pilot (Outreach + Hunt + Discord Report)'
-          - '📱 WhatsApp Global Leads List (Send to Discord)'
-          - '🎙️ Boardroom Meeting (Live Voice Call in Discord General)'
+
+permissions:
+  contents: write
 
 jobs:
   run-agency:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Software House Repository
-        uses: actions/checkout@v4
+      - name: Checkout Code
+        uses: actions/checkout@v3
 
-      - name: Setup Python 3.10
-        uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v4
         with:
           python-version: '3.10'
 
-      - name: Install System Audio Drivers & Packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libopus0 libopus-dev
-          pip install requests discord.py edge-tts PyNaCl
+      - name: Install Dependencies
+        run: pip install requests
 
-      - name: Execute Aggressive Global Outreach Engine
-        if: "${{ github.event.inputs.action_type == '' || contains(github.event.inputs.action_type, 'Aggressive Auto-Pilot') }}"
+      - name: Execute Autonomous Outreach
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
-          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
-          RESEARCH_DISCORD: ${{ secrets.RESEARCH_DISCORD }}
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-        run: |
-          python ai_os.py outreach
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python ai_os.py
 
-      - name: Send WhatsApp 1-Tap Leads List
-        if: "${{ contains(github.event.inputs.action_type, 'WhatsApp') }}"
-        env:
-          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
-          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
-          RESEARCH_DISCORD: ${{ secrets.RESEARCH_DISCORD }}
+      - name: Persist Contact History (Prevent Duplicates Forever)
         run: |
-          python ai_os.py whatsapp
-
-      - name: Conduct Live Voice Boardroom Call
-        if: "${{ contains(github.event.inputs.action_type, 'Boardroom') }}"
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-        run: |
-          python voice_meeting.py
-
-      - name: Commit & Sync Leads Database
-        if: always()
-        run: |
-          git config --global user.name "Ummehiba-AI-Staff"
-          git config --global user.email "ummehiba290@gmail.com"
-          git add leads_db.json contacted_history.json handled_replies.json || true
-          git commit -m "Auto-sync high-velocity leads & contacted history [skip ci]" || true
-          git push || true
+          git config --global user.name "Ummehiba-AI-Bot"
+          git config --global user.email "bot@ummehibatech.com"
+          git add contacted_history.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Save contacted leads history [skip ci]" && git push)
