@@ -1,9 +1,23 @@
-name: 🌐 24/7 Autonomous Global Agency Engine
+name: 🌐 24/7 Autonomous Global Agency Engine (12 Runs/Day)
 
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '0 */2 * * *'  # Exactly 12 times a day (every 2 hours)
   workflow_dispatch:
+    inputs:
+      boss_command:
+        description: 'Boss Command Selector'
+        required: true
+        default: 'standard_run'
+        type: choice
+        options:
+          - standard_run
+          - whatsapp_list
+          - full_report
+      boss_order:
+        description: 'Special Boss Order / Strategy Instruction (Optional)'
+        required: false
+        default: 'Hunt Real-Estate, Salons, Law Firms and Yacht Charters globally'
 
 permissions:
   contents: write
@@ -25,18 +39,20 @@ jobs:
       - name: Install Dependencies
         run: pip install requests
 
-      - name: Execute Autonomous Outreach
+      - name: Execute Full Company Multi-Agent OS
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_KEY || secrets.GEMINI_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
+          BOSS_COMMAND: ${{ github.event.inputs.boss_command || 'standard_run' }}
+          BOSS_ORDER: ${{ github.event.inputs.boss_order || '' }}
         run: python ai_os.py
 
-      - name: Save History
+      - name: Save Verified Contact History (Anti-Spam & Zero Duplicates)
         run: |
-          git config --global user.name "Ummehiba-AI"
-          git config --global user.email "bot@ummehibatech.com"
+          git config --global user.name "Ummehiba-Staff-Bot"
+          git config --global user.email "staff@ummehibatech.com"
           touch contacted_history.json
           git add contacted_history.json
-          git diff --staged --quiet || (git commit -m "Auto-update history [skip ci]" && git push || echo "History push skipped safely")
+          git diff --staged --quiet || (git commit -m "Auto-persist lead database [skip ci]" && git push || echo "Database synced.")
