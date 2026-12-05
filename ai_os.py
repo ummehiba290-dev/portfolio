@@ -2,11 +2,12 @@ import os
 import smtplib
 import imaplib
 import email
+from email.header import decode_header
 import socket
 import json
 import time
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta
 import requests
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -21,9 +22,9 @@ BOSS_COMMAND = os.getenv("BOSS_COMMAND", "standard_run")
 BOSS_ORDER = os.getenv("BOSS_ORDER", "")
 
 HISTORY_FILE = "contacted_history.json"
+REPLIED_FILE = "replied_threads.json"
 PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
 
-# Blacklisted dead/firewalled domains (NEVER CONTACT)
 BLACKLIST = [
     "knightfrank.ae",
     "pearldental.ae",
@@ -33,62 +34,45 @@ BLACKLIST = [
     "example.com"
 ]
 
-# EXPANDED GLOBAL HIGH-TICKET CLIENT POOL (Boutique, Fast-Converting, Open Inboxes)
+# EXPANDED GLOBAL HIGH-TICKET CLIENT POOL (Boutique, Fast-Converting)
 GLOBAL_LEAD_VAULT = [
-    # 1. Luxury Real Estate & Property Developers (Dubai, London, Miami)
     {"name": "Driven Properties Dubai", "email": "info@drivenproperties.com", "domain": "drivenproperties.com", "phone": "+97144297040", "city": "Dubai, UAE", "niche": "Luxury Real Estate", "deal": "$1,200 - $3,500"},
     {"name": "D&B Properties UAE", "email": "inquiry@dandbdubai.com", "domain": "dandbdubai.com", "phone": "+97148719200", "city": "Dubai, UAE", "niche": "Real Estate Brokerage", "deal": "$1,500"},
     {"name": "Beauchamp Estates Mayfair", "email": "london@beauchamp.com", "domain": "beauchamp.com", "phone": "+442074997722", "city": "London, UK", "niche": "Prime Real Estate", "deal": "$2,500"},
     {"name": "Black Brick Property Solutions", "email": "info@black-brick.com", "domain": "black-brick.com", "phone": "+442079282848", "city": "London, UK", "niche": "Property Advisors", "deal": "$1,800"},
     {"name": "ONE Sotheby's Miami Realty", "email": "info@onesothebysrealty.com", "domain": "onesothebysrealty.com", "phone": "+13055389000", "city": "Miami, USA", "niche": "Luxury Waterfront Real Estate", "deal": "$3,000"},
     {"name": "Prestige Properties Sydney", "email": "info@prestigeproperties.com.au", "domain": "prestigeproperties.com.au", "phone": "+61293275825", "city": "Sydney, Australia", "niche": "Harbour Estates", "deal": "$2,000"},
-
-    # 2. Yacht Charters & VIP Aviation (Dubai Marina, Monaco, Miami)
     {"name": "Royal Yachts Dubai", "email": "charters@ry.ae", "domain": "ry.ae", "phone": "+97144510000", "city": "Dubai, UAE", "niche": "Superyacht Charters", "deal": "$800 - $2,000"},
     {"name": "Asfar Yacht Dubai Marina", "email": "info@asfaryacht.com", "domain": "asfaryacht.com", "phone": "+97142555555", "city": "Dubai, UAE", "niche": "Yacht Fleet", "deal": "$549 - $1,200"},
     {"name": "East Coast Yacht Charters Sydney", "email": "info@eastcoastcruises.com.au", "domain": "eastcoastcruises.com.au", "phone": "+61298105656", "city": "Sydney, Australia", "niche": "Luxury Marine", "deal": "$800"},
     {"name": "Miami Boat Charters VIP", "email": "info@miamiboatcharters.com", "domain": "miamiboatcharters.com", "phone": "+13054010007", "city": "Miami, USA", "niche": "Private Charters", "deal": "$900"},
-
-    # 3. High-End Cosmetic & Aesthetic Studios (London, Dubai, NYC)
     {"name": "Ouronyx Aesthetics London", "email": "info@ouronyx.com", "domain": "ouronyx.com", "phone": "+442034057850", "city": "London, UK", "niche": "Facial Aesthetics", "deal": "$549 - $1,500"},
     {"name": "CosmeSurge Dubai", "email": "info@cosmesurge.com", "domain": "cosmesurge.com", "phone": "+97180026763", "city": "Dubai, UAE", "niche": "Cosmetic Surgery Clinic", "deal": "$1,200"},
     {"name": "Nova Clinic by Dr Jaffer Khan", "email": "info@thenovaclinic.com", "domain": "thenovaclinic.com", "phone": "+97143845666", "city": "Dubai, UAE", "niche": "Aesthetic Wellness", "deal": "$800"},
     {"name": "Dr Sebagh Clinic London", "email": "sales@drsebagh.com", "domain": "drsebagh.com", "phone": "+442076376888", "city": "London, UK", "niche": "Celebrity Aesthetics", "deal": "$1,000"},
     {"name": "Gotham Plastic Surgery NYC", "email": "info@drphilipmiller.com", "domain": "drphilipmiller.com", "phone": "+12127507100", "city": "New York, USA", "niche": "Manhattan Aesthetics", "deal": "$1,500"},
-
-    # 4. Boutique Corporate Law & Immigration (New York, London, Riyadh)
     {"name": "Pryor Cashman LLP New York", "email": "info@pryorcashman.com", "domain": "pryorcashman.com", "phone": "+12124214100", "city": "New York, USA", "niche": "Corporate Law", "deal": "$2,500 - $4,500"},
     {"name": "Gherson Specialist Lawyers London", "email": "enquiries@gherson.com", "domain": "gherson.com", "phone": "+442077020885", "city": "London, UK", "niche": "Private Client Law", "deal": "$2,000"},
     {"name": "Al Yaqoub Legal Counsel Riyadh", "email": "info@yaqoublaw.com", "domain": "yaqoublaw.com", "phone": "+966114647711", "city": "Riyadh, Saudi Arabia", "niche": "Corporate Counsel", "deal": "$2,500"},
-    {"name": "Carter Lemon Camerons LLP London", "email": "info@cartercamerons.com", "domain": "cartercamerons.com", "phone": "+442074061000", "city": "London, UK", "niche": "Commercial Law", "deal": "$1,500"},
-
-    # 5. Luxury Interior Design & Architecture (Dubai, London, Singapore)
     {"name": "Bishop Design Dubai", "email": "info@wearebishopdesign.com", "domain": "wearebishopdesign.com", "phone": "+97144328566", "city": "Dubai, UAE", "niche": "Commercial Interior Studio", "deal": "$1,200 - $3,000"},
-    {"name": "Elicyon Luxury Interior Mayfair", "email": "info@elicyon.com", "domain": "elicyon.com", "phone": "+442037720011", "city": "London, UK", "niche": "Ultra-Luxury Interiors", "deal": "$2,000"},
-    {"name": "Studio Dror New York", "email": "info@studiodror.com", "domain": "studiodror.com", "phone": "+12129411985", "city": "New York, USA", "niche": "Bespoke Architecture", "deal": "$2,500"},
-    {"name": "Design Intervention Singapore", "email": "info@designintervention.com.sg", "domain": "designintervention.com.sg", "phone": "+6565060920", "city": "Singapore", "niche": "Luxury Design", "deal": "$1,500"},
-
-    # 6. High-End Dental Centers with Open Public Inboxes
-    {"name": "Vilafortuny Laser Dentistry Dubai", "email": "info@vilafortuny.com", "domain": "vilafortuny.com", "phone": "+97143979839", "city": "Dubai, UAE", "niche": "VIP Dental & Aesthetics", "deal": "$549 - $1,200"},
-    {"name": "Bow Lane Dental Group London", "email": "smile@bowlanedental.com", "domain": "bowlanedental.com", "phone": "+442072363600", "city": "London, UK", "niche": "City Dental Clinic", "deal": "$450"},
-    {"name": "Harley Street Dental Studio London", "email": "info@harleystreetdentalstudio.com", "domain": "harleystreetdentalstudio.com", "phone": "+442076365981", "city": "London, UK", "niche": "Cosmetic Dentistry", "deal": "$650"}
+    {"name": "Vilafortuny Laser Dentistry Dubai", "email": "info@vilafortuny.com", "domain": "vilafortuny.com", "phone": "+97143979839", "city": "Dubai, UAE", "niche": "VIP Dental & Aesthetics", "deal": "$549 - $1,200"}
 ]
 
-def load_history():
-    if os.path.exists(HISTORY_FILE):
+def load_json(filepath):
+    if os.path.exists(filepath):
         try:
-            with open(HISTORY_FILE, "r") as f:
+            with open(filepath, "r") as f:
                 return json.load(f)
         except:
             return []
     return []
 
-def save_history(history):
+def save_json(filepath, data):
     try:
-        with open(HISTORY_FILE, "w") as f:
-            json.dump(history, f, indent=2)
+        with open(filepath, "w") as f:
+            json.dump(data, f, indent=2)
     except Exception as e:
-        print(f"[!] History write error: {e}")
+        print(f"[!] Error saving {filepath}: {e}")
 
 def send_discord_boss(content):
     if not DISCORD_WEBHOOK:
@@ -96,7 +80,7 @@ def send_discord_boss(content):
     try:
         requests.post(DISCORD_WEBHOOK, json={"content": content}, timeout=10)
     except Exception as e:
-        print(f"[!] Discord Boss Room Error: {e}")
+        print(f"[!] Discord Boss Error: {e}")
 
 def send_discord_deal_lock(content):
     target = DEAL_LOCK_WEBHOOK or DISCORD_WEBHOOK
@@ -108,15 +92,148 @@ def send_discord_deal_lock(content):
         print(f"[!] Deal Lock Webhook Error: {e}")
 
 def is_mail_server_live(domain):
-    """Deep check: Verifies domain has active DNS and receptive mail port before sending"""
     if domain in BLACKLIST:
         return False
     try:
         socket.setdefaulttimeout(4)
-        ip = socket.gethostbyname(domain)
+        socket.gethostbyname(domain)
         return True
     except:
         return False
+
+def generate_ai_deal_response(client_email, client_body):
+    """Uses Gemini AI to negotiate and draft an expert corporate reply to close the deal"""
+    if not GEMINI_API_KEY:
+        return None
+
+    prompt = f"""
+    You are the Senior Executive Partner & Chief Technology Closer at UMMEHIBA TECH.
+    A corporate client has replied to our cold outreach. Your mission is to professionally answer their questions, handle any objections, build trust, and steer them towards locking the deal.
+
+    Client Message:
+    \"\"\"{client_body}\"\"\"
+
+    Our Pricing & Offerings:
+    - Starter Architecture ($349): Ultra-fast web platform + 24/7 AI Receptionist (pre-qualifies leads, books appointments).
+    - Growth Platform ($549): Custom portal + WhatsApp AI Integration + Booking Engine.
+    - Bespoke Enterprise ($1,200 - $3,500): Full ERP, custom CRM, and advanced custom automations.
+    - Portfolio Demos: {PORTFOLIO_URL}
+    - Key USP: 100% custom code ownership, 0 monthly software rent/lock-ins, delivery in 3 to 5 business days.
+
+    Instructions:
+    - Be concise, high-status, polite, and persuasive.
+    - If they ask for payment or an invoice, inform them that we will issue the payment link (PayPal / Direct Wire / Crypto) immediately.
+    - Provide a clear call to action (e.g. confirming their desired package to initiate the onboarding sprint).
+    - Sign off as:
+      Ummehiba Tech | Global Engineering & Deal Desk
+      Direct Email: {GMAIL_USER}
+      Verified Builds: {PORTFOLIO_URL}
+
+    Return ONLY the exact email body text. No greetings placeholders.
+    """
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+    payload = {"contents": [{"parts": [{"text": prompt}]}]}
+
+    try:
+        res = requests.post(url, json=payload, timeout=25)
+        res_json = res.json()
+        ai_reply = res_json['candidates'][0]['content']['parts'][0]['text'].strip()
+        return ai_reply
+    except Exception as e:
+        print(f"[!] Gemini AI negotiation error: {e}")
+        return None
+
+def check_inbox_and_auto_negotiate():
+    """Checks inbox for client replies — EVEN IF READ by Boss on mobile!"""
+    try:
+        mail = imaplib.IMAP4_SSL("imap.gmail.com")
+        mail.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        mail.select("inbox")
+
+        replied_threads = load_json(REPLIED_FILE)
+        
+        # Look for emails received in the last 3 days (SEEN or UNSEEN)
+        since_date = (datetime.now() - timedelta(days=3)).strftime("%d-%b-%Y")
+        status, messages = mail.search(None, f'(SINCE "{since_date}")')
+
+        if status != "OK" or not messages[0]:
+            mail.logout()
+            return
+
+        for num in messages[0].split():
+            res, data = mail.fetch(num, "(RFC822)")
+            raw_email = data[0][1]
+            msg = email.message_from_bytes(raw_email)
+
+            msg_id = msg.get("Message-ID", "")
+            sender = msg.get("From", "")
+            subject = msg.get("Subject", "")
+
+            # Ignore emails sent by ourselves or Google mailer daemons
+            if GMAIL_USER in sender or "mailer-daemon" in sender.lower() or "postmaster" in sender.lower():
+                continue
+
+            # If already negotiated and replied, skip
+            if msg_id and msg_id in replied_threads:
+                continue
+
+            # Extract body
+            body = ""
+            if msg.is_multipart():
+                for part in msg.walk():
+                    if part.get_content_type() == "text/plain":
+                        body = part.get_payload(decode=True).decode(errors="ignore")
+                        break
+            else:
+                body = msg.get_payload(decode=True).decode(errors="ignore")
+
+            print(f"[🔥] CLIENT ENGAGEMENT DETECTED from {sender} (Subject: {subject})")
+
+            # 1. Alert Deal Lock Channel
+            deal_alert = f"""🏆 **GOLD ALERT: CLIENT ENGAGED! (DEAL IN PROGRESS)**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+👤 **Client:** `{sender}`
+📄 **Subject:** `{subject}`
+💬 **Message Snippet:** 
+> {body[:250]}...
+🤖 **AI Action:** Gemini AI is analyzing and generating the negotiation counter-offer!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
+            send_discord_deal_lock(deal_alert)
+
+            # 2. Generate AI Reply via Gemini
+            ai_reply = generate_ai_deal_response(sender, body)
+
+            if ai_reply:
+                # Send email reply back to client
+                reply_msg = MIMEMultipart()
+                reply_msg['From'] = f"Ummehiba Tech <{GMAIL_USER}>"
+                reply_msg['To'] = sender
+                reply_msg['Subject'] = f"Re: {subject}" if not subject.startswith("Re:") else subject
+                if msg_id:
+                    reply_msg['In-Reply-To'] = msg_id
+                    reply_msg['References'] = msg_id
+                reply_msg.attach(MIMEText(ai_reply, 'plain'))
+
+                smtp_server = smtplib.SMTP("smtp.gmail.com", 587)
+                smtp_server.starttls()
+                smtp_server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+                smtp_server.sendmail(GMAIL_USER, sender, reply_msg.as_string())
+                smtp_server.quit()
+
+                print(f"[✓] AI successfully replied to {sender} to close deal!")
+                
+                # Notify Boss that AI took action
+                send_discord_deal_lock(f"🤖 **AI AUTOMATICALLY REPLIED TO `{sender}` TO CLOSE DEAL:**\n```\n{ai_reply[:400]}...\n```")
+
+            # Record thread as replied so we don't spam
+            if msg_id:
+                replied_threads.append(msg_id)
+
+        save_json(REPLIED_FILE, replied_threads)
+        mail.logout()
+    except Exception as e:
+        print(f"[!] Inbox checking error: {e}")
 
 def send_pitch(lead):
     subject = f"Digital infrastructure & custom AI build for {lead['name']} ({lead['city']})"
@@ -156,34 +273,6 @@ Verified Portfolio: {PORTFOLIO_URL}
     server.sendmail(GMAIL_USER, lead['email'], msg.as_string())
     server.quit()
 
-def check_inbox_and_close_deals():
-    """Scans for client replies and alerts dedicated DEAL LOCK channel"""
-    try:
-        mail = imaplib.IMAP4_SSL("imap.gmail.com")
-        mail.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        mail.select("inbox")
-        status, messages = mail.search(None, '(UNSEEN)')
-        if status == "OK" and messages[0]:
-            for num in messages[0].split():
-                res, data = mail.fetch(num, "(RFC822)")
-                raw_email = data[0][1]
-                msg = email.message_from_bytes(raw_email)
-                sender = msg.get("From")
-                subj = msg.get("Subject")
-                
-                # Dedicated Deal Lock Alert strictly to Deal Lock Channel
-                deal_alert = f"""🏆 **GOLD ALERT: DEAL LOCKED & CLIENT READY TO PAY!**
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🏢 **Client Reply From:** `{sender}`
-📄 **Subject:** `{subj}`
-⚡ **Status:** High-Ticket Lead has engaged!
-👉 **Action Required:** Open Gmail `{GMAIL_USER}` and send your PayPal link or Crypto (USDT TRC-20) address!
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
-                send_discord_deal_lock(deal_alert)
-        mail.logout()
-    except Exception as e:
-        print(f"[!] Inbox check notice: {e}")
-
 def generate_whatsapp_list(limit=10):
     lines = [f"📲 **WHATSAPP LIST SIR! ({len(GLOBAL_LEAD_VAULT)} total, Top {limit} ye hain)**\n"]
     for idx, lead in enumerate(GLOBAL_LEAD_VAULT[:limit], 1):
@@ -208,23 +297,20 @@ def main():
         send_discord_boss("⚠️ **BOSS ALERT:** Gmail credentials missing in GitHub Secrets.")
         return
 
-    # Check incoming leads first (routes directly to deals lock channel)
-    check_inbox_and_close_deals()
+    # Check incoming leads & auto-negotiate with AI (Read or Unread!)
+    check_inbox_and_auto_negotiate()
 
-    history = load_history()
+    history = load_json(HISTORY_FILE)
     sent_now = []
 
-    # Queue of uncontacted leads
     queue = [l for l in GLOBAL_LEAD_VAULT if l['email'] not in history and l['domain'] not in BLACKLIST]
-
-    TARGET_PER_RUN = 7  # 🎯 Minimum 6 to 8 fresh verified emails per run!
+    TARGET_PER_RUN = 7
 
     for lead in queue:
         domain = lead['domain']
         email_addr = lead['email']
 
         if not is_mail_server_live(domain):
-            print(f"[-] Skipping dead/firewalled domain: {domain}")
             history.append(email_addr)
             continue
 
@@ -233,20 +319,20 @@ def main():
             send_pitch(lead)
             history.append(email_addr)
             sent_now.append(f"• {lead['name']} -> `{email_addr}`")
-            time.sleep(20) # Human-spaced delivery (inbox placement)
+            time.sleep(20)
 
             if len(sent_now) >= TARGET_PER_RUN:
                 break
         except Exception as e:
             print(f"[!] Send error on {email_addr}: {e}")
 
-    save_history(history)
+    save_json(HISTORY_FILE, history)
 
     now_str = datetime.utcnow().strftime('%Y-%m-%d %H:%M')
     remaining = len([l for l in GLOBAL_LEAD_VAULT if l['email'] not in history and l['domain'] not in BLACKLIST])
     recent_str = "\n".join(sent_now) if sent_now else "• All current batch verified. Monitoring replies."
 
-    # 1. BOSS DAILY REPORT (Sent to Boss Room)
+    # BOSS DAILY REPORT
     daily_report = f"""**Date:** `{now_str}`
 📧 **Email Agent (Closer):**
 • Total Mails Sent: `{len(history)}` (Is Run Mein: `{len(sent_now)}` Fresh Leads)
@@ -261,28 +347,17 @@ def main():
 • WhatsApp Target Leads (Direct Pipeline): `{len(GLOBAL_LEAD_VAULT)}`
 
 🧠 **Strategist:**
-• 9 Global High-Value Niches: Real Estate, Yacht Charters, Law Boutiques, Aesthetic Studios, Luxury Interiors.
-• Cities Active: Dubai, London, New York, Miami, Sydney, Riyadh.
-• Anti-Firewall Mode: Active (Blocked domains permanently purged).
-• Live Portfolio URL: `{PORTFOLIO_URL}`
+• Auto-Negotiator Active: Gemini AI automatically closes incoming client replies.
+• Read-Proof Mode: Even if Boss reads email on mobile, AI will still negotiate.
+• Anti-Firewall Mode: Active (Blocked domains purged).
 """
     send_discord_boss(daily_report)
 
-    # 2. STRATEGIST REPORT (Sent to Boss Room)
-    strategist_block = f"""🧠 **STRATEGIST - STATUS UPDATE SIR!**
-
-**Deliverability Status:** Knight Frank aur Pearl Dental jaisi firewalled corporations ko block kar diya gaya hai.
-**Naya Focus:** Boutique real estate, yacht charters, aur private studios jinke directors direct email open karte hain.
-**Run Volume:** Speed barha kar 6-8 pitches per run kar di gayi hai (70-90 daily outreach) taake deal conversion fast ho sake.
-"""
-    send_discord_boss(strategist_block)
-
-    # 3. IF WHATSAPP LIST REQUESTED BY BOSS
     if BOSS_COMMAND in ["whatsapp_list", "full_report"]:
         wa_report = generate_whatsapp_list(limit=10)
         send_discord_boss(wa_report)
 
-    print(f"[✓] Multi-Agent Run completed successfully. Fresh pitches sent: {len(sent_now)}")
+    print(f"[✓] Run completed. Sent: {len(sent_now)}")
 
 if __name__ == "__main__":
     main()
