@@ -1,5 +1,4 @@
 name: 🌐 24/7 Autonomous Global Agency Engine (12 Runs/Day)
-
 on:
   schedule:
     - cron: '0 */2 * * *'  # 12 times a day
@@ -18,10 +17,8 @@ on:
         description: 'Special Boss Order / Strategy Instruction (Optional)'
         required: false
         default: 'Hunt Real-Estate, Salons, Law Firms and Yacht Charters globally'
-
 permissions:
   contents: write
-
 jobs:
   run-agency:
     runs-on: ubuntu-latest
@@ -30,15 +27,12 @@ jobs:
         uses: actions/checkout@v3
         with:
           persist-credentials: true
-
       - name: Setup Python
         uses: actions/setup-python@v4
         with:
           python-version: '3.10'
-
       - name: Install Dependencies
         run: pip install requests
-
       - name: Execute Full Company Multi-Agent OS
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
@@ -49,11 +43,10 @@ jobs:
           BOSS_COMMAND: ${{ github.event.inputs.boss_command || 'standard_run' }}
           BOSS_ORDER: ${{ github.event.inputs.boss_order || '' }}
         run: python ai_os.py
-
-      - name: Save Verified Contact History (Anti-Spam & Zero Duplicates)
+      - name: Save Verified Contact History & Replied Threads (Anti-Spam & State Memory)
         run: |
           git config --global user.name "Ummehiba-Staff-Bot"
           git config --global user.email "staff@ummehibatech.com"
-          touch contacted_history.json
-          git add contacted_history.json
-          git diff --staged --quiet || (git commit -m "Auto-persist lead database [skip ci]" && git push || echo "Database synced.")
+          touch contacted_history.json replied_threads.json
+          git add contacted_history.json replied_threads.json
+          git diff --staged --quiet || (git commit -m "Auto-persist lead database & email threads [skip ci]" && git push || echo "Database synced.")
