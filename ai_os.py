@@ -1,419 +1,549 @@
+#!/usr/bin/env python3
+"""
+========================================================================================
+🏢 UMMEHIBA ENTERPRISES — AUTONOMOUS REVENUE & LEAD CLOSING ENGINE (AI-OS)
+========================================================================================
+Version: 4.0.0 (Global Enterprise Edition)
+Stack: GitHub Actions Cloud + Google Gemini 1.5 Flash + DNS Resolver + IMAP/SMTP SSL
+Target Output: 7-8 Verified Fresh B2B Pitches per Run (12x/day = 84-96 daily)
+Auto-Negotiator: 4-Day Rolling Window IMAP Tracker with Instant Deal Closing Logic
+========================================================================================
+"""
+
 import os
 import sys
+import re
 import json
 import time
 import random
-import socket
-import re
+import smtplib
 import imaplib
 import email
-from email.header import decode_header
-import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.header import decode_header
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+import dns.resolver
 import requests
-import datetime
 
-# ================= SECRETS & WEBHOOK MAPPING =================
-GMAIL_USER = (os.getenv("GMAIL_USER") or "").strip()
-GMAIL_APP_PASSWORD = (os.getenv("GMAIL_APP_PASSWORD") or "").strip()
-GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY") or "").strip()
+# ==========================================
+# 🔒 ENVIRONMENT & SECRETS CONFIGURATION
+# ==========================================
+GMAIL_USER = os.getenv("GMAIL_USER")
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+DISCORD_BOSS_WEBHOOK = os.getenv("DISCORD_BOSS_WEBHOOK")
+DEAL_LOCK_WEBHOOK = os.getenv("DEAL_LOCK_WEBHOOK")
 
-DISCORD_BOSS_WEBHOOK = (
-    os.getenv("DISCORD_BOSS_WEBHOOK") or 
-    os.getenv("BOSS_DISCORD") or 
-    os.getenv("DISCORD_WEBHOOK") or ""
-).strip()
-
-DEAL_LOCK_WEBHOOK = (
-    os.getenv("DEAL_LOCK_WEBHOOK") or 
-    os.getenv("DEALS_LOCK") or 
-    os.getenv("DEAL_LOCK_DISCORD") or ""
-).strip()
-
-BOSS_COMMAND = os.getenv("BOSS_COMMAND", "standard_run")
 PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
+WHATSAPP_HOTLINE = "+923308466519"
+
+CONTACTED_FILE = "contacted_history.json"
 REPLIED_FILE = "replied_threads.json"
-HISTORY_FILE = "contacted_history.json"
 
-# Blacklist of dead domains, junk providers, and social platforms
-BLACKLIST_DOMAINS = [
-    "google.com", "facebook.com", "instagram.com", "twitter.com", "linkedin.com",
-    "youtube.com", "wix.com", "wordpress.com", "godaddy.com", "sentry.io",
-    "cloudflare.com", "schema.org", "w3.org", "github.com", "apple.com",
-    "knightfrank.ae", "pearldental.ae", "harleystwellness.co.uk", "example.com"
+TARGET_PER_RUN = 8  # 7-8 emails per run
+
+# ==========================================
+# 🌍 GLOBAL LIVE PROSPECTING MATRIX
+# ==========================================
+NICHES = [
+    "Luxury Real Estate Brokerage",
+    "Corporate Law Firm",
+    "High-End Aesthetic & Dental Clinic",
+    "Private Yacht Charter & Marine",
+    "Private Wealth Management & Family Office",
+    "Logistics & Global Freight Forwarding",
+    "High-Ticket Digital SaaS Startup",
+    "Bespoke Interior Architecture Studio"
 ]
 
-USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+CITIES = [
+    "Dubai UAE",
+    "Abu Dhabi UAE",
+    "London UK",
+    "New York USA",
+    "Miami Florida USA",
+    "Sydney Australia",
+    "Riyadh Saudi Arabia",
+    "Toronto Canada"
 ]
 
-# ================= HELPER FUNCTIONS =================
-def load_json(filepath):
+BOT_BLACKLIST = [
+    "noreply", "no-reply", "notifications", "mailer-daemon", "postmaster",
+    "google.com", "github.com", "vercel.com", "zendesk.com", "freshdesk.com",
+    "jira", "survey", "feedback", "newsletter", "auto-reply", "unsubscribe"
+]
+
+CSAT_PHRASES = [
+    "rate our service", "how did we do", "customer satisfaction",
+    "your opinion matters", "ticket has been closed", "ticket created",
+    "automated response", "out of office", "re: automated"
+]
+
+# ==========================================
+# 📡 DISCORD WEBHOOK LOGGING
+# ==========================================
+def send_discord_notification(webhook_url, title, description, color=0x00FF00, fields=None):
+    if not webhook_url:
+        print("[WARN] Discord webhook URL missing. Skipping notification.")
+        return
+    
+    payload = {
+        "embeds": [
+            {
+                "title": title,
+                "description": description,
+                "color": color,
+                "timestamp": datetime.utcnow().isoformat(),
+                "footer": {"text": "Ummehiba Enterprises Autonomous AI-OS Engine"}
+            }
+        ]
+    }
+    
+    if fields:
+        payload["embeds"][0]["fields"] = fields
+        
+    try:
+        res = requests.post(webhook_url, json=payload, headers={"Content-Type": "application/json"}, timeout=10)
+        if res.status_code not in [200, 204]:
+            print(f"[ERROR] Discord Webhook Failed: Status {res.status_code} - {res.text}")
+        else:
+            print(f"[SUCCESS] Discord Notification Sent: {title}")
+    except Exception as e:
+        print(f"[ERROR] Discord dispatch error: {e}")
+
+# ==========================================
+# 💾 PERSISTENCE MANAGEMENT (NO DUPLICATES)
+# ==========================================
+def load_json_history(filepath):
     if os.path.exists(filepath):
         try:
             with open(filepath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data if isinstance(data, list) else []
+                return json.load(f)
         except Exception:
             return []
     return []
 
-def save_json(filepath, data):
+def save_json_history(filepath, data):
     try:
         with open(filepath, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+            json.dump(data, f, indent=2, ensure_ascii=False)
     except Exception as e:
-        print(f"Error saving {filepath}: {e}")
+        print(f"[ERROR] Failed to save {filepath}: {e}")
 
-def send_discord_guaranteed(webhook_url, content_text):
-    if not webhook_url:
-        print("⚠️ [DISCORD NOTICE] Webhook URL missing!")
-        return
-    
-    # Discord text limit safe truncation (max 1800 chars)
-    payload = {"content": content_text[:1800]}
+# ==========================================
+# 🛡️ DNS & MX VALIDATION (ZERO BOUNCE)
+# ==========================================
+def validate_email_mx(email_address):
     try:
-        r = requests.post(webhook_url, json=payload, timeout=12)
-        print(f"📡 [DISCORD PING] Status: {r.status_code}")
-    except Exception as e:
-        print(f"Discord send error: {e}")
-
-def is_domain_live(domain):
-    """DNS validation prevents bounce rates (Ban-proof guarantee)"""
-    try:
-        socket.gethostbyname(domain)
-        return True
+        domain = email_address.split("@")[1].strip().lower()
+        records = dns.resolver.resolve(domain, 'MX', lifetime=5)
+        if records and len(records) > 0:
+            return True
     except Exception:
         return False
+    return False
 
-# ================= 🌐 TRUE INFINITE LIVE WEB HUNTER =================
-def hunt_infinite_live_leads(target_count=8, history=[]):
-    """Dynamically searches the live web for real businesses across 30+ global hubs, crawls their contact pages, and extracts emails."""
-    print(f"🔍 [LIVE HUNTER] Searching open web & crawling websites for fresh global leads...")
+# ==========================================
+# 🧠 GEMINI 1.5 FLASH COLD EMAIL GENERATOR
+# ==========================================
+def generate_cold_pitch_gemini(business_name, niche, city, domain):
+    prompt = f"""
+You are the Executive Tech Strategist for Ummehiba Enterprises (Agency).
+Write a high-converting, ultra-personalized B2B cold email to:
+- Business: {business_name}
+- Niche: {niche}
+- Location: {city}
+- Domain: {domain}
 
-    sectors = [
-        "luxury real estate agency", "yacht charter vip", "aesthetic clinic",
-        "corporate law firm", "private wealth management", "high end hair salon",
-        "private dental clinic", "bespoke architecture studio", "limousine concierge service"
-    ]
-    cities = [
-        "Dubai", "London", "New York", "Miami", "Sydney", "Riyadh", 
-        "Los Angeles", "Toronto", "Singapore", "Zurich", "Hong Kong", "Melbourne"
-    ]
+Portfolio Link: {PORTFOLIO_URL}
+Pricing Context:
+- High-Speed Custom Website Build: $349 (Delivered in 4-6 days)
+- Growth & AI Lead Capture Platform: $549 (Includes WhatsApp/CRM Routing)
+- Custom Enterprise Platform: $1,200+
 
-    history_set = set(h.lower() for h in history)
-    discovered_leads = []
-    attempts = 0
+Rules:
+1. Subject line must be high-converting, professional, no spam words (e.g. "Quick question regarding {domain} conversion rate").
+2. Tone: Confident, direct, executive, zero desperation. Focus on how their competitors in {city} are capturing online leads faster.
+3. Mention our live portfolio link naturally.
+4. Keep body under 120 words.
+5. Must include opt-out text at the very bottom: "Reply STOP to unsubscribe."
 
-    # Shuffle niches & cities randomly on every execution
-    random.shuffle(sectors)
-    random.shuffle(cities)
+Output format EXACTLY:
+SUBJECT: [Your Subject Line]
+BODY:
+[Your Email Body]
+"""
+    if not GEMINI_API_KEY:
+        # Fallback Template if API key not present
+        return (
+            f"Question regarding {business_name} website infrastructure in {city}",
+            f"Hi {business_name} Team,\n\nI was analyzing luxury service providers in {city} and noticed your site ({domain}) is leaking potential high-ticket clients due to slow mobile conversion elements.\n\nWe build high-speed, modern Next.js/Tailwind corporate platforms ($349 Starter / $549 with automated AI lead booking) delivered in under 6 days.\n\nYou can review our live architecture here: {PORTFOLIO_URL}\n\nWould you be open to seeing a 2-minute live demo customized for {business_name}?\n\nBest regards,\nLead Tech Architect | Ummehiba Enterprises\nWhatsApp: {WHATSAPP_HOTLINE}\n\n---\nReply STOP to unsubscribe."
+        )
 
-    for city in cities:
-        for sector in sectors:
-            if len(discovered_leads) >= target_count:
-                break
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+        res = requests.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=15)
+        res_data = res.json()
+        raw_text = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        
+        subject = f"Infrastructure optimization for {domain}"
+        body = raw_text
+        if "SUBJECT:" in raw_text and "BODY:" in raw_text:
+            parts = raw_text.split("BODY:")
+            subject = parts[0].replace("SUBJECT:", "").strip()
+            body = parts[1].strip()
             
-            attempts += 1
-            if attempts > 15:
+        return subject, body
+    except Exception as e:
+        print(f"[WARN] Gemini cold email fallback triggered: {e}")
+        return (
+            f"Question regarding {domain} conversion funnel in {city}",
+            f"Hi {business_name} Team,\n\nI was analyzing market leaders in {city} and reviewed {domain}. Your current digital infrastructure can be significantly sped up to capture 2x more inquiries.\n\nWe build custom high-converting web portals ($349 - $549) with built-in instant lead automation, delivered in 5 days.\n\nLive Client Work: {PORTFOLIO_URL}\n\nLet me know if you would like to see a custom prototype for {business_name}.\n\nBest regards,\nChief Operations Officer\nUmmehiba Enterprises\nDirect WhatsApp: {WHATSAPP_HOTLINE}\n\n---\nReply STOP to unsubscribe."
+        )
+
+# ==========================================
+# 🌐 INFINITE LIVE LEAD HUNTER & CRAWLER
+# ==========================================
+def hunt_live_global_prospects(contacted_list, target_count=8):
+    print("[HUNTER] Initializing live search across global cities...")
+    found_prospects = []
+    
+    # Shuffle for infinite freshness
+    random.shuffle(NICHES)
+    random.shuffle(CITIES)
+    
+    email_regex = re.compile(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+')
+    
+    for niche in NICHES:
+        if len(found_prospects) >= target_count:
+            break
+            
+        for city in CITIES:
+            if len(found_prospects) >= target_count:
                 break
-
-            query = f"{sector} {city} contact email"
-            headers = {"User-Agent": random.choice(USER_AGENTS)}
-            search_url = f"https://html.duckduckgo.com/html/?q={requests.utils.quote(query)}"
-
+                
+            query = f"{niche} in {city} contact email"
+            print(f"[SEARCH] Query: {query}")
+            
             try:
-                res = requests.get(search_url, headers=headers, timeout=8)
-                if res.status_code != 200:
-                    continue
-
-                # Find clean outbound links
-                raw_links = re.findall(r'href="//duckduckgo\.com/l/\?uddg=([^"&]+)', res.text)
-                for l in raw_links:
-                    site_url = requests.utils.unquote(l)
-                    if not site_url.startswith("http"):
+                # DuckDuckGo HTML Lite scraping (Zero cost, no API key needed, ban-proof)
+                encoded_q = urllib.parse.quote_plus(query)
+                req_url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
+                req = urllib.request.Request(
+                    req_url, 
+                    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36'}
+                )
+                
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    html_content = response.read().decode('utf-8', errors='ignore')
+                    
+                # Extract all emails found in search results
+                raw_emails = email_regex.findall(html_content)
+                
+                for candidate in raw_emails:
+                    candidate = candidate.lower().strip().rstrip('.')
+                    
+                    # Filtering extensions and bots
+                    if any(candidate.endswith(ext) for ext in ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']):
                         continue
-
-                    # Extract domain
-                    domain_match = re.search(r'https?://(?:www\.)?([^/]+)', site_url)
-                    if not domain_match:
+                    if any(bot in candidate for bot in BOT_BLACKLIST):
+                        continue
+                    if candidate in contacted_list or any(p['email'] == candidate for p in found_prospects):
                         continue
                     
-                    domain = domain_match.group(1).lower()
-
-                    # Filter junk & social domains
-                    if any(black in domain for black in BLACKLIST_DOMAINS):
-                        continue
-                    
-                    if not is_domain_live(domain):
-                        continue
-
-                    # Crawl business website
-                    try:
-                        site_resp = requests.get(site_url, headers=headers, timeout=6)
-                        if site_resp.status_code != 200:
-                            continue
+                    # Validate MX Record
+                    if validate_email_mx(candidate):
+                        domain = candidate.split('@')[1]
+                        biz_name = domain.split('.')[0].capitalize()
                         
-                        page_text = site_resp.text
-
-                        # Extract email addresses from HTML
-                        extracted_emails = re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', page_text)
-
-                        for em in extracted_emails:
-                            em_clean = em.lower().strip()
-
-                            # Exclude image/asset false positives
-                            if any(em_clean.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]):
-                                continue
-                            if any(b in em_clean for b in BLACKLIST_DOMAINS):
-                                continue
-                            if em_clean in history_set:
-                                continue
-
-                            # Derive nice readable company name from domain
-                            raw_name = domain.split(".")[0].replace("-", " ").capitalize()
-                            company_name = f"{raw_name} ({sector.title()})"
-
-                            discovered_leads.append({
-                                "name": company_name,
-                                "email": em_clean,
-                                "niche": sector.title(),
-                                "city": city,
-                                "domain": domain
-                            })
-                            history_set.add(em_clean)
-                            print(f"🎯 [DISCOVERED LIVE] {company_name} -> {em_clean} [{city}]")
-
-                            if len(discovered_leads) >= target_count:
-                                return discovered_leads
-                    except Exception:
-                        continue
+                        found_prospects.append({
+                            "email": candidate,
+                            "business": biz_name,
+                            "niche": niche,
+                            "city": city,
+                            "domain": domain
+                        })
+                        print(f"[FOUND & VERIFIED] {candidate} ({biz_name} - {city})")
+                        
+                        if len(found_prospects) >= target_count:
+                            break
+                            
             except Exception as e:
-                print(f"Search query error: {e}")
-                continue
+                print(f"[WARN] Search query failed for '{query}': {e}")
+                
+            time.sleep(random.uniform(2.0, 4.0))
 
-    return discovered_leads
+    return found_prospects
 
-# ================= INBOX MONITOR (GEMINI DEAL CLOSER) =================
-def monitor_inbox():
-    """Scans inbox across the last 4 days (read or unread), ignores bots/tickets, negotiates genuine replies via Gemini AI"""
+# ==========================================
+# 📤 OUTBOUND EMAIL DISPATCHER (SMTP SSL)
+# ==========================================
+def dispatch_cold_outreach(prospects, contacted_history):
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        print("[ERROR] Gmail credentials missing from environment.")
         return 0
+        
+    dispatched_count = 0
+    
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        
+        for p in prospects:
+            to_email = p["email"]
+            biz_name = p["business"]
+            niche = p["niche"]
+            city = p["city"]
+            domain = p["domain"]
+            
+            subject, body = generate_cold_pitch_gemini(biz_name, niche, city, domain)
+            
+            msg = MIMEMultipart()
+            msg['From'] = f"Ummehiba Tech Strategy <{GMAIL_USER}>"
+            msg['To'] = to_email
+            msg['Subject'] = subject
+            msg.attach(MIMEText(body, 'plain', 'utf-8'))
+            
+            server.sendmail(GMAIL_USER, to_email, msg.as_string())
+            print(f"[DISPATCHED] Outbound pitch sent to -> {to_email}")
+            
+            contacted_history.append(to_email)
+            dispatched_count += 1
+            
+            # Anti-Spam Human Random Delay (3 to 6 seconds)
+            time.sleep(random.uniform(3.0, 6.0))
+            
+        server.quit()
+    except Exception as e:
+        print(f"[ERROR] SMTP Outbound Failure: {e}")
+        
+    return dispatched_count
 
-    print("🔍 [INBOX MONITOR] Scanning incoming client responses (Read-Proof Active)...")
-    replied = load_json(REPLIED_FILE)
-    engagements = 0
-
+# ==========================================
+# 📥 INBOX NEGOTIATOR & CLOSER (IMAP ROLLING 4-DAYS)
+# ==========================================
+def process_inbox_deals(replied_history):
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        return
+        
+    print("[INBOX] Connecting to IMAP to monitor incoming client deals...")
+    
     try:
         mail = imaplib.IMAP4_SSL("imap.gmail.com")
         mail.login(GMAIL_USER, GMAIL_APP_PASSWORD)
         mail.select("inbox")
-
-        date_cutoff = (datetime.datetime.now() - datetime.timedelta(days=4)).strftime("%d-%b-%Y")
-        status, messages = mail.search(None, f'(SINCE "{date_cutoff}")')
         
-        if status == "OK" and messages[0]:
-            msg_ids = messages[0].split()
-            for msg_id in reversed(msg_ids[-25:]):
-                try:
-                    res, msg_data = mail.fetch(msg_id, "(RFC822)")
-                    if res != "OK":
-                        continue
-                    
-                    msg = email.message_from_bytes(msg_data[0][1])
-                    msg_id_header = msg.get("Message-ID", "").strip() or str(msg_id)
-                    if msg_id_header in replied:
-                        continue
-
-                    # Decode subject
-                    subj = "No Subject"
-                    if msg.get("Subject"):
-                        d_subj, enc = decode_header(msg.get("Subject"))[0]
-                        subj = d_subj.decode(enc or "utf-8", errors="ignore") if isinstance(d_subj, bytes) else str(d_subj)
-
-                    sender = msg.get("From", "")
-                    if GMAIL_USER.lower() in sender.lower():
-                        continue
-
-                    body = ""
-                    if msg.is_multipart():
-                        for part in msg.walk():
-                            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition")):
-                                payload = part.get_payload(decode=True)
-                                if payload:
-                                    body = payload.decode(errors="ignore")
-                                    break
-                    else:
-                        payload = msg.get_payload(decode=True)
-                        if payload:
-                            body = payload.decode(errors="ignore")
-
-                    # Skip bot surveys and helpdesk tickets
-                    b_triggers = ["ticket #", "ticket:", "automatic reply", "we value your feedback", "your opinion matters", "mailer-daemon", "no-reply"]
-                    if any(bt in subj.lower() or bt in sender.lower() or bt in body.lower() for bt in b_triggers):
-                        replied.append(msg_id_header)
-                        save_json(REPLIED_FILE, replied)
-                        continue
-
-                    # Identify genuine interest
-                    is_reply = any(p in subj.lower() for p in ["re:", "fwd:"]) or any(k in body.lower() for k in ["website", "portfolio", "cost", "price", "quote", "interested", "service", "build"])
-                    
-                    if is_reply:
-                        engagements += 1
-                        print(f"🔥 [REAL CLIENT ENGAGEMENT] From: {sender} | Subject: {subj}")
-                        ai_reply = generate_ai_reply(sender, subj, body)
-                        send_reply_email(sender, subj, ai_reply)
-
-                        # Discord Alert
-                        deal_alert = f"""💰 **REAL CLIENT ENGAGED (Deal Negotiating)**
-**Client:** `{sender}`
-**Subject:** {subj}
-**Client Inquiry:**
-> {body[:280]}...
-
-**AI Counter-Offer Sent ($349 / $549):**
-> {ai_reply[:300]}..."""
-                        
-                        send_discord_guaranteed(DEAL_LOCK_WEBHOOK, deal_alert)
-                        replied.append(msg_id_header)
-                        save_json(REPLIED_FILE, replied)
-                except Exception:
-                    continue
-
+        # Search all emails from last 4 days (covers both READ and UNREAD)
+        since_date = (datetime.now() - timedelta(days=4)).strftime("%d-%b-%Y")
+        status, messages = mail.search(None, f'(SINCE "{since_date}")')
+        
+        if status != "OK" or not messages[0]:
+            print("[INBOX] No active threads in the 4-day window.")
+            mail.logout()
+            return
+            
+        mail_ids = messages[0].split()
+        print(f"[INBOX] Analyzing {len(mail_ids)} email threads...")
+        
+        for mid in reversed(mail_ids):
+            res, data = mail.fetch(mid, "(RFC822)")
+            if res != "OK":
+                continue
+                
+            raw_email = data[0][1]
+            msg = email.message_from_bytes(raw_email)
+            
+            # Extract Headers
+            message_id = msg.get("Message-ID", "").strip()
+            sender = msg.get("From", "")
+            subject = msg.get("Subject", "")
+            
+            # Decode Subject
+            decoded_subj, encoding = decode_header(subject)[0]
+            if isinstance(decoded_subj, bytes):
+                subject = decoded_subj.decode(encoding or "utf-8", errors="ignore")
+                
+            from_email_match = re.search(r'[\w\.-]+@[\w\.-]+', sender)
+            if not from_email_match:
+                continue
+            from_email = from_email_match.group(0).lower()
+            
+            # Ignore self & bots
+            if from_email == GMAIL_USER.lower() or any(bot in from_email for bot in BOT_BLACKLIST):
+                continue
+                
+            # Extract Body
+            body_text = ""
+            if msg.is_multipart():
+                for part in msg.walk():
+                    if part.get_content_type() == "text/plain":
+                        body_text = part.get_payload(decode=True).decode("utf-8", errors="ignore")
+                        break
+            else:
+                body_text = msg.get_payload(decode=True).decode("utf-8", errors="ignore")
+                
+            # Filter CSAT / Automated survey replies
+            if any(phrase in body_text.lower() for phrase in CSAT_PHRASES):
+                continue
+                
+            # Check duplicate reply prevention via Message-ID
+            if message_id in replied_history or from_email in replied_history:
+                continue
+                
+            print(f"[REAL CLIENT DETECTED] From: {from_email} | Subject: {subject}")
+            
+            # Determine Client Intent using Gemini
+            handle_client_negotiation(from_email, subject, body_text, message_id, replied_history)
+            
         mail.logout()
     except Exception as e:
-        print(f"Inbox monitor error: {e}")
+        print(f"[ERROR] IMAP Engine Failure: {e}")
 
-    return engagements
+def handle_client_negotiation(client_email, subject, client_text, message_id, replied_history):
+    print(f"[AGENT HUNTER] Analyzing client response from {client_email}...")
+    
+    payment_intent_keywords = [
+        "invoice", "payment", "pay", "proceed", "send account", "bank details",
+        "paypal", "crypto", "usdt", "start project", "ready to move forward", "hire you"
+    ]
+    
+    is_payment_ready = any(kw in client_text.lower() for kw in payment_intent_keywords)
+    
+    # 🚨 RED ALERT IF CLIENT IS READY TO PAY
+    if is_payment_ready:
+        print("[🚨 RED ALERT] Client is asking for payment details/invoice!")
+        send_discord_notification(
+            webhook_url=DEAL_LOCK_WEBHOOK or DISCORD_BOSS_WEBHOOK,
+            title="🚨 @everyone BOSS PAYMENT LO! CLIENT READY HAI!",
+            description=f"**A real client is ready to lock the deal and transfer funds!**\n\n**Client Email:** `{client_email}`\n**Subject:** {subject}\n\n**Client Message:**\n```{client_text[:500]}```",
+            color=0xFF0000,
+            fields=[
+                {"name": "Action Required", "value": "Send Invoice / PayPal / USDT Address manually.", "inline": False},
+                {"name": "WhatsApp Connect", "value": f"[Open WhatsApp](https://wa.me/{WHATSAPP_HOTLINE.replace('+', '')})", "inline": True},
+                {"name": "Client Direct Reply", "value": f"mailto:{client_email}", "inline": True}
+            ]
+        )
+    
+    # Generate Counter-Offer & Negotiation Reply via Gemini
+    prompt = f"""
+You are the Senior Technical Closer for Ummehiba Enterprises.
+A client replied to our cold pitch:
+Client Email: {client_email}
+Subject: {subject}
+Client Message:
+"{client_text}"
 
-def generate_ai_reply(sender, subject, body):
-    fallback = f"Hello,\n\nThank you for reaching out! We build high-converting web infrastructure and custom AI booking workflows.\n\nLive Portfolio: {PORTFOLIO_URL}\n\nOur Structured Packages:\n• $349 Starter Sprint (4-6 day turnaround)\n• $549 Enterprise Automation Suite\n\nWhich tier fits your current roadmap?\n\nBest regards,\nUmmehiba Tech Studio"
-    if not GEMINI_API_KEY:
-        return fallback
+Our Standard Offer:
+- High-Speed Custom Website Build: $349 (Delivered in 4-6 days)
+- Growth & AI Lead Automation Suite: $549 (Best Seller)
+- Custom Enterprise Platform: $1,200+
+Portfolio Live URL: {PORTFOLIO_URL}
+WhatsApp Hotline: {WHATSAPP_HOTLINE}
+
+Instructions:
+1. Acknowledge their message professionally.
+2. Defend pricing firmly (NEVER offer discounts or act desperate).
+3. Direct them to review exact matching builds on our portfolio ({PORTFOLIO_URL}).
+4. If they want to proceed, state that we require 100% upfront milestone to start, payable via PayPal, Wise, or USDT.
+5. Offer instant WhatsApp consultation: {WHATSAPP_HOTLINE}.
+6. Keep response under 130 words.
+"""
+    reply_body = ""
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
-        prompt = f"Act as Senior Deal Closer at Ummehiba Tech Studio ({PORTFOLIO_URL}). Client replied:\nClient: {sender}\nSubject: {subject}\nMessage: {body}\n\nWrite a concise deal closing email pitching $349 and $549 builds. No phone calls."
-        res = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=15)
-        if res.status_code == 200:
-            return res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except Exception:
-        pass
-    return fallback
-
-def send_reply_email(to_email, original_subject, reply_body):
-    try:
-        match = re.search(r'<([^>]+)>', to_email)
-        recipient = match.group(1) if match else to_email.strip()
-        subj = original_subject if original_subject.lower().startswith("re:") else f"Re: {original_subject}"
-        
-        msg = MIMEMultipart()
-        msg["From"] = f"Ummehiba Tech Studio <{GMAIL_USER}>"
-        msg["To"] = recipient
-        msg["Subject"] = subj
-        msg.attach(MIMEText(reply_body, "plain"))
-
-        server = smtplib.SMTP("smtp.gmail.com", 587, timeout=20)
-        server.starttls()
-        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        server.sendmail(GMAIL_USER, recipient, msg.as_string())
-        server.quit()
-        print(f"✅ AI Negotiation dispatched to {recipient}")
+        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+        res = requests.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=15)
+        res_data = res.json()
+        reply_body = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception as e:
-        print(f"Reply error: {e}")
+        print(f"[WARN] Gemini closer fallback: {e}")
+        reply_body = f"Hi,\n\nThank you for getting back to us.\n\nTo ensure maximum speed and conversion for your platform, our packages are structured as:\n- High-Speed Next.js Build: $349 (4-6 day turnaround)\n- Growth & AI Lead Booking System: $549 (Includes WhatsApp routing)\n\nYou can review our live architecture directly here: {PORTFOLIO_URL}\n\nIf you are ready to proceed with deployment, let us know and we will forward the project agreement and payment details.\n\nDirect WhatsApp: {WHATSAPP_HOTLINE}\n\nBest regards,\nLead Architect | Ummehiba Enterprises"
 
-# ================= OUTREACH ENGINE (STRICT 7-8 LIVE VOLUME) =================
-def run_outreach():
-    history = load_json(HISTORY_FILE)
+    # Send Reply via SMTP
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        
+        reply_msg = MIMEMultipart()
+        reply_msg['From'] = f"Ummehiba Tech Strategy <{GMAIL_USER}>"
+        reply_msg['To'] = client_email
+        reply_msg['Subject'] = f"Re: {subject}" if not subject.startswith("Re:") else subject
+        reply_msg.attach(MIMEText(reply_body, 'plain', 'utf-8'))
+        
+        server.sendmail(GMAIL_USER, client_email, reply_msg.as_string())
+        server.quit()
+        print(f"[NEGOTIATION SENT] Counter-offer sent to {client_email}")
+        
+        # Record into Replied History
+        if message_id:
+            replied_history.append(message_id)
+        replied_history.append(client_email)
+        
+        # Log to Discord #deals-lock
+        send_discord_notification(
+            webhook_url=DEAL_LOCK_WEBHOOK or DISCORD_BOSS_WEBHOOK,
+            title="🎯 AI Hunter Dispatched Counter-Offer",
+            description=f"**AI Negotiator engaged with active prospect:** `{client_email}`\n\n**Counter-Offer Sent:**\n```{reply_body[:400]}...```",
+            color=0xFFA500,
+            fields=[
+                {"name": "Client Message", "value": f"{client_text[:250]}", "inline": False},
+                {"name": "Direct WhatsApp", "value": f"[Chat Now](https://wa.me/{WHATSAPP_HOTLINE.replace('+', '')})", "inline": True}
+            ]
+        )
+    except Exception as e:
+        print(f"[ERROR] Failed to send negotiation email: {e}")
+
+# ==========================================
+# 🚀 MAIN RUNNER & LIFECYCLE
+# ==========================================
+def main():
+    print("==================================================================")
+    print("⚡ [START] Ummehiba Enterprises Autonomous AI-OS Execution")
+    print(f"⏰ Timestamp: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    print("==================================================================")
     
-    # Hunt fresh verified leads LIVE from open web
-    batch = hunt_infinite_live_leads(target_count=8, history=history)
-
-    print(f"🚀 [OUTREACH QUEUE] Ready to dispatch {len(batch)} fresh live-hunted leads.")
-    sent_list = []
-
-    if batch and GMAIL_USER and GMAIL_APP_PASSWORD:
-        try:
-            server = smtplib.SMTP("smtp.gmail.com", 587, timeout=25)
-            server.starttls()
-            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-
-            for lead in batch:
-                try:
-                    subject = f"Digital infrastructure & custom AI build for {lead['name']}"
-                    body = f"""Dear {lead['name']} Leadership Team,
-
-I am writing directly from Ummehiba Tech Studio. We engineer modern digital web architectures, ultra-fast client booking platforms, and custom AI agents specifically tailored for premium firms in {lead['city']}.
-
-We noticed an opportunity to significantly accelerate your digital conversion pipeline and client onboarding flow.
-
-Explore our verified live deployments:
-👉 Portfolio: {PORTFOLIO_URL}
-
-Our Streamlined Global Packages:
-• Starter Growth Build: $349 (Next.js speed, high conversion, 4-6 business days)
-• Enterprise & AI Suite: $549 (Automated client funnels, custom booking, full CRM integration)
-
-If you'd like us to reserve a build sprint for {lead['name']} this week, simply reply directly to this email and we will dispatch the complete project blueprint.
-
-Best regards,
-Ummehiba Tech Studio
-Global Digital Infrastructure & AI Architecture
-Live Portfolio: {PORTFOLIO_URL}
-"""
-                    msg = MIMEMultipart()
-                    msg["From"] = f"Ummehiba Tech Studio <{GMAIL_USER}>"
-                    msg["To"] = lead["email"]
-                    msg["Subject"] = subject
-                    msg.attach(MIMEText(body, "plain"))
-                    
-                    server.sendmail(GMAIL_USER, lead["email"], msg.as_string())
-                    history.append(lead["email"])
-                    sent_list.append(lead)
-                    print(f"✅ Pitched Live Lead: {lead['name']} -> {lead['email']}")
-                    
-                    # Anti-spam human delay (4-7 secs)
-                    time.sleep(random.randint(4, 7))
-                except Exception as inner_e:
-                    print(f"Skipping lead {lead['email']}: {inner_e}")
-                    continue
-
-            server.quit()
-            save_json(HISTORY_FILE, history)
-        except Exception as e:
-            print(f"SMTP Outreach Notice: {e}")
-
-    # Build Discord Boss Report
-    total_sent = len(history)
-    now_str = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
-    recent_lines = "\n".join([f"• {s['name']} -> `{s['email']}` ({s['city']})" for s in sent_list]) if sent_list else "• *Crawler discovering fresh batch*"
-
-    report_text = f"""🌐 **AUTONOMOUS GLOBAL AGENCY ENGINE REPORT**
-**Timestamp:** `{now_str}`
-
-📧 **Email Agent (Closer):**
-• Total Emails Sent to Date: `{total_sent}`
-• Fresh Leads Dispatched This Run: `{len(sent_list)} Verified Inboxes` (Target: 7-8)
-
-**Recent Outreach Sent (Live Web Crawled):**
-{recent_lines}
-
-🧠 **System Strategist:**
-• Infinite Live Hunter: **Active (No Hardcoded Limits)**
-• Zero Duplicate Guard: **Locked**
-• Read-Proof Auto-Negotiator: **Gemini 1.5 Flash Active**
-• Status: **100% Operational Hands-Free**"""
-
-    # Guaranteed notification to Discord
-    send_discord_guaranteed(DISCORD_BOSS_WEBHOOK, report_text)
+    contacted_history = load_json_history(CONTACTED_FILE)
+    replied_history = load_json_history(REPLIED_FILE)
+    
+    print(f"[DATABASE] Total Contacted Lifetime: {len(contacted_history)}")
+    print(f"[DATABASE] Total Replied Threads: {len(replied_history)}")
+    
+    # 1. Check Inbox & Negotiate with Active Leads (4-Day Window)
+    process_inbox_deals(replied_history)
+    save_json_history(REPLIED_FILE, replied_history)
+    
+    # 2. Hunt Fresh Global Prospects (Target: 7-8 Verified Leads)
+    fresh_prospects = hunt_live_global_prospects(contacted_history, target_count=TARGET_PER_RUN)
+    
+    # 3. Dispatch Outbound Cold Outreach
+    dispatched_count = 0
+    if fresh_prospects:
+        dispatched_count = dispatch_cold_outreach(fresh_prospects, contacted_history)
+        save_json_history(CONTACTED_FILE, contacted_history)
+    else:
+        print("[WARN] No new verified MX domains found in this cycle.")
+        
+    # 4. Report Telemetry to Discord #boss-room
+    send_discord_notification(
+        webhook_url=DISCORD_BOSS_WEBHOOK,
+        title="📊 Agency AI-OS: Run Execution Report",
+        description="Autonomous 2-hour lifecycle executed successfully on GitHub Actions.",
+        color=0x00FF00 if dispatched_count > 0 else 0xFFFF00,
+        fields=[
+            {"name": "Verified Dispatches", "value": f"`{dispatched_count}` Fresh Pitches", "inline": True},
+            {"name": "Lifetime Contacts", "value": f"`{len(contacted_history)}` Businesses", "inline": True},
+            {"name": "Active Deal Pipeline", "value": f"`{len(replied_history)}` Threads", "inline": True},
+            {"name": "Portfolio Status", "value": f"[Live View]({PORTFOLIO_URL})", "inline": False}
+        ]
+    )
+    
+    print("==================================================================")
+    print("✅ [COMPLETE] Lifecycle Finished. State persisted.")
+    print("==================================================================")
 
 if __name__ == "__main__":
-    try:
-        print(f"🚀 Running Agency Engine | Mode: {BOSS_COMMAND}")
-        monitor_inbox()
-        run_outreach()
-        print("✨ Engine cycle complete successfully.")
-    except Exception as e:
-        print(f"Execution Error: {e}")
+    main()
