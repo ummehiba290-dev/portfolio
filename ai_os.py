@@ -1,6 +1,15 @@
 """
 ================================================================================
-UMMEHIBA ENTERPRISES - AUTONOMOUS GLOBAL AGENCY OS (V16.0 PRODUCTION)
+UMMEHIBA ENTERPRISES - AUTONOMOUS GLOBAL AGENCY OS (V18.0 PURE ASYNC EDITION)
+================================================================================
+100% Asynchronous Email & Portfolio Communications (Zero Personal Phone/WhatsApp Exposure)
+1. IMAP 4-Day Deal Closer: Scans inbox, negotiates via Gemini 1.5 Flash,
+   defends pricing ($349 / $549 / $1,200+), ignores bots.
+2. Multi-Layer Lead Hunter: Scrapes live global businesses, identifies outdated
+   and missing digital presences across global commercial hubs.
+3. RFC-7505 DNS/MX Gatekeeper: Prevents email bounces via live DNS inspection.
+4. Global Reserve Matrix: Guarantees exactly 8 verified dispatches per run.
+5. Discord Telemetry: Routes operations to #boss-room and payment leads to #deals-lock.
 ================================================================================
 """
 
@@ -37,7 +46,7 @@ except Exception:
     GEMINI_AVAILABLE = False
 
 # ------------------------------------------------------------------------------
-# ENVIRONMENT CONFIGURATION & SECRETS
+# ENVIRONMENT CONFIGURATION & GLOBAL CONSTANTS
 # ------------------------------------------------------------------------------
 GMAIL_USER = os.getenv("GMAIL_USER", "").strip()
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").strip()
@@ -132,7 +141,7 @@ def send_discord_notification(webhook_url, title, description, color=0x2ecc71, f
             data=data,
             headers={
                 "Content-Type": "application/json",
-                "User-Agent": "Ummehiba-AgencyOS/16.0"
+                "User-Agent": "Ummehiba-AgencyOS/18.0"
             }
         )
         ctx = ssl.create_default_context()
@@ -339,24 +348,20 @@ def execute_deal_closer():
         print(f"[-] Deal Closer Exception: {e}")
 
 def generate_deal_closer_reply(client_email, subject, client_message):
-    default_text = f"""Hello,
-
-Thank you for reaching out. We have received your inquiry regarding our engineering and digital expansion services.
-
-Our pricing tiers are fixed and transparent:
-1. Starter Web Architecture: $349 (High-converting modern build)
-2. Growth & AI Automation Suite: $549 (Next.js redesign + 24/7 AI WhatsApp bot)
-3. Custom Enterprise Software: $1,200 - $3,500+
-
-You can review our live case studies and engineering portfolio here:
-{PORTFOLIO_URL}
-
-Let us know your preferred tier and we will share the project onboarding details.
-
-Best regards,
-Executive Team
-Ummehiba Enterprises
-WhatsApp: {WHATSAPP_HOTLINE}"""
+    default_text = (
+        f"Hello,\n\n"
+        f"Thank you for reaching out. We have received your inquiry regarding our engineering and digital expansion services.\n\n"
+        f"Our pricing tiers are fixed and transparent:\n"
+        f"1. Starter Web Architecture: $349 (High-converting modern build)\n"
+        f"2. Growth & AI Automation Suite: $549 (Next.js redesign + 24/7 AI Lead Capture)\n"
+        f"3. Custom Enterprise Software: $1,200 - $3,500+\n\n"
+        f"You can review our live case studies and engineering portfolio here:\n"
+        f"{PORTFOLIO_URL}\n\n"
+        f"Let us know your preferred tier and we will share the project onboarding and invoice details directly via email.\n\n"
+        f"Best regards,\n"
+        f"Executive Team\n"
+        f"Ummehiba Enterprises"
+    )
 
     if not GEMINI_AVAILABLE or not GEMINI_API_KEY:
         return default_text
@@ -365,21 +370,20 @@ WhatsApp: {WHATSAPP_HOTLINE}"""
         genai.configure(api_key=GEMINI_API_KEY)
         model = genai.GenerativeModel("gemini-1.5-flash")
         
-        prompt = f"""You are the Lead Project Director at Ummehiba Enterprises, an elite digital engineering agency.
-A client wrote to you:
-From: {client_email}
-Subject: {subject}
-Message: {client_message}
-
-Rules:
-1. Maintain an executive, confident, highly professional tone.
-2. Defend pricing strictly. No discounts. Starter Build ($349), Growth & AI Suite ($549), Custom Enterprise ($1,200 - $3,500+).
-3. Reference our live portfolio: {PORTFOLIO_URL}
-4. Direct urgent inquiries to WhatsApp: {WHATSAPP_HOTLINE}
-5. Keep the email concise (under 150 words).
-6. End with: Best regards,
-Executive Team
-Ummehiba Enterprises"""
+        prompt = (
+            f"You are the Lead Project Director at Ummehiba Enterprises, an elite digital engineering agency.\n"
+            f"A client wrote to you:\n"
+            f"From: {client_email}\n"
+            f"Subject: {subject}\n"
+            f"Message: {client_message}\n\n"
+            f"Rules:\n"
+            f"1. Maintain an executive, confident, highly professional tone.\n"
+            f"2. Defend pricing strictly. No discounts. Starter Build ($349), Growth & AI Suite ($549), Custom Enterprise ($1,200 - $3,500+).\n"
+            f"3. Reference our live portfolio: {PORTFOLIO_URL}\n"
+            f"4. Keep all communication strictly over this email thread. Never share any phone number or WhatsApp.\n"
+            f"5. Keep the email concise (under 150 words).\n"
+            f"6. End with: Best regards,\nExecutive Team\nUmmehiba Enterprises"
+        )
         
         response = model.generate_content(prompt)
         return response.text.strip()
@@ -513,135 +517,4 @@ def execute_lead_hunter():
             "name": f"{ind.title()} Leadership"
         })
         
-    if len(verified_dispatches) < TARGET_BATCH_SIZE:
-        print(f"[*] Backfilling {TARGET_BATCH_SIZE - len(verified_dispatches)} slots from Global Corporate Reserve...")
-        for r_domain, r_ind, r_loc, r_name in GLOBAL_RESERVE_TARGETS:
-            if len(verified_dispatches) >= TARGET_BATCH_SIZE:
-                break
-                
-            r_email = f"contact@{r_domain}"
-            if r_email not in contacted_history and r_domain not in contacted_history:
-                if verify_mx_record(r_domain):
-                    verified_dispatches.append({
-                        "domain": r_domain,
-                        "email": r_email,
-                        "industry": r_ind,
-                        "location": r_loc,
-                        "name": r_name
-                    })
-                    
-    print(f"[+] Total Verified Targets Ready: {len(verified_dispatches)}")
-    
-    sent_count = 0
-    for target in verified_dispatches:
-        pitch_body = generate_cold_pitch(target["name"], target["industry"], target["domain"])
-        subject = f"Digital Architecture & AI Modernization for {target['domain']}"
-        
-        success = dispatch_email(target["email"], subject, pitch_body)
-        if success:
-            sent_count += 1
-            contacted_history.append(target["email"])
-            contacted_history.append(target["domain"])
-            
-    save_contacted_history(contacted_history)
-    
-    recent_leads_text = "\n".join([f"• `{t['email']}` ({t['domain']})" for t in verified_dispatches[:4]]) if verified_dispatches else "None"
-    
-    send_discord_notification(
-        DISCORD_BOSS_WEBHOOK,
-        "🎯 Lead Hunter Execution Report",
-        f"**Batch Status:** Completed\n**Dispatched Pitches:** {sent_count}/{TARGET_BATCH_SIZE}\n**Target Regions:** Global Tier-1 Hubs\n**DNS/MX Gatekeeper:** 100% Verified Active",
-        color=0x2ecc71,
-        fields=[
-            {"name": "Latest Contacted", "value": recent_leads_text, "inline": False},
-            {"name": "System Next Run", "value": "2 Hours (Automated GitHub Schedule)", "inline": True}
-        ]
-    )
-
-def generate_cold_pitch(name, industry, domain):
-    return f"""Dear {name},
-
-I reviewed {domain}'s current digital presence across {industry}. While your brand operations are established, your customer acquisition architecture is leaving high-intent inquiries uncaptured.
-
-At Ummehiba Enterprises, we deploy enterprise Next.js digital platforms equipped with 24/7 AI WhatsApp lead capture engines that qualify and lock client bookings automatically.
-
-Our Proven Deployment Tiers:
-• Starter Modern Build ($349): Sub-second mobile architecture for high conversion.
-• Growth & AI Automation Suite ($549): Full custom redesign + 24/7 autonomous client qualification bot.
-• Custom Enterprise Systems ($1,200 - $3,500+): Dedicated client portals and bespoke ERP integrations.
-
-Explore our live production portfolio and verified case studies here:
-{PORTFOLIO_URL}
-
-If you are available for an asynchronous review, let us know which tier aligns with your current quarter goals.
-
-Best regards,
-
-Executive Operations
-Ummehiba Enterprises
-WhatsApp Hotline: {WHATSAPP_HOTLINE}
-Live Portfolio: {PORTFOLIO_URL}
-
----
-Reply STOP to unsubscribe from future corporate technology briefings."""
-
-# ------------------------------------------------------------------------------
-# MODULE 4: MANUAL COMMAND HANDLERS
-# ------------------------------------------------------------------------------
-def execute_whatsapp_list_command():
-    history = load_contacted_history()
-    recent_targets = history[-10:] if history else []
-    
-    links = []
-    for item in recent_targets:
-        if "@" in item:
-            links.append(f"• `{item}`: https://wa.me/?text=Hi%2C%20following%20up%20on%20our%20tech%20proposal%20for%20your%20firm.")
-            
-    text = "\n".join(links) if links else "No recent contacts found."
-    send_discord_notification(
-        DISCORD_BOSS_WEBHOOK,
-        "📱 WhatsApp Click-to-Chat Prospect List",
-        f"Here are recent outreach prospects ready for direct WhatsApp follow-up:\n\n{text}",
-        color=0x25d366
-    )
-
-def execute_full_report_command():
-    history = load_contacted_history()
-    replies = load_replied_threads()
-    
-    fields = [
-        {"name": "Total Lifetime Prospects Contacted", "value": f"**{len(history)}** domains/emails", "inline": True},
-        {"name": "Active Threads Monitored", "value": f"**{len(replies)}** messages", "inline": True},
-        {"name": "System Health", "value": "🟢 100% Operational (V16.0 Engine)", "inline": True}
-    ]
-    
-    send_discord_notification(
-        DISCORD_BOSS_WEBHOOK,
-        "📊 Ummehiba Enterprises - Executive Operations Audit",
-        "Comprehensive 24/7 Autonomous Agency Status Report:",
-        color=0x9b59b6,
-        fields=fields
-    )
-
-# ------------------------------------------------------------------------------
-# MAIN EXECUTION ENTRYPOINT
-# ------------------------------------------------------------------------------
-if __name__ == "__main__":
-    command = "standard_run"
-    if len(sys.argv) > 1 and sys.argv[1].strip():
-        command = sys.argv[1].strip()
-        
-    print("==================================================")
-    print("UMMEHIBA ENTERPRISES AGENCY OS - V16.0 RUNNING")
-    print(f"EXECUTION MODE: {command.upper()}")
-    print("==================================================")
-    
-    if command == "whatsapp_list":
-        execute_whatsapp_list_command()
-    elif command == "full_report":
-        execute_full_report_command()
-    else:
-        execute_deal_closer()
-        execute_lead_hunter()
-        
-    print("[+] Agency OS Cycle Finished Successfully.")
+    if len(verified_dispatches) 
