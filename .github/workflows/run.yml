@@ -5,6 +5,16 @@ on:
     # Har 2 ghante baad automatical chalega (12 times a day)
     - cron: '0 */2 * * *'
   workflow_dispatch:
+    inputs:
+      command:
+        description: 'Agency Command to execute'
+        required: true
+        default: 'standard_run'
+        type: choice
+        options:
+          - standard_run
+          - whatsapp_list
+          - full_report
 
 permissions:
   contents: write
@@ -37,12 +47,13 @@ jobs:
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
           DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
         run: |
-          python ai_os.py
+          python ai_os.py "${{ github.event.inputs.command || 'standard_run' }}"
 
       - name: Persist State (Never Pitch Same Client Twice)
         run: |
           git config --global user.name "Ummehiba-Enterprise-Bot"
           git config --global user.email "bot@ummehiba-enterprises.com"
+          git pull --rebase origin main || true
           git add outbound_tracker.json || true
-          git commit -m "chore: persist agency outreach state [skip ci]" || echo "No state changes to commit"
-          git push origin main || echo "No changes to push"
+          git commit -m "chore: persist agency outreach memory [skip ci]" || echo "No state changes to commit"
+          git push origin HEAD:main || git push origin HEAD:master || echo "No changes to push"
