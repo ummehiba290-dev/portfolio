@@ -2,8 +2,18 @@ name: Autonomous Global Agency Engine
 
 on:
   schedule:
-    - cron: '0 */2 * * *'  # Har 2 ghante baad (12 dafa daily)
+    - cron: '0 */2 * * *'  # Har 2 ghante baad standard run
   workflow_dispatch:
+    inputs:
+      boss_command:
+        description: 'Boss Command Selector'
+        required: true
+        default: 'standard_run'
+        type: choice
+        options:
+          - standard_run
+          - whatsapp_list
+          - full_report
 
 permissions:
   contents: write
@@ -27,7 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4
 
-      - name: Execute Full Company Multi-Agent OS
+      - name: Execute Agency OS
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -35,6 +45,7 @@ jobs:
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
           DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK || secrets.DEAL_LOCK_DISCORD || secrets.DEALS_LOCK }}
+          BOSS_COMMAND: ${{ github.event.inputs.boss_command || 'standard_run' }}
         run: python ai_os.py
 
       - name: Save Verified Contact History & State
