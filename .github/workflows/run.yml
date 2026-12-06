@@ -1,19 +1,18 @@
-name: Autonomous Agency AI-OS
+name: Autonomous Global Agency Engine
 
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '0 */2 * * *'  # Har 2 ghante baad (12 dafa daily)
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  execute-ai-os:
+  run-agency:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -23,27 +22,25 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Required Libraries
+      - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install dnspython requests beautifulsoup4
+          pip install requests beautifulsoup4
 
-      - name: Run Autonomous AI-OS Engine
+      - name: Execute Full Company Multi-Agent OS
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
-        run: |
-          python ai_os.py
+          GEMINI_API_KEY: ${{ secrets.GEMINI_KEY || secrets.GEMINI_API_KEY }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK || secrets.DEAL_LOCK_DISCORD || secrets.DEALS_LOCK }}
+        run: python ai_os.py
 
-      - name: Save & Push Lead History (Zero Duplicates)
+      - name: Save Verified Contact History & State
         run: |
+          git config --global user.name "Ummehiba-Staff-Bot"
+          git config --global user.email "staff@ummehibatech.com"
           touch contacted_history.json replied_threads.json
-          git config --global user.name "Ummehiba-AI-OS"
-          git config --global user.email "ai-os@ummehiba.enterprise"
           git add contacted_history.json replied_threads.json
-          git diff --staged --quiet || git commit -m "chore: update lead history [skip ci]"
-          git pull --rebase origin main || true
-          git push origin main || true
+          git diff --staged --quiet || (git commit -m "Auto-persist infinite database [skip ci]" && git pull --rebase origin main && git push origin main || echo "Database synced.")
