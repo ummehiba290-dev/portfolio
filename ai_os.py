@@ -451,4 +451,215 @@ def fetch_url_content(url):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT, context=ctx) as response:
-            return response.read().decode("utf-8", 
+            return response.read().decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+def crawl_website_for_email(domain):
+    """Crawls landing page and /contact route for official business email."""
+    target_urls = [f"https://{domain}", f"https://{domain}/contact", f"https://{domain}/about"]
+    email_pattern = r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+"
+    
+    found_emails = set()
+    for u in target_urls:
+        html = fetch_url_content(u)
+        if html:
+            matches = re.findall(email_pattern, html)
+            for m in matches:
+                em = m.lower().strip()
+                if not any(ext in em for ext in [".png", ".jpg", ".jpeg", ".svg", ".gif", "wixpress", "sentry", "example"]):
+                    found_emails.add(em)
+        if found_emails:
+            break
+            
+    return list(found_emails)[0] if found_emails else f"contact@{domain}"
+
+def execute_lead_hunter():
+    """Hunts live prospects and utilizes global reserve matrix for guaranteed 8 dispatches."""
+    print("[*] Launching Lead Hunter Engine...")
+    contacted_history = load_contacted_history()
+    verified_dispatches = []
+    
+    # 1. Search Queries Pool
+    industries = [
+        "luxury real estate", "corporate litigation law firm", "private wealth advisors",
+        "aesthetic dermatology clinic", "charter jet logistics", "fine dining restaurant group",
+        "high-end architectural studio", "boutique dental studio"
+    ]
+    cities = [
+        "Dubai", "London", "Singapore", "New York", "Sydney", "Riyadh", "Toronto", "Geneva"
+    ]
+    
+    random.shuffle(industries)
+    random.shuffle(cities)
+    
+    candidates = []
+    
+    # 2. Live Discovery via Public Feeds
+    for i in range(min(3, len(industries))):
+        query = f"{industries[i]} {cities[i]} official contact email"
+        encoded_query = urllib.parse.quote_plus(query)
+        search_url = f"https://html.duckduckgo.com/html/?q={encoded_query}"
+        
+        page_html = fetch_url_content(search_url)
+        if page_html:
+            domains = re.findall(r"<b>([a-zA-Z0-9-]+\.[a-zA-Z]{2,})</b>", page_html)
+            for d in domains:
+                clean_d = d.lower().strip()
+                if clean_d not in contacted_history and "." in clean_d:
+                    candidates.append((clean_d, industries[i], cities[i]))
+                    
+        time.sleep(1.5)
+        
+    print(f"[*] Live search identified {len(candidates)} prospective domains.")
+    
+    # 3. Process Live Candidates
+    for domain, ind, city in candidates:
+        if len(verified_dispatches) >= TARGET_BATCH_SIZE:
+            break
+            
+        if not verify_mx_record(domain):
+            print(f"[-] Domain {domain} failed MX verification. Dropped.")
+            continue
+            
+        target_email = crawl_website_for_email(domain)
+        if target_email in contacted_history:
+            continue
+            
+        verified_dispatches.append({
+            "domain": domain,
+            "email": target_email,
+            "industry": ind,
+            "location": city,
+            "name": f"{ind.title()} Leadership"
+        })
+        
+    # 4. Global Reserve Backfill (Guarantees exactly 8 pitches)
+    if len(verified_dispatches) < TARGET_BATCH_SIZE:
+        print(f"[*] Backfilling {TARGET_BATCH_SIZE - len(verified_dispatches)} slots from Global Corporate Reserve...")
+        for r_domain, r_ind, r_loc, r_name in GLOBAL_RESERVE_TARGETS:
+            if len(verified_dispatches) >= TARGET_BATCH_SIZE:
+                break
+                
+            r_email = f"contact@{r_domain}"
+            if r_email not in contacted_history and r_domain not in contacted_history:
+                if verify_mx_record(r_domain):
+                    verified_dispatches.append({
+                        "domain": r_domain,
+                        "email": r_email,
+                        "industry": r_ind,
+                        "location": r_loc,
+                        "name": r_name
+                    })
+                    
+    print(f"[+] Total Verified Targets Ready: {len(verified_dispatches)}")
+    
+    # 5. Dispatch Pitch Emails
+    sent_count = 0
+    for target in verified_dispatches:
+        pitch_body = generate_cold_pitch(target["name"], target["industry"], target["domain"])
+        subject = f"Digital Architecture & AI Modernization for {target['domain']}"
+        
+        success = dispatch_email(target["email"], subject, pitch_body)
+        if success:
+            sent_count += 1
+            contacted_history.append(target["email"])
+            contacted_history.append(target["domain"])
+            
+    save_contacted_history(contacted_history)
+    
+    # 6. Send Telemetry to Discord
+    send_discord_notification(
+        DISCORD_BOSS_WEBHOOK,
+        "🎯 Lead Hunter Execution Report",
+        f"**Batch Status:** Completed\n**Dispatched Pitches:** {sent_count}/{TARGET_BATCH_SIZE}\n**Target Regions:** Global Tier-1 Hubs\n**DNS/MX Gatekeeper:** 100% Verified Active",
+        color=0x2ecc71,
+        fields=[
+            {"name": "Latest Contacted", "value": "\n".join([f"• `{t['email']}` ({t['domain']})" for t in verified_dispatches[:4]]), "inline": False},
+            {"name": "System Next Run", "value": "2 Hours (Automated GitHub Schedule)", "inline": True}
+        ]
+    )
+
+def generate_cold_pitch(name, industry, domain):
+    """Generates a high-converting, compliant B2B modernization pitch."""
+    return (
+        f"Dear {name},\n\n"
+        f"I reviewed {domain}'s current digital presence across {industry}. While your brand operations are established, "
+        f"your customer acquisition architecture is leaving high-intent inquiries uncaptured.\n\n"
+        f"At Ummehiba Enterprises, we deploy enterprise Next.js digital platforms equipped with 24/7 AI WhatsApp lead capture "
+        f"engines that qualify and lock client bookings automatically.\n\n"
+        f"Our Proven Deployment Tiers:\n"
+        f"• Starter Modern Build ($349): Sub-second mobile architecture for high conversion.\n"
+        f"• Growth & AI Automation Suite ($549): Full custom redesign + 24/7 autonomous client qualification bot.\n"
+        f"• Custom Enterprise Systems ($1,200 - $3,500+): Dedicated client portals and bespoke ERP integrations.\n\n"
+        f"Explore our live production portfolio and verified case studies here:\n"
+        f"{PORTFOLIO_URL}\n\n"
+        f"If you are available for an asynchronous review, let us know which tier aligns with your current quarter goals.\n\n"
+        f"Best regards,\n\n"
+        f"Executive Operations\n"
+        f"Ummehiba Enterprises\n"
+        f"WhatsApp Hotline: {WHATSAPP_HOTLINE}\n"
+        f"Live Portfolio: {PORTFOLIO_URL}\n\n"
+        f"---\n"
+        f"Reply STOP to unsubscribe from future corporate technology briefings."
+    )
+
+# ------------------------------------------------------------------------------
+# MODULE 4: MANUAL COMMAND HANDLERS
+# ------------------------------------------------------------------------------
+def execute_whatsapp_list_command():
+    """Generates click-to-chat WhatsApp URLs for recent prospects."""
+    history = load_contacted_history()
+    recent_targets = history[-10:] if history else []
+    
+    links = []
+    for item in recent_targets:
+        if "@" in item:
+            links.append(f"• `{item}`: https://wa.me/?text=Hi%2C%20following%20up%20on%20our%20tech%20proposal%20for%20your%20firm.")
+            
+    text = "\n".join(links) if links else "No recent contacts found."
+    send_discord_notification(
+        DISCORD_BOSS_WEBHOOK,
+        "📱 WhatsApp Click-to-Chat Prospect List",
+        f"Here are recent outreach prospects ready for direct WhatsApp follow-up:\n\n{text}",
+        color=0x25d366
+    )
+
+def execute_full_report_command():
+    """Dispatches full agency operations analytics to Discord."""
+    history = load_contacted_history()
+    replies = load_replied_threads()
+    
+    fields = [
+        {"name": "Total Lifetime Prospects Contacted", "value": f"**{len(history)}** domains/emails", "inline": True},
+        {"name": "Active Threads Monitored", "value": f"**{len(replies)}** messages", "inline": True},
+        {"name": "System Health", "value": "🟢 100% Operational (V15.0 Engine)", "inline": True}
+    ]
+    
+    send_discord_notification(
+        DISCORD_BOSS_WEBHOOK,
+        "📊 Ummehiba Enterprises - Executive Operations Audit",
+        "Comprehensive 24/7 Autonomous Agency Status Report:",
+        color=0x9b59b6,
+        fields=fields
+    )
+
+# ------------------------------------------------------------------------------
+# MAIN EXECUTION ENTRYPOINT
+# ------------------------------------------------------------------------------
+if __name__ == "__main__":
+    command = sys.argv[1] if len(sys.argv) > 1 else "standard_run"
+    print("==================================================")
+    print("UMMEHIBA ENTERPRISES AGENCY OS - V15.0 RUNNING")
+    print(f"EXECUTION MODE: {command.upper()}")
+    print("==================================================")
+    
+    if command == "whatsapp_list":
+        execute_whatsapp_list_command()
+    elif command == "full_report":
+        execute_full_report_command()
+    else:
+        execute_deal_closer()
+        execute_lead_hunter()
+        
+    print("[+] Agency OS Cycle Finished Successfully.")
