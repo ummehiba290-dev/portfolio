@@ -1,32 +1,8 @@
 [
-  {
-    "business_name": "Kensington Dental Practice London",
-    "email": "info@kensingtondental.co.uk",
-    "city": "London, UK",
-    "category": "Medical / Health",
-    "sent_at": "2026-12-03 20:39:22 UTC",
-    "status": "SENT_VERIFIED"
-  },
-  {
-    "business_name": "Chelsea Aesthetic Clinic",
-    "email": "info@chelseaclinic.com",
-    "city": "London, UK",
-    "category": "Aesthetic Clinic",
-    "sent_at": "2026-12-03 20:39:44 UTC",
-    "status": "SENT_VERIFIED"
-  },
-  {
-    "business_name": "Knight Frank Prime London",
-    "email": "londonprime@knightfrank.co.uk",
-    "city": "London, UK",
-    "sent_at": "2026-12-03 20:49:42 UTC"
-  },
-  {
-    "business_name": "Knight Frank Prime UAE",
-    "email": "contact@knightfrank.ae",
-    "city": "Dubai, UAE",
-    "sent_at": "2026-12-03 20:50:03 UTC"
-  },
+  "info@kensingtondental.co.uk",
+  "info@chelseaclinic.com",
+  "londonprime@knightfrank.co.uk",
+  "contact@knightfrank.ae",
   "info@mayfairhealth.co.uk",
   "contact@apexgroup.ae",
   "reception@knightsbridgedental.co.uk",
@@ -77,5 +53,9 @@
   "enquiries@gherson.com",
   "info@yaqoublaw.com",
   "info@wearebishopdesign.com",
-  "info@vilafortuny.com"
+  "info@vilafortuny.com",
+  "info@group-newyork.com",
+  "info@legal-newyork.com",
+  "info@yachts-miami.com",
+  "info@realestate-miami.com"
 ]
