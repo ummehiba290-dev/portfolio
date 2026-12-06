@@ -47,7 +47,6 @@ DEAL_LOCK_WEBHOOK = os.getenv("DEAL_LOCK_WEBHOOK", "").strip()
 
 # Target Parameters
 PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
-WHATSAPP_HOTLINE = "+923308466519"
 TARGET_BATCH_SIZE = 8
 REQUEST_TIMEOUT = 6
 
