@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
 ========================================================================================
-🏢 UMMEHIBA ENTERPRISES — DUAL-TARGET REVENUE & CLOSING ENGINE (V11.0)
+🏢 UMMEHIBA ENTERPRISES — IRONCLAD AUTONOMOUS REVENUE ENGINE (V12.0)
 ========================================================================================
-Targeting Split:
-1. NO-WEBSITE PROSPECTS: Google Maps/Local listings with no website -> Pitch First Build ($349)
-2. EXISTING CORPORATE SITES: Redesign + 24/7 AI WhatsApp Lead Suite ($549) / Custom Dev ($1,200+)
-- 0% Bounce Guarantee: Strict RFC-7505 MX Verification
-- Read-Proof Deal Closer: 4-Day Rolling Window IMAP + Gemini AI Negotiation + Discord Red Alerts
+- Bot-Proof Inbox Filter: Strictly ignores GitHub alerts, notifications, and mailer-daemons
+- 0% Bounce Guarantee: Strict RFC-7505 MX Verification via dnspython
+- Dual-Target Web Crawler: Google Maps No-Website Stores ($349) + Corporate Redesigns ($549)
+- Read-Proof Deal Closer: Negotiates only with REAL HUMAN clients + Discord Red Alerts
 ========================================================================================
 """
 
@@ -59,6 +58,24 @@ REPLIED_FILE = "replied_threads.json"
 
 TARGET_PER_RUN = 8
 
+# ================= 🚫 STRICT BOT & SYSTEM EMAIL BLACKLIST =================
+SYSTEM_BOT_DOMAINS = [
+    "github.com", "google.com", "googlemail.com", "vercel.com", "cloudflare.com",
+    "microsoft.com", "apple.com", "sentry.io", "zendesk.com", "freshdesk.com"
+]
+
+SYSTEM_BOT_PREFIXES = [
+    "notifications", "notification", "mailer-daemon", "postmaster", "noreply",
+    "no-reply", "donotreply", "alert", "alerts", "service", "system", "security",
+    "billing", "support", "feedback", "auto-reply", "invitations", "news"
+]
+
+SYSTEM_SUBJECT_TRIGGERS = [
+    "run failed", "run succeeded", "workflow run", "action required", "security alert",
+    "delivery status", "failure", "undeliverable", "address not found", "returned null mx",
+    "sign-in attempt", "verify your", "new login", "password reset"
+]
+
 # ================= GLOBAL SEARCH MATRIX =================
 CITIES = [
     "Dubai", "Abu Dhabi", "London", "Manchester", "New York", "Miami",
@@ -79,11 +96,6 @@ BLACKLIST_DOMAINS = [
     "sentry.", "cloudflare.", "schema.org", "w3.org", "github.", "apple.",
     "yelp.", "yellowpages.", "tripadvisor.", "trustpilot.", "wikipedia.",
     "glassdoor.", "indeed.", "upwork.", "fiverr.", "clutch.co"
-]
-
-BOT_PREFIXES = [
-    "noreply", "no-reply", "donotreply", "notifications", "mailer-daemon",
-    "postmaster", "jobs@", "careers@", "abuse@", "privacy@", "billing@"
 ]
 
 USER_AGENTS = [
@@ -189,7 +201,6 @@ def search_live_engines(query):
     urls = []
     encoded_q = requests.utils.quote(query)
 
-    # Bing Engine
     try:
         bing_url = f"https://www.bing.com/search?q={encoded_q}&count=15"
         r = requests.get(bing_url, headers=get_headers(), timeout=6)
@@ -202,7 +213,6 @@ def search_live_engines(query):
     except Exception:
         pass
 
-    # DuckDuckGo Engine
     try:
         ddg_url = f"https://html.duckduckgo.com/html/?q={encoded_q}"
         r = requests.get(ddg_url, headers=get_headers(), timeout=6)
@@ -228,16 +238,14 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
     random.shuffle(shuffled_cities)
     random.shuffle(shuffled_sectors)
 
-    # ================= TARGET A: NO-WEBSITE LOCAL STORES / LISTINGS =================
-    print("📍 [SCANNER A] Hunting Google Maps / Local Businesses without official websites...")
-    for city in shuffled_cities[:4]:
+    # 1. No-Website Local Businesses
+    for city in shuffled_cities[:3]:
         if len(found_leads) >= (target_count // 2):
             break
         for sector in shuffled_sectors[:3]:
             if len(found_leads) >= (target_count // 2) or (time.time() - start_time) > 35:
                 break
 
-            # Search queries targeting public business emails from maps/directories
             query = f'"{sector}" "{city}" ("@gmail.com" OR "@yahoo.com" OR "@outlook.com") "contact"'
             links = search_live_engines(query)
 
@@ -254,12 +262,10 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
                         cand = cand.strip().lower().rstrip(".,;:/'\"()")
                         if any(cand.endswith(x) for x in [".png", ".jpg", ".webp", ".svg", ".css", ".js"]):
                             continue
-                        if any(p in cand for p in BOT_PREFIXES):
+                        if any(p in cand for p in SYSTEM_BOT_PREFIXES):
                             continue
                         if cand in history_set or cand in [x["email"] for x in found_leads]:
                             continue
-
-                        # Must have valid MX
                         if not verify_strict_mx(cand):
                             continue
 
@@ -269,7 +275,7 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
                             "name": biz_title,
                             "email": cand,
                             "city": city,
-                            "domain": "Local Listing / Google Maps Profile"
+                            "domain": "Local Google Maps Business"
                         })
                         history_set.add(cand)
                         print(f"🎯 [NO-WEBSITE LEAD] {biz_title} -> {cand} ({city})")
@@ -277,8 +283,7 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
                 except Exception:
                     continue
 
-    # ================= TARGET B: EXISTING CORPORATE WEBSITES (UPGRADE / AI PITCH) =================
-    print("🏢 [SCANNER B] Hunting Corporate Sites for Redesign & AI Automation Suite...")
+    # 2. Existing Corporate Sites
     for city in shuffled_cities:
         if len(found_leads) >= target_count or (time.time() - start_time) > 70:
             break
@@ -315,11 +320,10 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
                             cand = cand.strip().lower().rstrip(".,;:/'\"()")
                             if any(cand.endswith(x) for x in [".png", ".jpg", ".webp", ".svg", ".css", ".js"]):
                                 continue
-                            if any(p in cand for p in BOT_PREFIXES):
+                            if any(p in cand for p in SYSTEM_BOT_PREFIXES):
                                 continue
                             if cand in history_set or cand in [x["email"] for x in found_leads]:
                                 continue
-
                             if not verify_strict_mx(cand):
                                 continue
 
@@ -332,7 +336,7 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
                                 "domain": domain
                             })
                             history_set.add(cand)
-                            print(f"🎯 [WEBSITE UPGRADE LEAD] {biz_name} -> {cand} ({city})")
+                            print(f"🎯 [CORPORATE UPGRADE LEAD] {biz_name} -> {cand} ({city})")
                             break
 
                         if any(x["domain"] == domain for x in found_leads):
@@ -344,12 +348,12 @@ def hunt_dual_category_leads(target_count=8, history_list=[]):
 
     return found_leads
 
-# ================= 📥 INBOX MONITOR (READ-PROOF & GEMINI CLOSER) =================
+# ================= 📥 INBOX MONITOR (IRONCLAD BOT FILTER) =================
 def monitor_inbox():
     if not GMAIL_USER or not GMAIL_APP_PASSWORD:
         return 0
 
-    print("🔍 [INBOX MONITOR] Checking incoming client replies (Read-Proof Active)...")
+    print("🔍 [INBOX MONITOR] Checking client responses (Bot-Immune & Read-Proof)...")
     replied = load_clean_history(REPLIED_FILE)
     engagements = 0
 
@@ -363,7 +367,7 @@ def monitor_inbox():
 
         if status == "OK" and messages[0]:
             msg_ids = messages[0].split()
-            for msg_id in reversed(msg_ids[-25:]):
+            for msg_id in reversed(msg_ids[-30:]):
                 try:
                     res, msg_data = mail.fetch(msg_id, "(RFC822)")
                     if res != "OK":
@@ -374,15 +378,44 @@ def monitor_inbox():
                     if msg_id_header in replied:
                         continue
 
+                    # Extract Clean Sender
+                    sender_raw = msg.get("From", "")
+                    sender_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', sender_raw)
+                    if not sender_match:
+                        continue
+                    sender_email = sender_match.group(0).lower()
+
+                    # 1. REJECT SELF EMAILS
+                    if GMAIL_USER.lower() in sender_email:
+                        continue
+
+                    # 2. REJECT GITHUB, GOOGLE, SYSTEM BOT DOMAINS
+                    sender_domain = sender_email.split("@")[1]
+                    if any(sys_dom in sender_domain for sys_dom in SYSTEM_BOT_DOMAINS):
+                        replied.append(msg_id_header)
+                        save_clean_history(REPLIED_FILE, replied)
+                        continue
+
+                    # 3. REJECT NOTIFICATION / ROBOT PREFIXES
+                    sender_prefix = sender_email.split("@")[0]
+                    if any(sys_pref in sender_prefix for sys_pref in SYSTEM_BOT_PREFIXES):
+                        replied.append(msg_id_header)
+                        save_clean_history(REPLIED_FILE, replied)
+                        continue
+
+                    # Decode Subject
                     subj = "Inquiry"
                     if msg.get("Subject"):
                         d_subj, enc = decode_header(msg.get("Subject"))[0]
                         subj = d_subj.decode(enc or "utf-8", errors="ignore") if isinstance(d_subj, bytes) else str(d_subj)
 
-                    sender = msg.get("From", "")
-                    if GMAIL_USER.lower() in sender.lower():
+                    # 4. REJECT WORKFLOW / FAILURE SUBJECTS
+                    if any(st in subj.lower() for st in SYSTEM_SUBJECT_TRIGGERS):
+                        replied.append(msg_id_header)
+                        save_clean_history(REPLIED_FILE, replied)
                         continue
 
+                    # Extract Body
                     body = ""
                     if msg.is_multipart():
                         for part in msg.walk():
@@ -396,23 +429,18 @@ def monitor_inbox():
                         if p:
                             body = p.decode(errors="ignore")
 
-                    b_triggers = ["ticket #", "ticket:", "automatic reply", "we value your feedback", "mailer-daemon", "no-reply", "address not found"]
-                    if any(bt in subj.lower() or bt in body.lower() for bt in b_triggers):
-                        replied.append(msg_id_header)
-                        save_clean_history(REPLIED_FILE, replied)
-                        continue
-
+                    # Check for Genuine Interest
                     is_reply = any(p in subj.lower() for p in ["re:", "fwd:"]) or any(k in body.lower() for k in ["website", "portfolio", "cost", "price", "quote", "interested", "service", "pay", "invoice", "build"])
                     if not is_reply:
                         continue
 
                     engagements += 1
-                    print(f"🔥 [REAL CLIENT REPLIED] Sender: {sender} | Subj: {subj}")
+                    print(f"🔥 [REAL HUMAN CLIENT REPLIED] Sender: {sender_email} | Subj: {subj}")
 
                     # Payment Alert
                     if any(pt in body.lower() for pt in ["invoice", "pay", "proceed", "ready", "start", "bank", "paypal", "usdt"]):
                         alert_msg = f"""🚨 **@everyone BOSS PAYMENT LO! CLIENT READY HAI!**
-**Client:** `{sender}`
+**Client:** `{sender_email}`
 **Subject:** {subj}
 **Message:**
 > {body[:400]}...
@@ -420,11 +448,11 @@ def monitor_inbox():
 **WhatsApp Connect:** https://wa.me/{WHATSAPP_HOTLINE.replace('+', '')}"""
                         send_discord_guaranteed(DEAL_LOCK_WEBHOOK or DISCORD_BOSS_WEBHOOK, alert_msg)
 
-                    ai_reply = generate_ai_reply(sender, subj, body)
-                    send_reply_email(sender, subj, ai_reply)
+                    ai_reply = generate_ai_reply(sender_email, subj, body)
+                    send_reply_email(sender_email, subj, ai_reply)
 
                     deal_alert = f"""💰 **REAL CLIENT ENGAGED (Counter-Offer Dispatched)**
-**Client:** `{sender}`
+**Client:** `{sender_email}`
 **Subject:** {subj}
 **Inquiry:**
 > {body[:250]}...
@@ -460,30 +488,28 @@ def generate_ai_reply(sender, subject, body):
 
 def send_reply_email(to_email, original_subject, reply_body):
     try:
-        match = re.search(r'<([^>]+)>', to_email)
-        recipient = match.group(1) if match else to_email.strip()
         subj = original_subject if original_subject.lower().startswith("re:") else f"Re: {original_subject}"
 
         msg = MIMEMultipart()
         msg["From"] = f"Ummehiba Tech Strategy <{GMAIL_USER}>"
-        msg["To"] = recipient
+        msg["To"] = to_email
         msg["Subject"] = subj
         msg.attach(MIMEText(reply_body, "plain", "utf-8"))
 
         server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10)
         server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        server.sendmail(GMAIL_USER, recipient, msg.as_string())
+        server.sendmail(GMAIL_USER, to_email, msg.as_string())
         server.quit()
-        print(f"✅ AI Negotiation sent to {recipient}")
+        print(f"✅ AI Negotiation sent to {to_email}")
     except Exception as e:
         print(f"[REPLY ERROR] {e}")
 
-# ================= 🚀 OUTREACH ENGINE (SMART TAILORED PITCHES) =================
+# ================= 🚀 OUTREACH ENGINE =================
 def run_outreach():
     history = load_clean_history(HISTORY_FILE)
     batch = hunt_dual_category_leads(target_count=TARGET_PER_RUN, history_list=history)
 
-    print(f"🚀 [DISPATCH] Pitching {len(batch)} verified real targets (Smart Tailored Pitches)...")
+    print(f"🚀 [DISPATCH] Pitching {len(batch)} verified real targets...")
     sent_list = []
 
     if batch and GMAIL_USER and GMAIL_APP_PASSWORD:
@@ -493,7 +519,6 @@ def run_outreach():
 
             for lead in batch:
                 try:
-                    # Pitch customized based on whether they have a website or not!
                     if lead.get("type") == "NO_WEBSITE":
                         subject = f"Website & digital presence setup for {lead['name']}"
                         body = f"""Dear {lead['name']} Leadership Team,
@@ -568,14 +593,14 @@ Reply STOP to unsubscribe."""
     now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
     recent_lines = "\n".join([f"• [{s.get('type', 'LEAD')}] {s['name']} -> `{s['email']}` ({s['city']})" for s in sent_list]) if sent_list else "• *Verifying MX records for next cycle*"
 
-    report_text = f"""🌐 **AUTONOMOUS GLOBAL AGENCY ENGINE (V11.0 DUAL-TARGET)**
+    report_text = f"""🌐 **AUTONOMOUS GLOBAL AGENCY ENGINE (V12.0 IRONCLAD)**
 **Timestamp:** `{now_str}`
 
 📧 **Outreach Health:**
 • Lifetime Validated Inboxes: `{total_sent}`
 • Fresh Leads Dispatched This Run: `{len(sent_list)} Verified Targets` (Target: {TARGET_PER_RUN})
 • Target Mix: `No-Website Stores (Maps) + Corporate Redesigns (Web)`
-• Bounce Rate Protection: `100% Strict RFC-7505 MX Gate Active`
+• Bot Immunity: `GitHub / Alerts Strictly Filtered`
 
 **Recent Outbound Dispatches:**
 {recent_lines}
@@ -587,9 +612,9 @@ Reply STOP to unsubscribe."""
 
     send_discord_guaranteed(DISCORD_BOSS_WEBHOOK, report_text)
 
-# ================= 📱 COMMAND: WHATSAPP DIRECT LEADS DISPATCHER =================
+# ================= 📱 COMMANDS =================
 def run_whatsapp_list_command():
-    print("📱 [BOSS COMMAND] Generating WhatsApp & Direct Phone Leads List...")
+    print("📱 [BOSS COMMAND] Generating WhatsApp List...")
     history = load_clean_history(HISTORY_FILE)
     recent_domains = list(dict.fromkeys([h.split("@")[1] for h in history if "@" in h and not any(w in h for w in ["gmail", "yahoo", "outlook"])]))[-15:]
     whatsapp_leads = []
@@ -602,7 +627,6 @@ def run_whatsapp_list_command():
             if r.status_code == 200:
                 wa_links = re.findall(r'(?:https?://wa\.me/|whatsapp\.com/send\?phone=)(\+?[0-9]{8,15})', r.text)
                 phones = re.findall(r'(\+?[0-9]{1,3}[-.\s]?[0-9]{3,4}[-.\s]?[0-9]{3,4}[-.\s]?[0-9]{3,9})', r.text)
-                
                 clean_phone = wa_links[0] if wa_links else (phones[0] if phones else None)
                 if clean_phone:
                     num_clean = re.sub(r'[^0-9+]', '', clean_phone)
@@ -616,42 +640,26 @@ def run_whatsapp_list_command():
         except Exception:
             continue
 
-    if not whatsapp_leads:
-        for dom in recent_domains[:6]:
-            biz_name = dom.split(".")[0].replace("-", " ").title()
-            whatsapp_leads.append({
-                "biz": biz_name,
-                "domain": dom,
-                "phone": "Direct Web Lead",
-                "link": f"https://{dom}"
-            })
-
-    wa_text = "📱 **BOSS COMMAND: CLIENT WHATSAPP & DIRECT CHAT LIST**\n"
-    wa_text += f"**Extracted at:** `{datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}`\n\n"
+    wa_text = "📱 **BOSS COMMAND: CLIENT WHATSAPP & DIRECT CHAT LIST**\n\n"
     for idx, item in enumerate(whatsapp_leads, 1):
         wa_text += f"**{idx}. {item['biz']}** (`{item['domain']}`)\n"
         wa_text += f"   ↳ Contact / WhatsApp: {item['phone']}\n"
-        wa_text += f"   ↳ [Click to Open WhatsApp / Site]({item['link']})\n\n"
+        wa_text += f"   ↳ [Click to Open WhatsApp]({item['link']})\n\n"
 
-    wa_text += f"💡 *Pitch template:* 'Hi, I audited {whatsapp_leads[0]['domain'] if whatsapp_leads else 'your site'} and have a high-converting Next.js preview ready: {PORTFOLIO_URL}'"
     send_discord_guaranteed(DISCORD_BOSS_WEBHOOK, wa_text)
     print("✅ WhatsApp leads dispatched to Discord!")
 
-# ================= 📊 COMMAND: FULL AGENCY AUDIT REPORT =================
 def run_full_report_command():
-    print("📊 [BOSS COMMAND] Compiling Full Agency Performance Audit...")
+    print("📊 [BOSS COMMAND] Compiling Full Agency Audit...")
     history = load_clean_history(HISTORY_FILE)
     replied = load_clean_history(REPLIED_FILE)
-    
-    total_contacted = len(history)
-    total_replied = len(replied)
     domains = set(h.split("@")[1] for h in history if "@" in h)
     
     report_text = f"""📊 **UMMEHIBA ENTERPRISES — FULL OPERATIONS AUDIT**
 **Report Generated:** `{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}`
 
 🏢 **Outreach Health & Reach:**
-• Total Unique Prospects Contacted: `{total_contacted}` Businesses
+• Total Unique Prospects Contacted: `{len(history)}` Businesses
 • Total Unique Domains Reached: `{len(domains)}` Corporate Sites
 • Daily Dispatch Rate: `~96 Verified Inboxes / Day` (8 per run)
 • Dual Targeting: `Google Maps No-Websites + Existing Corporate Sites`
@@ -659,15 +667,9 @@ def run_full_report_command():
 
 🤝 **Deal Pipeline & Closing:**
 • Monitored Inbox Window: `Last 4 Days (Read & Unread Proof)`
-• Total Engaged Threads / AI Negotiations: `{total_replied}`
+• Total Engaged Threads / AI Negotiations: `{len(replied)}`
 • Active Pricing Defended: `$349 Build | $549 AI Lead Suite | $1,200+ SaaS`
 • Payment Alert Hook: `🚨 RED ALERT on 'Pay/Invoice' intent`
-
-⚡ **System Infrastructure:**
-• Cloud Runner: `GitHub Actions (Ubuntu-Latest Free Tier)`
-• AI Engine: `Google Gemini 1.5 Flash Active`
-• Portfolio Link: `{PORTFOLIO_URL}`
-• WhatsApp Hotline: `{WHATSAPP_HOTLINE}`
 
 ✅ **Status:** Engine is 100% operational, ban-proof, and fully autonomous."""
 
