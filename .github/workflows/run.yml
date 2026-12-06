@@ -2,7 +2,7 @@ name: 🌐 24/7 Autonomous Global Agency Engine (12 Runs/Day)
 
 on:
   schedule:
-    - cron: '0 */2 * * *'  # Har 2 ghante baad (12 dafa daily)
+    - cron: '0 */2 * * *'  # Har 2 ghante baad (12 runs daily)
   workflow_dispatch:
     inputs:
       boss_command:
@@ -43,14 +43,15 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_KEY || secrets.GEMINI_API_KEY }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK || secrets.BOSS_DISCORD || secrets.DISCORD_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD || secrets.DISCORD_BOSS_WEBHOOK }}
           DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK || secrets.DEAL_LOCK_DISCORD || secrets.DEALS_LOCK }}
           BOSS_COMMAND: ${{ github.event.inputs.boss_command || 'standard_run' }}
         run: python ai_os.py
 
-      - name: Save Verified Contact History & Replied Threads
+      - name: Save Verified Contact History & State
         run: |
           git config --global user.name "Ummehiba-Staff-Bot"
           git config --global user.email "staff@ummehibatech.com"
           touch contacted_history.json replied_threads.json
           git add contacted_history.json replied_threads.json
-          git diff --staged --quiet || (git commit -m "Auto-persist lead database & threads [skip ci]" && git push || echo "Database synced.")
+          git diff --staged --quiet || (git commit -m "Auto-persist infinite database [skip ci]" && git push || echo "Database synced.")
