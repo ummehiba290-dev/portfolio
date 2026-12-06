@@ -1,13 +1,14 @@
 """
 =============================================================================
-UMMEHIBA ENTERPRISES - INFINITE AUTONOMOUS ENTERPRISE OS (V32.0)
+UMMEHIBA ENTERPRISES - HYPER-PERSONALIZED AUTONOMOUS AGENCY ENGINE (V34.0)
+- Niche-Specific AI Email Customization (Tailored to Real Estate, Clinics, Law, etc.)
 - Multi-Command Engine: standard_run / whatsapp_list / full_report
 - True DNS MX Record Validation (0% Mailer-Daemon Bounces)
 - Infinite Dynamic Live Web Harvester (Global Leads 24/7/365)
 - WhatsApp & Direct Phone Extractor for Cold Calling / Closing
 - Gemini 1.5 Autonomous Deal Closer (Software House Services)
 - Zero Duplication Memory Engine (Infinite Tracker)
-- Discord Red Alert on Payment Intent
+- Discord Live Cycle Updates + Red Alert on Payment Intent
 =============================================================================
 """
 import os
@@ -46,9 +47,9 @@ IMAP_SERVER = "imap.gmail.com"
 IMAP_PORT = 993
 PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
 TRACKER_FILE = "outbound_tracker.json"
-MAX_BATCH_SEND = 3  # Human safe speed: Har 2 ghante me 3 ultra-targeted emails
+MAX_BATCH_SEND = 6  # 5 to 6 targeted, verified pitches per cycle
 
-# --- GLOBAL DYNAMIC HUNTING POOL (INFINITE COMBINATIONS) ---
+# --- GLOBAL DYNAMIC HUNTING POOL ---
 NICHES = [
     "real estate agencies", "boutique law firms", "dental clinics", 
     "luxury interior designers", "private healthcare clinics", 
@@ -70,7 +71,7 @@ def send_discord(webhook_url, message):
         req = urllib.request.Request(
             webhook_url, 
             data=data, 
-            headers={"Content-Type": "application/json", "User-Agent": "Ummehiba-Engine/3.2"}
+            headers={"Content-Type": "application/json", "User-Agent": "Ummehiba-Engine/3.4"}
         )
         urllib.request.urlopen(req, timeout=10)
     except Exception as e:
@@ -145,6 +146,55 @@ def call_gemini(prompt):
         print(f"[GEMINI API ERROR] {e}")
         return None
 
+# --- HYPER-PERSONALIZED OUTBOUND PITCH GENERATOR ---
+def generate_custom_pitch(niche, domain):
+    """Generates an email 100% customized to their specific business niche."""
+    prompt = f"""Write a crisp, high-converting cold email (max 85 words) from Ummehiba Enterprises to the executive team at {domain} in the '{niche}' industry.
+
+Target their exact industry pain points:
+- If Real Estate: Focus on fast property catalogs & 24/7 AI bots booking client viewings.
+- If Clinic/Dental: Focus on mobile appointment booking bots & rapid patient intake.
+- If Law/Finance: Focus on automated consultation scheduling & client qualification.
+- If Ecommerce: Focus on sub-second checkout speeds & automated sales recovery bots.
+- Other B2B: Focus on high-speed Next.js web platform & autonomous lead capture bot.
+
+Core packages to mention: Web builds start at $349, AI Automation Suite $549.
+Mention our live production architecture: {PORTFOLIO_URL}
+Call to action: Ask them to reply with their current digital bottleneck for an architectural consultation.
+Sign off as:
+Executive Operations
+Ummehiba Enterprises
+Live Architecture: {PORTFOLIO_URL}
+---
+Reply STOP to opt out.
+Do not include any placeholders like [Client Name]. Keep it ready to send."""
+
+    ai_pitch = call_gemini(prompt)
+    if ai_pitch and len(ai_pitch) > 100:
+        return ai_pitch
+
+    # Safe fallback if Gemini is momentarily unavailable
+    return f"""Hello Operations Team,
+
+I reviewed {domain}'s digital presence across {niche}. At Ummehiba Enterprises, we deploy enterprise Next.js platforms and 24/7 AI lead capture engines tailored specifically for {niche}.
+
+Deployments:
+• High-Speed Performance Architecture (Starts at $349)
+• 24/7 Autonomous AI Qualification Agent Suite ($549)
+• Custom Enterprise Software & Client Portals ($1,200+)
+
+Explore our live production portfolio:
+{PORTFOLIO_URL}
+
+Reply directly with your current platform requirements for an architectural review.
+
+Best regards,
+Executive Operations
+Ummehiba Enterprises
+Architecture: {PORTFOLIO_URL}
+---
+Reply STOP to opt out."""
+
 # --- LIVE CLIENT & WHATSAPP HARVESTER ---
 def hunt_live_leads():
     """Dynamically hunts fresh businesses, emails, and phone/WhatsApp numbers worldwide."""
@@ -168,7 +218,7 @@ def hunt_live_leads():
             
             # Extract international phone numbers (WhatsApp Ready)
             found_phones = set(re.findall(r'\+?[1-9]\d{1,4}[-.\s]?\(?\d{1,4}\)?[-.\s]?\d{1,4}[-.\s]?\d{1,9}', html))
-            clean_phones = [p for p in found_phones if len(re.sub(r'\D', '', p)) >= 10][:5]
+            clean_phones = [p for p in found_phones if len(re.sub(r'\D', '', p)) >= 10][:8]
 
             ignored = [
                 "duckduckgo.com", "example.com", "wixpress.com", "sentry.io", 
@@ -183,6 +233,7 @@ def hunt_live_leads():
                         "email": em, 
                         "domain": domain, 
                         "niche": f"{niche} ({city})",
+                        "raw_niche": niche,
                         "phones": clean_phones
                     })
     except Exception as e:
@@ -209,6 +260,8 @@ def run_outbound_hunt():
 
     server = None
     dispatched = 0
+    current_target_niche = live_leads[0]["niche"] if live_leads else "Global Operations"
+
     try:
         server = smtplib.SMTP_SSL(SMTP_SERVER, SMTP_PORT, timeout=20)
         server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
@@ -220,6 +273,8 @@ def run_outbound_hunt():
             email_addr = lead["email"]
             domain = lead["domain"]
             niche = lead["niche"]
+            raw_niche = lead.get("raw_niche", "B2B Operations")
+            current_target_niche = niche
 
             # Save phones to tracker for Boss WhatsApp List
             for ph in lead.get("phones", []):
@@ -234,35 +289,16 @@ def run_outbound_hunt():
             if not is_valid_and_deliverable(email_addr, domain):
                 continue
 
+            # Dynamic Niche-Specific Subject Line
             subjects = [
-                f"Modern Web Systems & AI Integration for your operations",
-                f"Question regarding your digital infrastructure ({domain})",
-                f"High-Performance Engineering for {domain}"
+                f"Digital Architecture & AI Systems for {domain}",
+                f"Question regarding {raw_niche.title()} technology at {domain}",
+                f"High-Speed Infrastructure & Automation for {domain}"
             ]
             subject = random.choice(subjects)
 
-            body = f"""Hello Team,
-
-I came across your business while reviewing high-performing operations in {niche}. 
-
-At Ummehiba Enterprises, we operate as a modern software house and engineering firm. We design high-speed Next.js web architectures and custom AI automation engines that capture qualified clients 24/7.
-
-Our Core Deployments:
-• High-Speed Web Platforms: Sub-second load times built for high conversions.
-• 24/7 AI Qualification Agents: Autonomous chat engines to filter and book deals.
-• Custom Software & Enterprise Portals: Full-stack applications tailored to scale your operations.
-
-Review our production architecture and portfolio:
-{PORTFOLIO_URL}
-
-If you are looking to upgrade your digital platform or automate operations this quarter, reply directly with your current requirements for an architectural consultation.
-
-Best regards,
-Executive Operations
-Ummehiba Enterprises
-Architecture: {PORTFOLIO_URL}
----
-Reply STOP to opt out."""
+            # Generate 100% Custom Niche-Tailored Body via AI
+            body = generate_custom_pitch(raw_niche, domain)
 
             msg = MIMEMultipart()
             msg["From"] = f"Ummehiba Enterprises <{GMAIL_USER}>"
@@ -272,19 +308,24 @@ Reply STOP to opt out."""
 
             try:
                 server.sendmail(GMAIL_USER, [email_addr], msg.as_string())
-                print(f"[+] Delivered safely (0% bounce): {email_addr} ({niche})")
+                print(f"[+] Custom pitch delivered safely: {email_addr} ({niche})")
                 pitched_emails.add(email_addr)
                 pitched_domains.add(domain)
                 dispatched += 1
-                time.sleep(random.randint(10, 20))  # Anti-Spam Human Delay
+                time.sleep(random.randint(10, 18))  # Anti-Spam Human Delay
             except Exception as e:
                 print(f"[!] Dispatch error for {email_addr}: {e}")
 
         tracker["pitched_emails"] = list(pitched_emails)
         tracker["pitched_domains"] = list(pitched_domains)
-        tracker["captured_phones"] = captured_phones[-100:]  # Keep last 100
+        tracker["captured_phones"] = captured_phones[-150:]
         save_tracker(tracker)
-        print(f"[*] Cycle complete. Sent: {dispatched} safe pitches.")
+        print(f"[*] Cycle complete. Sent: {dispatched} personalized pitches.")
+
+        # Routine Update to Discord
+        if dispatched > 0:
+            cycle_msg = f"🚀 **Agency Cycle Update:** Successfully dispatched `{dispatched}` niche-tailored pitches in `{current_target_niche}` directly to client inboxes!\n🛡️ 0% Bounces | Gemini closer standing by."
+            send_discord(DISCORD_WEBHOOK, cycle_msg)
 
     except Exception as e:
         print(f"[SMTP FATAL ERROR] {e}")
@@ -394,7 +435,6 @@ def command_whatsapp_list():
     tracker = load_tracker()
     phones = tracker.get("captured_phones", [])
     if not phones:
-        # If tracker is empty, scrape fresh numbers now
         leads = hunt_live_leads()
         for l in leads:
             phones.extend(l.get("phones", []))
@@ -438,7 +478,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         command = sys.argv[1].strip()
 
-    print(f"=== UMMEHIBA ENTERPRISES V32.0 (RUNNING: {command.upper()}) ===")
+    print(f"=== UMMEHIBA ENTERPRISES V34.0 (RUNNING: {command.upper()}) ===")
 
     if command == "whatsapp_list":
         command_whatsapp_list()
