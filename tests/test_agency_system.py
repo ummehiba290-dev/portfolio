@@ -10,7 +10,7 @@ from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
 from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
-from commander import EmailCommander
+from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
 from boardroom import notify_boss_payment_intent
 
@@ -160,12 +160,26 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
                     "uid": "991",
                     "is_bounce": True,
                     "bounced_recipient": "contact@sample.org",
+                }, {
+                    "from": "mailer-daemon@example.net",
+                    "subject": "Delivery Status Notification",
+                    "body": "Final-Recipient: rfc822; stale@old-domain.org",
+                    "uid": "992",
+                    "is_bounce": True,
+                    "bounced_recipient": "stale@old-domain.org",
                 }]
         crm = {"leads": [{"email": "contact@sample.org", "status": "PITCHED"}]}
         stats = process_inbound_replies(FakeCommander(), crm)
-        self.assertEqual(stats["bounces_processed"], 1)
+        self.assertEqual(stats["bounces_processed"], 2)
         self.assertEqual(crm["leads"][0]["status"], "BOUNCED")
         self.assertIn("contact@sample.org", crm["suppression_list"])
+        self.assertIn("stale@old-domain.org", crm["suppression_list"])
+
+    def test_dsn_bounce_recipient_extraction_from_header(self):
+        from email.message import EmailMessage
+        message = EmailMessage()
+        message["X-Failed-Recipients"] = "contact@example.org"
+        self.assertEqual(_extract_bounced_recipient(message), "contact@example.org")
 
     def test_invoice_only_alert_does_not_lock_deal(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
