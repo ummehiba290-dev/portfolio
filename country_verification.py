@@ -4,6 +4,7 @@ A ccTLD is recorded only as a hint. A country is returned as verified only
 when a public business postal address can be geocoded by OpenStreetMap.
 """
 import json
+import os
 import re
 import time
 import urllib.parse
@@ -17,8 +18,34 @@ TLD_COUNTRY_HINTS = {
     ".ca": "CA", ".ae": "AE", ".de": "DE", ".fr": "FR",
     ".sg": "SG", ".sa": "SA", ".nz": "NZ", ".us": "US",
 }
+CACHE_FILE = os.getenv("OSM_COUNTRY_CACHE_FILE", "country_cache.json")
 _CACHE = {}
-_LAST_REQUEST_AT = 0.0
+_LAST_REQUEST_AT = None
+
+
+def _load_persistent_cache():
+    try:
+        with open(CACHE_FILE, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            for key, value in data.items():
+                if isinstance(key, str) and isinstance(value, list) and len(value) == 2:
+                    _CACHE[key] = (str(value[0]), str(value[1]))
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _save_persistent_cache():
+    temporary = CACHE_FILE + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump({key: list(value) for key, value in _CACHE.items()}, handle, ensure_ascii=False)
+        os.replace(temporary, CACHE_FILE)
+    except OSError as exc:
+        print(f"[COUNTRY VERIFY] Persistent cache could not be saved ({type(exc).__name__}).")
+
+
+_load_persistent_cache()
 _COUNTRY_NAMES = {
     "US": "United States", "GB": "United Kingdom", "AU": "Australia",
     "CA": "Canada", "AE": "United Arab Emirates", "DE": "Germany",
@@ -80,10 +107,12 @@ def geocode_business_country(address: str) -> tuple[str, str]:
     cache_key = query.casefold()
     if cache_key in _CACHE:
         return _CACHE[cache_key]
-    # Public Nominatim usage policy: keep requests sequential and at most 1/sec.
-    wait = 1.1 - (time.monotonic() - _LAST_REQUEST_AT)
-    if wait > 0:
-        time.sleep(wait)
+    # Public Nominatim policy limits regularly scheduled jobs to 4 requests/minute.
+    # Enforce one request every 15.1 seconds; workflow concurrency keeps one worker.
+    if _LAST_REQUEST_AT is not None:
+        wait = 15.1 - (time.monotonic() - _LAST_REQUEST_AT)
+        if wait > 0:
+            time.sleep(wait)
     params = urllib.parse.urlencode({"q": query, "format": "jsonv2", "addressdetails": 1, "limit": 1})
     request = urllib.request.Request(
         "https://nominatim.openstreetmap.org/search?" + params,
@@ -104,6 +133,7 @@ def geocode_business_country(address: str) -> tuple[str, str]:
         print(f"[COUNTRY VERIFY] OpenStreetMap lookup unavailable ({type(exc).__name__}); country remains unverified.")
         result = ("", "")
     _CACHE[cache_key] = result
+    _save_persistent_cache()
     return result
 
 
