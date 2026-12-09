@@ -72,6 +72,7 @@ jobs:
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
           DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          BOSS_DISCORD_WEBHOOK: ${{ secrets.BOSS_DISCORD_WEBHOOK }}
           CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
           BUSINESS_POSTAL_ADDRESS: ${{ secrets.BUSINESS_POSTAL_ADDRESS }}
           OUTREACH_APPROVED_COUNTRIES: ${{ vars.OUTREACH_APPROVED_COUNTRIES }}
@@ -131,13 +132,17 @@ jobs:
               echo "::error::ENABLE_AUTONOMOUS_OUTREACH must equal true before any live outreach."
               exit 1
             fi
-            for name in GMAIL_USER GMAIL_APP_PASSWORD SERPAPI_API_KEY DISCORD_BOSS_WEBHOOK GEMINI_API_KEY BUSINESS_POSTAL_ADDRESS OUTREACH_APPROVED_COUNTRIES; do
+            for name in GMAIL_USER GMAIL_APP_PASSWORD SERPAPI_API_KEY GEMINI_API_KEY BUSINESS_POSTAL_ADDRESS OUTREACH_APPROVED_COUNTRIES; do
               eval "value=\$name"
               if [ -z "$value" ]; then
                 echo "::error::$name is required for production mode."
                 exit 1
               fi
             done
+            if [ -z "${DISCORD_BOSS_WEBHOOK:-}" ] && [ -z "${DEAL_LOCK_WEBHOOK:-}" ] && [ -z "${BOSS_DISCORD:-}" ] && [ -z "${BOSS_DISCORD_WEBHOOK:-}" ]; then
+              echo "::error::At least one Discord webhook secret is required for production alerts."
+              exit 1
+            fi
           fi
           if [ -z "${SERPAPI_API_KEY:-}" ]; then
             echo "::notice::No search API configured. Existing CRM and inbound email processing will continue; new lead discovery is paused and no leads will be fabricated."
