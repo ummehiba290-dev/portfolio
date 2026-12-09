@@ -155,13 +155,16 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
 
         if item.get("is_bounce"):
             recipient = str(item.get("bounced_recipient", "")).strip().lower()
-            bounced_lead = leads_by_email.get(recipient)
-            if bounced_lead:
-                bounced_lead["status"] = "BOUNCED"
-                bounced_lead["last_updated"] = datetime.now(timezone.utc).isoformat()
+            if recipient and "@" in recipient and not any(ch in recipient for ch in "\r\n <>"):
+                # Suppress every positively identified hard-bounce recipient,
+                # even if the corresponding lead is no longer in the active CRM.
                 suppression = crm_data.setdefault("suppression_list", [])
-                if recipient and recipient not in {str(value).lower() for value in suppression}:
+                if recipient not in {str(value).lower() for value in suppression}:
                     suppression.append(recipient)
+                bounced_lead = leads_by_email.get(recipient)
+                if bounced_lead:
+                    bounced_lead["status"] = "BOUNCED"
+                    bounced_lead["last_updated"] = datetime.now(timezone.utc).isoformat()
                 bounce_count += 1
             processed_ids.add(stable_id)
             continue
