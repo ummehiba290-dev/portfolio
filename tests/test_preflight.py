@@ -23,7 +23,7 @@ class TestProductionPreflight(unittest.TestCase):
         supported = policy_supported_country_names()
         self.assertEqual(normalise_country("US"), "united states")
         self.assertEqual(normalise_country("PK"), "pakistan")
-        self.assertEqual(supported, {"united states", "canada", "united kingdom", "pakistan"})
+        self.assertEqual(supported, {"united states", "canada", "united kingdom", "pakistan", "australia", "united arab emirates", "germany", "france", "singapore", "saudi arabia", "new zealand"})
 
     @patch("preflight.urllib.request.urlopen")
     def test_discord_webhook_uses_read_only_get(self, urlopen):
