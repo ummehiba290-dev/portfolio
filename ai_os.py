@@ -542,11 +542,13 @@ def run_agency_cycle() -> Dict[str, Any]:
         "serpapi_searches_this_month": reported_serpapi_usage,
         "serpapi_monthly_search_cap": reported_serpapi_cap,
         "serpapi_app_search_cap": monthly_cap,
-        "attempts_last_24h": len(recent_attempts) + sum(
-            1 for item in outreach_attempts
-            if isinstance(item, dict) and item.get("attempted_at", "") >= cycle_started_at
-        ),
-        "daily_attempt_limit": daily_limit,\n        "email_ramp_stage": ramp_status["stage"],\n        "email_ramp_quality_ok": ramp_status["quality_ok"],\n        "email_ramp_sent_30d": ramp_status["sent_30d"],\n        "email_ramp_bounce_rate": ramp_status["bounce_rate"],\n        "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
+        "attempts_last_24h": attempts_last_24h,
+        "daily_attempt_limit": daily_limit,
+        "email_ramp_stage": ramp_status["stage"],
+        "email_ramp_quality_ok": ramp_status["quality_ok"],
+        "email_ramp_sent_30d": ramp_status["sent_30d"],
+        "email_ramp_bounce_rate": ramp_status["bounce_rate"],
+        "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
         "run_url": (
             f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
             f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
