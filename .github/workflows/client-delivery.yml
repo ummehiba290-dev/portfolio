@@ -63,19 +63,23 @@ jobs:
       - name: Verify Vercel configuration
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
         run: |
           test -n "$VERCEL_TOKEN" || (echo "Missing VERCEL_TOKEN secret" && exit 1)
+          test -n "$VERCEL_ORG_ID" || (echo "Missing VERCEL_ORG_ID secret" && exit 1)
           test -n "$VERCEL_PROJECT_ID" || (echo "Missing Vercel project ID input" && exit 1)
       - name: Deploy isolated preview
         id: deploy
         working-directory: build/client-site
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
         run: |
+          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" && test -n "$VERCEL_PROJECT_ID"
           mkdir -p .vercel
-          printf '{"projectId":"%s"}\n' "$VERCEL_PROJECT_ID" > .vercel/project.json
+          printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
           DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --token "$VERCEL_TOKEN" --yes)"
           echo "$DEPLOY_OUTPUT"
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
@@ -144,11 +148,12 @@ jobs:
         working-directory: build/client-site
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
         run: |
-          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_PROJECT_ID"
+          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" && test -n "$VERCEL_PROJECT_ID"
           mkdir -p .vercel
-          printf '{"projectId":"%s"}\n' "$VERCEL_PROJECT_ID" > .vercel/project.json
+          printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
           DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --prod --token "$VERCEL_TOKEN" --yes)"
           echo "$DEPLOY_OUTPUT"
           LIVE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
