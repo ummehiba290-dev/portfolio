@@ -1,61 +1,40 @@
-import io
-import json
-import os
-import unittest
-import urllib.error
+import io, json, os, unittest, urllib.error
 from unittest.mock import patch
-
 import ai_gateway
 
-
 class FakeResponse:
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, text): self.text = text
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def read(self): return json.dumps({"candidates":[{"content":{"parts":[{"text":self.text}]}}]}).encode()
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def read(self):
-        return json.dumps({"candidates": [{"content": {"parts": [{"text": self.text}]}}]}).encode("utf-8")
-
-
-def http_error(status):
-    return urllib.error.HTTPError(
-        url="https://generativelanguage.googleapis.com/v1beta/models/test:generateContent",
-        code=status, msg="mock error", hdrs=None, fp=io.BytesIO(b"{}")
-    )
-
+def http_error(status, body=b'{"error":{"message":"model unavailable"}}'):
+    return urllib.error.HTTPError("https://generativelanguage.googleapis.com/test",status,"mock",None,io.BytesIO(body))
 
 class TestGeminiGatewayRecovery(unittest.TestCase):
-    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-test"})
+    @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-1.5-flash"})
     @patch("ai_gateway.urllib.request.urlopen", return_value=FakeResponse('{"files":{}}'))
-    def test_uses_generate_content_json_mode(self, mocked):
-        self.assertEqual(ai_gateway.generate_text("test", timeout=1), '{"files":{}}')
-        request = mocked.call_args.args[0]
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertTrue(request.full_url.endswith("/models/gemini-test:generateContent"))
-        self.assertEqual(payload["generationConfig"]["responseMimeType"], "application/json")
-        self.assertEqual(payload["contents"][0]["parts"][0]["text"], "test")
+    def test_uses_requested_gemini_15_flash_and_strict_system_json_mode(self, mocked):
+        self.assertEqual(ai_gateway.generate_text("test",system_prompt="JSON only"),'{"files":{}}')
+        request=mocked.call_args.args[0]
+        payload=json.loads(request.data.decode())
+        self.assertTrue(request.full_url.endswith("/models/gemini-1.5-flash:generateContent"))
+        self.assertEqual(payload["generationConfig"]["responseMimeType"],"application/json")
+        self.assertEqual(payload["system_instruction"]["parts"][0]["text"],"JSON only")
 
-    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-test", "GEMINI_FALLBACK_MODELS": "gemini-backup"})
-    @patch("ai_gateway.time.sleep")
+    @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-1.5-flash","GEMINI_FALLBACK_MODELS":"gemini-3.8-flash"})
     @patch("ai_gateway.urllib.request.urlopen")
-    def test_429_fails_over_to_backup_model(self, mocked, mocked_sleep):
-        mocked.side_effect = [http_error(429), FakeResponse("backup response")]
-        self.assertEqual(ai_gateway.generate_text("test", timeout=1), "backup response")
-        self.assertEqual(mocked.call_count, 2)
-        self.assertIn("/models/gemini-backup:generateContent", mocked.call_args.args[0].full_url)
-        mocked_sleep.assert_not_called()
+    def test_retired_primary_falls_back_to_current_flash_model(self,mocked):
+        mocked.side_effect=[http_error(404),FakeResponse("backup response")]
+        self.assertEqual(ai_gateway.generate_text("test",system_prompt="JSON only"),"backup response")
+        self.assertEqual(mocked.call_count,2)
+        self.assertIn("/models/gemini-3.8-flash:generateContent",mocked.call_args.args[0].full_url)
 
-    @patch.dict(os.environ, {}, clear=True)
+    @patch.dict(os.environ,{},clear=True)
     @patch("ai_gateway.urllib.request.urlopen")
-    def test_missing_key_does_not_make_network_request(self, mocked):
-        self.assertIsNone(ai_gateway.generate_text("test"))
+    def test_missing_key_raises_visible_configuration_error(self,mocked):
+        with self.assertRaisesRegex(RuntimeError,"GEMINI_API_KEY is missing"):
+            ai_gateway.generate_text("test",system_prompt="JSON only")
         mocked.assert_not_called()
 
-
-if __name__ == "__main__":
-    unittest.main()
+if __name__ == "__main__": unittest.main()
