@@ -352,6 +352,15 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertFalse(is_business_email_for_domain("person@yahoo.com", "acme.com"))
         self.assertFalse(is_business_email_for_domain("contact@other.com", "acme.com"))
 
+    def test_researcher_invalid_domain_has_no_fabricated_measurements(self):
+        for value in ("", None, "not a domain", "https://", "bad domain.example"):
+            with self.subTest(value=value):
+                result = audit_website(value)
+                self.assertFalse(result["reachable"])
+                self.assertIsNone(result["ttfb_ms"])
+                self.assertIsNone(result["performance_score"])
+                self.assertIn("Invalid domain", result["audit_summary"])
+
     def test_researcher_real_diagnostics(self):
         res = audit_website("example.com")
         self.assertIsInstance(res, dict)
