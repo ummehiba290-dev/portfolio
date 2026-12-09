@@ -9,6 +9,7 @@ from ai_gateway import generate_text
 from commander import EmailCommander
 from crypto_guard import CryptoGuard
 from scraper import get_serpapi_account_info
+from compliance import normalise_country, policy_supported_country_names
 
 
 failures = []
@@ -93,11 +94,19 @@ def main() -> int:
     report("Sender postal address", bool(postal_address), "configured" if postal_address else "BUSINESS_POSTAL_ADDRESS secret is missing")
 
     approved_countries = parse_approved_countries(os.getenv("OUTREACH_APPROVED_COUNTRIES", ""))
+    supported_countries = policy_supported_country_names()
+    normalised_countries = {normalise_country(item) for item in approved_countries}
+    supported_entries = sorted(normalised_countries & supported_countries)
+    unsupported_entries = sorted(normalised_countries - supported_countries)
+    country_detail = (
+        f"configured={', '.join(sorted(approved_countries))}; "
+        f"implemented_policy={', '.join(supported_entries) or 'none'}; "
+        f"held_without_policy={', '.join(unsupported_entries) or 'none'}"
+    )
     report(
         "Country compliance allowlist",
-        bool(approved_countries),
-        f"{len(approved_countries)} country entries configured; legal review remains operator responsibility"
-        if approved_countries else "OUTREACH_APPROVED_COUNTRIES variable is missing, empty, or uses a prohibited wildcard",
+        bool(approved_countries) and bool(supported_entries),
+        country_detail if approved_countries else "OUTREACH_APPROVED_COUNTRIES variable is missing, empty, or uses a prohibited wildcard",
     )
 
     webhook_names = ("DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD", "BOSS_DISCORD_WEBHOOK")
