@@ -61,7 +61,8 @@ class TestDeveloperAgent(unittest.TestCase):
 
     def test_rejects_concatenated_json_objects(self):
         raw = json.dumps({"files": {"index.html": GOOD_HTML}}) + json.dumps({"ignored": True})
-        self.assertIn("index.html", parse_model_output(raw))
+        with self.assertRaises(ValueError):
+            parse_model_output(raw)
 
     @patch("developer_agent.generate_text", side_effect=["not json", "still not json"])
     def test_uses_validated_static_fallback_when_ai_and_repair_fail(self, mocked):
