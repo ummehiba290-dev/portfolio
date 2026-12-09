@@ -55,6 +55,14 @@ class TestDeveloperAgent(unittest.TestCase):
         raw = "```json\n" + json.dumps({"files": {"index.html": GOOD_HTML}}) + "\n```"
         self.assertIn("index.html", parse_model_output(raw))
 
+    def test_parses_json_with_trailing_provider_text(self):
+        raw = json.dumps({"files": {"index.html": GOOD_HTML}}) + "\\nGeneration complete."
+        self.assertIn("index.html", parse_model_output(raw))
+
+    def test_parses_first_json_object_when_provider_duplicates_response(self):
+        raw = json.dumps({"files": {"index.html": GOOD_HTML}}) + json.dumps({"ignored": True})
+        self.assertIn("index.html", parse_model_output(raw))
+
     @patch("developer_agent.generate_text", return_value=json.dumps({"files": {"index.html": GOOD_HTML}}))
     def test_writes_only_allowlisted_files(self, mocked):
         with tempfile.TemporaryDirectory() as temp:
