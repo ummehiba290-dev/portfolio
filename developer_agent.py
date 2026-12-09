@@ -219,7 +219,7 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
         if target.parent != destination:
             raise ValueError("Generated path escaped the output directory.")
         target.write_text(content, encoding="utf-8")
-    print(f"[DEVELOPER AGENT] Generated {len(files)} validated files ({'AI' if files is not None else 'fallback'}).")
+    print(f"[DEVELOPER AGENT] Generated {len(files)} validated files ({'fallback' if used_fallback else 'AI'}).")
     return files
 
 
