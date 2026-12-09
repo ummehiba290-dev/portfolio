@@ -69,7 +69,7 @@ class TestDeveloperAgent(unittest.TestCase):
             result = generate_project("Build a simple clinic website with verified details later.", temp)
             self.assertEqual(set(result), {"index.html", "style.css", "app.js"})
             self.assertEqual(set(__import__("os").listdir(temp)), {"index.html", "style.css", "app.js"})
-            mocked.assert_called twice()
+            self.assertEqual(mocked.call_count, 2)
 
     @patch("developer_agent.generate_text", return_value=json.dumps({"files": {"index.html": GOOD_HTML}}))
     def test_writes_only_allowlisted_files(self, mocked):
