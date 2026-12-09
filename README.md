@@ -48,7 +48,7 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 - `SERPAPI_API_KEY`
 - `GEMINI_API_KEY` or `GEMINI_KEY`
 - `CRM_ENCRYPTION_KEY`
-- `DISCORD_BOSS_WEBHOOK` (fallbacks: `DEAL_LOCK_WEBHOOK`, `BOSS_DISCORD`)
+- `DISCORD_BOSS_WEBHOOK` (fallbacks: `DEAL_LOCK_WEBHOOK`, `BOSS_DISCORD`, `BOSS_DISCORD_WEBHOOK`)
 - `BUSINESS_POSTAL_ADDRESS` — a valid business mailing address; do not use a private home address unless intentionally chosen and legally appropriate.
 - `ENABLE_AUTONOMOUS_OUTREACH` — keep `false` until explicitly approved.
 
