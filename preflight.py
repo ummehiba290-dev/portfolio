@@ -1,6 +1,9 @@
 """No-send production readiness checks. This script never dispatches email."""
 import os
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from ai_gateway import generate_text
 from commander import EmailCommander
@@ -17,7 +20,37 @@ def report(label: str, ok: bool, detail: str):
         failures.append(label)
 
 
+def parse_approved_countries(value: str) -> list[str]:
+    """Return a normalized, deduplicated country list; never treat '*' as approval."""
+    items = []
+    for item in str(value or "").replace(";", ",").split(","):
+        country = " ".join(item.strip().casefold().split())
+        if country and country not in items:
+            items.append(country)
+    if any(item in {"*", "world", "worldwide", "all"} for item in items):
+        return []
+    return items
+
+
+def verify_discord_webhook(url: str) -> bool:
+    """Verify webhook credentials with a read-only GET; never posts a test message."""
+    value = str(url or "").strip()
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        if parsed.scheme != "https" or parsed.hostname not in {"discord.com", "discordapp.com"}:
+            return False
+        if not parsed.path.startswith("/api/webhooks/") or parsed.query or parsed.fragment:
+            return False
+        request = urllib.request.Request(value, headers={"User-Agent": "Ummehiba-Preflight/1.0"}, method="GET")
+        with urllib.request.urlopen(request, timeout=8) as response:
+            return response.status == 200
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError):
+        return False
+
+
 def main() -> int:
+    failures.clear()
+
     key = os.getenv("CRM_ENCRYPTION_KEY", "").strip()
     try:
         state = CryptoGuard(key=key).load_crm_state()
@@ -26,47 +59,64 @@ def main() -> int:
         report("Encrypted CRM", False, f"CRM validation failed ({type(exc).__name__})")
 
     commander = EmailCommander(audit_mode=False)
-    report("Gmail SMTP/IMAP", commander.verify_connectivity(), "authentication checked without sending email")
+    gmail_ok = commander.verify_connectivity()
+    report("Gmail SMTP/IMAP", gmail_ok, "authentication checked without sending email" if gmail_ok else "credentials or Gmail authentication failed")
 
-    account_info = get_serpapi_account_info()
+    serpapi_key = os.getenv("SERPAPI_API_KEY", "").strip()
+    account_info = get_serpapi_account_info() if serpapi_key else {}
     if account_info:
         plan_limit = int(account_info.get("searches_per_month", 0) or 0)
         plan_used = int(account_info.get("this_month_usage", 0) or 0)
-        plan_remaining = account_info.get("plan_searches_left") or account_info.get("total_searches_left") or 0
+        plan_remaining = account_info.get("plan_searches_left")
+        if plan_remaining is None:
+            plan_remaining = account_info.get("total_searches_left", 0)
         try:
             app_cap = int(os.getenv("SERPAPI_MONTHLY_SEARCH_CAP", "240").strip() or "240")
         except (TypeError, ValueError):
             app_cap = 240
-        available_plan_limit = plan_limit or int(plan_remaining)
-        budget_ok = bool(available_plan_limit) and int(plan_remaining) > 0 and 0 < app_cap <= available_plan_limit
+        available_plan_limit = plan_limit or int(plan_remaining or 0)
+        budget_ok = bool(available_plan_limit) and int(plan_remaining or 0) > 0 and 0 < app_cap <= available_plan_limit
         report(
             "Search provider",
             budget_ok,
-            f"{account_info.get('plan_name', 'SerpApi')} authenticated; {plan_used}/{plan_limit} searches used, {int(plan_remaining)} remaining; app cap {app_cap} (account check uses no search credits)",
+            f"account authenticated; {plan_used}/{plan_limit} searches used, {int(plan_remaining or 0)} remaining; app cap {app_cap}",
         )
     else:
-        report("Search provider", False, "SerpApi account authentication or plan information unavailable")
+        detail = "SerpApi account authentication or plan information unavailable" if serpapi_key else "SERPAPI_API_KEY secret is missing"
+        report("Search provider", False, detail)
 
     ai_response = generate_text("Return exactly UMMEHIBA_PREFLIGHT_OK and nothing else.", timeout=20)
     ai_ok = bool(ai_response and "UMMEHIBA_PREFLIGHT_OK" in ai_response)
     report("Gemini AI", ai_ok, "model returned the test response" if ai_ok else "no valid model response; live AI-personalised outreach must remain blocked")
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
-    approved_countries = os.getenv("OUTREACH_APPROVED_COUNTRIES", "").strip()
     report("Sender postal address", bool(postal_address), "configured" if postal_address else "BUSINESS_POSTAL_ADDRESS secret is missing")
-    report("Country compliance allowlist", bool(approved_countries), "configured; each country still requires legal review" if approved_countries else "OUTREACH_APPROVED_COUNTRIES variable is missing")
 
-    discord_ready = any(os.getenv(name, "").strip() for name in (
-        "DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD"
-    ))
-    report("Discord alerts", discord_ready, "at least one webhook configured; last cycle report delivery was separately tested" if discord_ready else "no Discord webhook configured")
+    approved_countries = parse_approved_countries(os.getenv("OUTREACH_APPROVED_COUNTRIES", ""))
+    report(
+        "Country compliance allowlist",
+        bool(approved_countries),
+        f"{len(approved_countries)} country entries configured; legal review remains operator responsibility"
+        if approved_countries else "OUTREACH_APPROVED_COUNTRIES variable is missing, empty, or uses a prohibited wildcard",
+    )
 
-    if os.getenv("ENABLE_AUTONOMOUS_OUTREACH", "").strip().lower() == "true":
-        report("Live-send safety switch", False, "switch is already true; keep it false until every preflight item and legal review is complete")
-    else:
-        report("Live-send safety switch", True, "still disabled; this preflight has no email-send code path")
+    webhook_names = ("DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD", "BOSS_DISCORD_WEBHOOK")
+    webhook_urls = list(dict.fromkeys(os.getenv(name, "").strip() for name in webhook_names if os.getenv(name, "").strip()))
+    discord_ok = any(verify_discord_webhook(url) for url in webhook_urls)
+    report("Discord alerts", discord_ok, "a configured webhook authenticated via read-only GET" if discord_ok else "no configured Discord webhook could be authenticated")
 
-    print(f"[PREFLIGHT RESULT] {'BLOCKED' if failures else 'READY FOR HUMAN REVIEW'} | failed checks: {len(failures)}")
+    enabled = os.getenv("ENABLE_AUTONOMOUS_OUTREACH", "").strip().lower() == "true"
+    allow_enabled = os.getenv("PREFLIGHT_ALLOW_ENABLED", "").strip().lower() == "true"
+    switch_ok = not enabled or allow_enabled
+    report(
+        "Live-send safety switch",
+        switch_ok,
+        "enabled only for the workflow's immediately preceding production gate" if enabled and allow_enabled
+        else "still disabled; this preflight has no email-send code path" if not enabled
+        else "unexpectedly enabled; run the no-send preflight with the switch disabled first",
+    )
+
+    print(f"[PREFLIGHT RESULT] {'READY FOR PRODUCTION GATE' if not failures else 'BLOCKED'} | failed checks: {len(failures)}")
     return 1 if failures else 0
 
 
