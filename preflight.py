@@ -91,7 +91,10 @@ def main() -> int:
     report("Gemini AI", ai_ok, "model returned the test response" if ai_ok else "no valid model response; live AI-personalised outreach must remain blocked")
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
-    report("Sender postal address", bool(postal_address), "configured" if postal_address else "BUSINESS_POSTAL_ADDRESS secret is missing")
+    address_verified = os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() == "true"
+    report("Sender postal address", bool(postal_address) and address_verified,
+           "configured and operator-attested as a valid business mailing address" if postal_address and address_verified
+           else "address missing or BUSINESS_POSTAL_ADDRESS_VERIFIED is not true; live sending blocked")
 
     approved_countries = parse_approved_countries(os.getenv("OUTREACH_APPROVED_COUNTRIES", ""))
     supported_countries = policy_supported_country_names()
