@@ -13,6 +13,7 @@ on:
         options:
           - audit
           - preflight
+          - delivery-test
           - production
 
 permissions:
@@ -59,6 +60,17 @@ jobs:
           AUDIT_MODE: 'true'
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Manual Gmail and Discord Delivery Test
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'delivery-test'
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          BOSS_DISCORD_WEBHOOK: ${{ secrets.BOSS_DISCORD_WEBHOOK }}
+        run: python delivery_test.py
 
       - name: Run No-Send Production Preflight
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'preflight'
@@ -112,7 +124,7 @@ jobs:
         run: python preflight.py
 
       - name: Execute Autonomous Sales Cycle
-        if: github.event_name != 'workflow_dispatch' || github.event.inputs.mode != 'preflight'
+        if: github.event_name != 'workflow_dispatch' || (github.event.inputs.mode != 'preflight' && github.event.inputs.mode != 'delivery-test')
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
