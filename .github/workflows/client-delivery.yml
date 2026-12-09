@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
+      CLIENT_REQUIREMENTS: ${{ inputs.client_requirements }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
       GEMINI_MODEL: gemini-4-hydrogen
       GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-3.5-flash-lite
@@ -33,9 +34,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Generate constrained static client project
-        run: python developer_agent.py --requirements "${{ inputs.client_requirements }}" --output-dir build/client-site
+        run: python developer_agent.py --requirements "$CLIENT_REQUIREMENTS" --output-dir build/client-site
       - name: Validate generated project
-        run: python -m unittest tests.test_developer_agent -v
+        run: python -m unittest discover -s tests -p "test_developer_agent.py" -v
       - uses: actions/upload-artifact@v4
         with:
           name: client-site-source
@@ -50,6 +51,7 @@ jobs:
     outputs:
       preview_url: ${{ steps.deploy.outputs.preview_url }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: client-site-source
