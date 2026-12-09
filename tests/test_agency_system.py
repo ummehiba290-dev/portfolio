@@ -260,7 +260,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
                 {"email": "confidential_ceo@megacorp.com", "domain": "megacorp.com", "status": "PITCHED", "tier": "$549"},
                 {"email": "secret_owner@apexclinic.co.uk", "domain": "apexclinic.co.uk", "status": "REPLIED", "tier": "$349"}
             ],
-            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290}
+            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290, "pending_prospects_for_review": 12}
         }
         test_file = "test_public_metrics.json"
         metrics = guard.export_public_metrics(raw_crm, output_path=test_file)
@@ -269,6 +269,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("proposals_sent", metrics)
         self.assertIn("deals_locked", metrics)
         self.assertIn("active_pipeline_value", metrics)
+        self.assertEqual(metrics["pending_prospects_for_review"], 12)
 
         metrics_str = json.dumps(metrics)
         self.assertNotIn("confidential_ceo@megacorp.com", metrics_str)
