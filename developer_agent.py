@@ -80,10 +80,10 @@ def validate_generated_files(files: Dict[str, str]) -> Dict[str, str]:
     # Inline code, remote scripts, event-handler attributes and other script paths
     # remain outside this static preview's trust boundary.
     if any(tag.get("src") != "app.js" or "defer" not in tag for tag in parser.script_tags):
-        raise ValueError("Only <script src=\\"app.js\\" defer></script> is allowed; inline and remote scripts are forbidden.")
-    import re
+    if parser.script_inline_content or any(tag.get("src") != "app.js" or "defer" not in tag for tag in parser.script_tags):
+        raise ValueError("Only an empty deferred app.js script reference is allowed; inline and remote scripts are forbidden.")
     if re.search(r"\\son[a-z]+\\s*=", clean["index.html"], re.IGNORECASE):
-        raise ValueError("Inline event handlers are not allowed; use app.js.")
+    if re.search(r"\son[a-z]+\s*=", clean["index.html"], re.IGNORECASE):
     return clean
 
 
@@ -138,7 +138,7 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
         repair_prompt = (
             prompt
             + "\\n\\nYour previous response failed validation: "
-            + str(first_error)
+            + "\n\nYour previous response failed validation: "
             + "\\nReturn the complete corrected JSON object only. Keep JavaScript exclusively "
               "in app.js; index.html may contain only the exact deferred local reference "
               '<script src="app.js" defer></script>, never inline script or event handlers. '
