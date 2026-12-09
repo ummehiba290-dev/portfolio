@@ -35,5 +35,8 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q .
 
+      - name: Run Developer Agent and preview gate tests
+        run: python -m unittest tests.test_ai_gateway tests.test_developer_agent tests.test_preview_verification -v
+
       - name: Run automated tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
