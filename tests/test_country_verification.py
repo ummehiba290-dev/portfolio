@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -54,6 +56,23 @@ class TestCountryVerification(unittest.TestCase):
         self.assertEqual(result["country"], "")
         self.assertFalse(result["country_verified"])
         self.assertTrue(result["country_tld_hint_only"])
+
+
+    def test_country_lookup_cache_persists_between_workflow_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "country_cache.json")
+            original_path = cv.CACHE_FILE
+            try:
+                cv.CACHE_FILE = cache_path
+                cv._CACHE.clear()
+                cv._CACHE["10 main road, london"] = ("GB", "United Kingdom")
+                cv._save_persistent_cache()
+                cv._CACHE.clear()
+                cv._load_persistent_cache()
+                self.assertEqual(cv._CACHE["10 main road, london"], ("GB", "United Kingdom"))
+            finally:
+                cv.CACHE_FILE = original_path
+                cv._CACHE.clear()
 
 
 if __name__ == "__main__":
