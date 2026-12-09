@@ -31,6 +31,35 @@ class TestDeveloperAgent(unittest.TestCase):
         fence=chr(96)*3
         self.assertEqual(set(parse_model_output(fence+"json\n"+raw+"\n"+fence)),set(GOOD_FILES))
 
+
+    def test_parses_delimited_files_without_json_escaping(self):
+        raw = (
+            "<<<FILE:index.html>>>\n" + GOOD_HTML + "\n<<<END:index.html>>>\n"
+            "<<<FILE:style.css>>>\nbody { color: white; }\n<<<END:style.css>>>\n"
+            "<<<FILE:app.js>>>\nconsole.log('ready');\n<<<END:app.js>>>"
+        )
+        files = parse_model_output(raw)
+        self.assertIn("color: white", files["style.css"])
+        self.assertIn("console.log", files["app.js"])
+        self.assertIn("api/chat.js", files)
+
+    def test_extracts_embedded_style_and_script_from_pure_html(self):
+        html = GOOD_HTML.replace("</head>", "<style>body { color: purple; }</style></head>")
+        html = html.replace("</body>", "<script>document.body.dataset.ready='yes';</script></body>")
+        files = parse_model_output(html)
+        self.assertIn("color: purple", files["style.css"])
+        self.assertIn("dataset.ready", files["app.js"])
+        self.assertIn('<link rel="stylesheet" href="style.css">', files["index.html"])
+        self.assertIn('<script src="app.js" defer></script>', files["index.html"])
+        self.assertNotIn("<style", files["index.html"])
+        self.assertNotIn("dataset.ready", files["index.html"])
+
+    def test_pure_html_without_embedded_assets_gets_safe_empty_assets(self):
+        files = parse_model_output(GOOD_HTML)
+        self.assertEqual(files["app.js"], "void 0;")
+        self.assertIn("style.css", files["index.html"])
+        self.assertIn("app.js", files["index.html"])
+
     def test_recovers_markdown_html_css_and_javascript_after_invalid_json(self):
         fence = chr(96) * 3
         raw = (
