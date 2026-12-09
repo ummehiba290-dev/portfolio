@@ -63,6 +63,23 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertIn("Registered Office, City, ZIP", result["body"])
         self.assertTrue(result["ai_generated"])
 
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Registered Office, City, ZIP"})
+    @patch("strategist.generate_text")
+    def test_ai_pitch_requires_explicit_reply_stop_opt_out(self, mocked_generate):
+        mocked_generate.return_value = json.dumps({
+            "subject": "A quick question",
+            "body": "Hello, Ummehiba Enterprises can help. Please stop by our website. "
+                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Contact ummehiba290@gmail.com. This is a business solicitation/advertisement. "
+                    "Business postal address: Registered Office, City, ZIP",
+        })
+        result = generate_pitch(
+            {"business_name": "Example Business", "domain": "example.com"},
+            {"reachable": True, "ttfb_ms": 900, "mobile_viewport": True},
+        )
+        self.assertFalse(result["ai_generated"])
+        self.assertIn("reply STOP", result["body"])
+
     def test_crypto_guard_roundtrip(self):
         sample_data = {
             "leads": [{"email": "director@solardrive.com", "status": "PITCHED", "tier": "$549"}],
