@@ -80,7 +80,7 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
         backup_payload = json.loads(backup_request.data.decode("utf-8"))
         self.assertEqual(backup_payload["model"], "gemini-3.8-flash")
 
-    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-4-hydrogen", "GEMINI_FALLBACK_MODEL": "gemini-3.8-flash"})
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-4-hydrogen", "GEMINI_FALLBACK_MODELS": "gemini-3.8-flash"})
     @patch("ai_gateway.time.sleep")
     @patch("ai_gateway.urllib.request.urlopen")
     def test_429_from_both_models_fails_closed(self, mocked_urlopen, mocked_sleep):
