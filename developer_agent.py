@@ -94,18 +94,18 @@ def sanitize_json_control_characters(value: str) -> str:
             if escaped:
                 output.append(char)
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 output.append(char)
                 escaped = True
             elif char == '"':
                 output.append(char)
                 in_string = False
-            elif char == "\\n":
-                output.append("\\\\n")
-            elif char == "\\r":
-                output.append("\\\\r")
+            elif char == "\n":
+                output.append("\\n")
+            elif char == "\r":
+                output.append("\\r")
             elif code < 0x20:
-                output.append(f"\\\\u{code:04x}")
+                output.append(f"\\u{code:04x}")
             else:
                 output.append(char)
         else:
@@ -118,14 +118,15 @@ def sanitize_json_control_characters(value: str) -> str:
 def extract_code_block_files(raw: str) -> Dict[str, str]:
     """Recover standalone HTML/CSS/JS markdown blocks after malformed/truncated JSON."""
     blocks = {}
-    pattern = re.compile(r"```(html|css|javascript|js)\\s*\\r?\\n(.*?)\\r?\\n```", re.IGNORECASE | re.DOTALL)
+    fence = re.escape(chr(96) * 3)
+    pattern = re.compile(fence + r"(html|css|javascript|js)\s*\r?\n(.*?)\r?\n" + fence, re.IGNORECASE | re.DOTALL)
     for match in pattern.finditer(raw or ""):
         language = match.group(1).casefold()
         key = "html" if language == "html" else "css" if language == "css" else "js"
         if key not in blocks and match.group(2).strip():
             blocks[key] = match.group(2).strip()
     if "html" not in blocks:
-        match = re.search(r"<html\\b[\\s\\S]*?</html\\s*>", raw or "", re.IGNORECASE)
+        match = re.search(r"<html\b[\s\S]*?</html\s*>", raw or "", re.IGNORECASE)
         if match:
             blocks["html"] = match.group(0).strip()
     if not all(key in blocks for key in ("html", "css", "js")):
@@ -137,7 +138,6 @@ def extract_code_block_files(raw: str) -> Dict[str, str]:
         "app.js": blocks["js"],
         "api/chat.js": api_file,
     })
-
 
 def parse_model_output(raw: str) -> Dict[str, str]:
     try:
