@@ -1,4 +1,5 @@
 name: Safety Regression Tests
+# Executes on each safety-fix branch push and pull request.
 
 on:
   push:
