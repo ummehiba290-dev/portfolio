@@ -194,6 +194,52 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
     return {"replies_processed": processed_count, "duplicates_skipped": duplicate_count, "auto_replies_sent": auto_replies_sent, "bounces_processed": bounce_count}
 
 
+def merge_discovered_prospects(
+    prospect_pool: list,
+    discovered: list,
+    existing_emails: Optional[set] = None,
+    existing_domains: Optional[set] = None,
+    suppressed: Optional[set] = None,
+) -> list:
+    """Merge fresh discoveries into a persistent queue without duplicating or re-adding contacted leads."""
+    existing_emails = {str(value).strip().lower() for value in (existing_emails or set())}
+    existing_domains = {str(value).strip().lower() for value in (existing_domains or set())}
+    suppressed = {str(value).strip().lower() for value in (suppressed or set())}
+    pool = [item for item in (prospect_pool or []) if isinstance(item, dict)]
+    known = {
+        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
+        for item in pool
+    }
+    for item in discovered or []:
+        if not isinstance(item, dict):
+            continue
+        email_addr = str(item.get("email", "")).strip().lower()
+        domain = str(item.get("domain", "")).strip().lower()
+        key = (email_addr, domain)
+        if (
+            email_addr and domain and key not in known
+            and email_addr not in existing_emails
+            and email_addr not in suppressed
+            and domain not in existing_domains
+        ):
+            pool.append(item)
+            known.add(key)
+    return pool
+
+
+def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str) -> list:
+    """Remove a prospect from the pending queue after a confirmed successful send."""
+    email_addr = str(email_addr or "").strip().lower()
+    domain = str(domain or "").strip().lower()
+    return [
+        item for item in (prospect_pool or [])
+        if not (
+            str(item.get("email", "")).strip().lower() == email_addr
+            or str(item.get("domain", "")).strip().lower() == domain
+        )
+    ]
+
+
 def run_agency_cycle() -> Dict[str, Any]:
     cycle_started_at = datetime.now(timezone.utc).isoformat()
     print("=" * 60)
@@ -290,10 +336,6 @@ def run_agency_cycle() -> Dict[str, Any]:
     if not isinstance(prospect_pool, list):
         prospect_pool = []
         crm_state["prospect_pool"] = prospect_pool
-    known_pool_keys = {
-        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
-        for item in prospect_pool if isinstance(item, dict)
-    }
     # Persist an attempt ledger before SMTP dispatch: a crash after send must not
     # cause the same prospect to receive another first-contact email next cycle.
     outreach_attempts = crm_state.setdefault("outreach_attempts", [])
@@ -369,21 +411,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
-    for discovered in leads_discovered:
-        if not isinstance(discovered, dict):
-            continue
-        discovered_email = str(discovered.get("email", "")).strip().lower()
-        discovered_domain = str(discovered.get("domain", "")).strip().lower()
-        key = (discovered_email, discovered_domain)
-        if (
-            discovered_email and discovered_domain
-            and key not in known_pool_keys
-            and discovered_email not in existing_emails
-            and discovered_email not in suppressed
-            and discovered_domain not in existing_domains
-        ):
-            prospect_pool.append(discovered)
-            known_pool_keys.add(key)
+    prospect_pool = merge_discovered_prospects(
+        prospect_pool, leads_discovered, existing_emails, existing_domains, suppressed
+    )
+    crm_state["prospect_pool"] = prospect_pool
 
     # Revisit queued prospects even on cycles where no fresh search is scheduled.
     # Do not treat discovery as consent: every contact still passes country,
@@ -444,13 +475,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             lead["pitched_at"] = sent_at
             crm_state.setdefault("leads", []).append(lead)
             existing_emails.add(email_addr)
-            prospect_pool[:] = [
-                item for item in prospect_pool
-                if not (
-                    str(item.get("email", "")).strip().lower() == email_addr
-                    or str(item.get("domain", "")).strip().lower() == domain
-                )
-            ]
+            prospect_pool = remove_prospect_from_pool(prospect_pool, email_addr, domain)
+            crm_state["prospect_pool"] = prospect_pool
             pitched_this_cycle += 1
         elif not success and not commander.audit_mode:
             attempt["status"] = "FAILED"
