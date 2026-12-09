@@ -282,8 +282,18 @@ def run_agency_cycle() -> Dict[str, Any]:
             new_platform_opportunities.append(opportunity)
     crm_state["platform_opportunities"] = platform_opportunities[-1000:]
 
-    existing_emails = {l.get("email", "").lower() for l in crm_state.get("leads", [])}
+    existing_emails = {str(l.get("email", "")).strip().lower() for l in crm_state.get("leads", [])}
     existing_domains = {str(l.get("domain", "")).strip().lower() for l in crm_state.get("leads", []) if l.get("domain")}
+    # Keep discovered but not-yet-contacted records in the encrypted CRM. Audit
+    # runs must not discard the email/contact details after counting a domain.
+    prospect_pool = crm_state.setdefault("prospect_pool", [])
+    if not isinstance(prospect_pool, list):
+        prospect_pool = []
+        crm_state["prospect_pool"] = prospect_pool
+    known_pool_keys = {
+        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
+        for item in prospect_pool if isinstance(item, dict)
+    }
     # Persist an attempt ledger before SMTP dispatch: a crash after send must not
     # cause the same prospect to receive another first-contact email next cycle.
     outreach_attempts = crm_state.setdefault("outreach_attempts", [])
@@ -356,14 +366,36 @@ def run_agency_cycle() -> Dict[str, Any]:
 
     pitched_this_cycle = 0
     processed_this_cycle = 0
-    known_discovered_before_cycle = {str(value).strip().lower() for value in crm_state.get("discovered_domains", [])}
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
-    for lead in leads_discovered:
-        email_addr = lead.get("email", "").strip().lower()
+    # Add every newly discovered contact to the encrypted pending queue once.
+    # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
+    for discovered in leads_discovered:
+        if not isinstance(discovered, dict):
+            continue
+        discovered_email = str(discovered.get("email", "")).strip().lower()
+        discovered_domain = str(discovered.get("domain", "")).strip().lower()
+        key = (discovered_email, discovered_domain)
+        if (
+            discovered_email and discovered_domain
+            and key not in known_pool_keys
+            and discovered_email not in existing_emails
+            and discovered_email not in suppressed
+            and discovered_domain not in existing_domains
+        ):
+            prospect_pool.append(discovered)
+            known_pool_keys.add(key)
+
+    # Revisit queued prospects even on cycles where no fresh search is scheduled.
+    # Do not treat discovery as consent: every contact still passes country,
+    # sender-identity, site-audit, suppression and send-mode gates below.
+    for lead in list(prospect_pool):
+        if not isinstance(lead, dict):
+            continue
+        email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         if (
             not email_addr
-            or (commander.audit_mode and domain in known_discovered_before_cycle)
+            or not domain
             or email_addr in existing_emails
             or email_addr in attempted_emails
             or email_addr in suppressed
@@ -412,6 +444,13 @@ def run_agency_cycle() -> Dict[str, Any]:
             lead["pitched_at"] = sent_at
             crm_state.setdefault("leads", []).append(lead)
             existing_emails.add(email_addr)
+            prospect_pool[:] = [
+                item for item in prospect_pool
+                if not (
+                    str(item.get("email", "")).strip().lower() == email_addr
+                    or str(item.get("domain", "")).strip().lower() == domain
+                )
+            ]
             pitched_this_cycle += 1
         elif not success and not commander.audit_mode:
             attempt["status"] = "FAILED"
@@ -438,6 +477,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["payment_action_required"] = sum(1 for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "PAYMENT_QUERY_REQUIRES_HUMAN"))
     metrics["active_pipeline_value"] = sum(float(lead.get("quoted_amount", 0) or 0) for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
     metrics["leads_discovered_this_cycle"] = len(newly_discovered_domains)
+    metrics["pending_prospects_for_review"] = len(prospect_pool)
     metrics["platform_opportunities_discovered_this_cycle"] = len(new_platform_opportunities)
     metrics["platform_opportunities_total"] = len(crm_state.get("platform_opportunities", []))
     metrics["serpapi_searches_this_month"] = reported_serpapi_usage
