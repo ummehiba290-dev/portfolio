@@ -9,6 +9,38 @@ from email.message import EmailMessage
 from typing import List, Dict, Any, Optional
 
 
+def _extract_bounced_recipient(msg, body: str = "") -> str:
+    """Extract a failed recipient from common DSN headers and MIME parts."""
+    candidates = []
+    for header in ("X-Failed-Recipients", "Final-Recipient", "Original-Recipient"):
+        candidates.extend(msg.get_all(header, []))
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        if part.get_content_type() == "message/delivery-status":
+            payload = part.get_payload()
+            for block in payload if isinstance(payload, list) else []:
+                for header in ("Final-Recipient", "Original-Recipient", "X-Failed-Recipients"):
+                    candidates.extend(block.get_all(header, []))
+    candidates.append(body)
+    patterns = (
+        r"Final-Recipient:\\s*rfc822;\\s*([^\\s;<>]+)",
+        r"Original-Recipient:\\s*rfc822;\\s*([^\\s;<>]+)",
+        r"X-Failed-Recipients:\\s*([^\\s,;<>]+)",
+        r"undelivered to\\s+([^\\s<>]+@[^\\s<>]+)",
+    )
+    for candidate in candidates:
+        value = str(candidate or "")
+        for pattern in patterns:
+            match = re.search(pattern, value, re.I)
+            if match:
+                address = email.utils.parseaddr(match.group(1).strip(" <>.,;"))[1].lower()
+                if address and "@" in address and "\\r" not in address and "\\n" not in address:
+                    return address
+        address = email.utils.parseaddr(value.strip())[1].lower()
+        if "@" in address and " " not in address and "\\r" not in address and "\\n" not in address:
+            return address
+    return ""
+
+
 class EmailCommander:
     def __init__(
         self,
@@ -143,23 +175,12 @@ class EmailCommander:
                         body = html_lib.unescape(re.sub(r"<[^>]+>", " ", html_body))
                     body = body.strip()
 
-                    is_bounce = any(
-                        marker in from_addr
-                        for marker in ("mailer-daemon", "postmaster", "delivery-status", "mail delivery subsystem")
+                    is_bounce = (
+                        any(marker in from_addr for marker in ("mailer-daemon", "postmaster", "delivery-status", "mail delivery subsystem"))
+                        or "delivery status notification" in subject.casefold()
+                        or "undeliver" in subject.casefold()
                     )
-                    bounced_recipient = ""
-                    if is_bounce:
-                        patterns = (
-                            r"Final-Recipient:\s*rfc822;\s*([^\s;]+)",
-                            r"Original-Recipient:\s*rfc822;\s*([^\s;]+)",
-                            r"X-Failed-Recipients:\s*([^\s,;]+)",
-                            r"undelivered to\s+([^\s<>]+@[^\s<>]+)",
-                        )
-                        for pattern in patterns:
-                            match = re.search(pattern, body, re.I)
-                            if match:
-                                bounced_recipient = match.group(1).strip(" <>.,;").lower()
-                                break
+                    bounced_recipient = _extract_bounced_recipient(msg, body) if is_bounce else ""
 
                     replies.append({
                         "from": from_addr,
