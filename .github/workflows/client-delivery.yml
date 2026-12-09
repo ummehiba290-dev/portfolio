@@ -186,16 +186,16 @@ jobs:
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
             python - <<'PY'
-            import json, os, urllib.request
-            message = {"content": "✅ **CLIENT PRODUCTION DEPLOYED**\\nLive URL: " + os.environ["LIVE_URL"] + "\\nSource artifact and deployment run: " + os.environ["RUN_URL"]}
-            headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
-            try:
-                request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
-                with urllib.request.urlopen(request, timeout=15) as response:
-                    print(f"Discord notification sent (HTTP {response.status}).")
-            except Exception as exc:
-                print(f"WARNING: Discord production notification failed; deployment remains successful: {exc}")
-            PY
+          import json, os, urllib.request
+          message = {"content": "✅ **CLIENT PRODUCTION DEPLOYED**\\nLive URL: " + os.environ["LIVE_URL"] + "\\nSource artifact and deployment run: " + os.environ["RUN_URL"]}
+          headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
+          try:
+              request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  print(f"Discord notification sent (HTTP {response.status}).")
+          except Exception as exc:
+              print(f"WARNING: Discord production notification failed; deployment remains successful: {exc}")
+          PY
           else
             echo "Discord webhook not configured; production URL is in the workflow logs."
           fi
