@@ -48,7 +48,9 @@ def _request_model(api_key, model, system_prompt, prompt, timeout):
 def generate_text(prompt, timeout=90, system_prompt=None):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is missing.")
+        if system_prompt:
+            raise RuntimeError("GEMINI_API_KEY is missing.")
+        return None
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Gemini user prompt is empty.")
     if not isinstance(system_prompt, str) or not system_prompt.strip():
