@@ -49,6 +49,15 @@ def verify_discord_webhook(url: str) -> bool:
         return False
 
 
+def sender_postal_address_status(postal_address: str, address_verified: bool) -> tuple[bool, str]:
+    """Explain which sender-address prerequisite is missing without exposing its value."""
+    if not str(postal_address or "").strip():
+        return False, "BUSINESS_POSTAL_ADDRESS secret is missing; live sending blocked"
+    if not address_verified:
+        return False, "address secret is configured, but BUSINESS_POSTAL_ADDRESS_VERIFIED repository variable is not true; live sending blocked"
+    return True, "configured and operator-attested as a valid business mailing address"
+
+
 def main() -> int:
     failures.clear()
 
@@ -92,9 +101,8 @@ def main() -> int:
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
     address_verified = os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() == "true"
-    report("Sender postal address", bool(postal_address) and address_verified,
-           "configured and operator-attested as a valid business mailing address" if postal_address and address_verified
-           else "address missing or BUSINESS_POSTAL_ADDRESS_VERIFIED is not true; live sending blocked")
+    address_ok, address_detail = sender_postal_address_status(postal_address, address_verified)
+    report("Sender postal address", address_ok, address_detail)
 
     approved_countries = parse_approved_countries(os.getenv("OUTREACH_APPROVED_COUNTRIES", ""))
     supported_countries = policy_supported_country_names()
