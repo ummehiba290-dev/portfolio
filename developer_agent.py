@@ -211,6 +211,10 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
             print(f"[DEVELOPER AGENT] AI repair unavailable: {type(repair_error).__name__}; using pre-validated static template.")
 
     if files is None:
+        if os.getenv("REQUIRE_AI_GENERATION", "false").strip().lower() in {"1", "true", "yes"}:
+            raise RuntimeError(
+                "AI generation and repair both failed; refusing to deploy a static fallback as client work."
+            )
         files = static_fallback_files()
         used_fallback = True
 
