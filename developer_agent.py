@@ -90,9 +90,12 @@ def parse_model_output(raw: str) -> Dict[str, str]:
         raise ValueError("AI provider returned no project output.")
     value = raw.strip()
     if value.startswith("```"):
-        value = value.split("\n", 1)[-1]
-        if value.endswith("```"):
-            value = value[:-3].strip()
+        lines = value.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        value = "\n".join(lines).strip()
     try:
         payload = json.loads(value)
     except json.JSONDecodeError as exc:
