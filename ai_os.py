@@ -179,7 +179,7 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
         body = item.get("body", "")
         subject = item.get("subject", "")
         # Some mail clients send a one-word opt-out in the subject with an empty body.
-        intent_text = "\\n".join(part for part in (subject, body) if isinstance(part, str) and part.strip())
+        intent_text = "\n".join(part for part in (subject, body) if isinstance(part, str) and part.strip())
         result = process_inbound_reply(lead, intent_text)
         lead["status"] = result["new_status"]
         if result["new_status"] == "OPTED_OUT":
