@@ -34,9 +34,9 @@ class TestDeveloperAgent(unittest.TestCase):
     def test_recovers_markdown_html_css_and_javascript_after_invalid_json(self):
         fence = chr(96) * 3
         raw = (
-            "Not valid JSON\\n" + fence + "html\\n" + GOOD_HTML + "\\n" + fence + "\\n"
-            + fence + "css\\nbody { color: white; }\\n" + fence + "\\n"
-            + fence + "javascript\\nconsole.log('ready');\\n" + fence
+            "Not valid JSON\n" + fence + "html\n" + GOOD_HTML + "\n" + fence + "\n"
+            + fence + "css\nbody { color: white; }\n" + fence + "\n"
+            + fence + "javascript\nconsole.log('ready');\n" + fence
         )
         files = parse_model_output(raw)
         self.assertIn("<main>", files["index.html"])
@@ -45,7 +45,7 @@ class TestDeveloperAgent(unittest.TestCase):
         self.assertIn("api/chat.js", files)
 
     def test_sanitizes_unescaped_newlines_inside_json_strings(self):
-        raw = '{"files":{"index.html":"' + GOOD_HTML.replace('"', '\\\\\"') + '","style.css":"body {\\n color: red;\\r\\n}","app.js":"void 0;","api/chat.js":"module.exports = async function(req,res){return res.status(200).json({reply: \\\\'ok\\\\'});};"}}'
+        raw = '{"files":{"index.html":' + json.dumps(GOOD_HTML) + ',"style.css":"body {\n color: red;\r\n}","app.js":"void 0;","api/chat.js":' + json.dumps(GOOD_FILES["api/chat.js"]) + '}}'
         files = parse_model_output(raw)
         self.assertIn("color: red", files["style.css"])
 
