@@ -193,6 +193,7 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
         raise ValueError("Provide at least 20 characters of client requirements.")
 
     files = None
+    used_fallback = False
     try:
         raw = generate_text(build_prompt(requirements), timeout=90)
         files = parse_model_output(raw or "")
@@ -211,6 +212,7 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
 
     if files is None:
         files = static_fallback_files()
+        used_fallback = True
 
     destination = Path(output_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
