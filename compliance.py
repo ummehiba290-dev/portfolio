@@ -1,4 +1,4 @@
-"Fail-closed country and sender-identity checks for commercial outreach."
+"""Fail-closed country and sender-identity checks for commercial outreach."""
 import os
 
 
@@ -9,13 +9,20 @@ def normalise_country(value: str) -> str:
         "ca": "canada",
         "uk": "united kingdom", "gb": "united kingdom", "great britain": "united kingdom",
         "au": "australia", "nz": "new zealand", "pk": "pakistan",
+        "ae": "united arab emirates", "uae": "united arab emirates",
+        "de": "germany", "fr": "france", "sg": "singapore",
+        "sa": "saudi arabia", "ksa": "saudi arabia",
     }
     return aliases.get(normalised, normalised)
 
 
 def policy_supported_country_names() -> set[str]:
     """Countries with an explicit conservative policy implemented in this engine."""
-    return {"united states", "canada", "united kingdom", "pakistan"}
+    return {
+        "united states", "canada", "united kingdom", "pakistan",
+        "australia", "united arab emirates", "germany", "france",
+        "singapore", "saudi arabia", "new zealand",
+    }
 
 
 def _has_consent_evidence(lead: dict) -> bool:
@@ -30,7 +37,7 @@ def _has_consent_evidence(lead: dict) -> bool:
 
 
 def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
-    """Only permit explicitly approved countries with a conservative implemented rule."""
+    """Only permit explicitly approved countries with conservative country-specific gates."""
     country = normalise_country(lead.get("country", ""))
     approved = {
         normalise_country(item)
@@ -50,7 +57,11 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
         return False, "business postal address has not been explicitly verified for legal use"
 
-    if country in {"canada", "pakistan"} and not _has_consent_evidence(lead):
+    consent_required = {
+        "canada", "pakistan", "australia", "united arab emirates",
+        "germany", "singapore", "saudi arabia", "new zealand",
+    }
+    if country in consent_required and not _has_consent_evidence(lead):
         return False, f"{country.title()} outreach requires recorded consent evidence before any marketing email"
 
     if country == "united kingdom":
@@ -58,5 +69,15 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
             return False, "UK recipient is not verified as a corporate subscriber"
         if not lead.get("legitimate_interest_assessed"):
             return False, "UK GDPR legitimate-interests assessment is not recorded"
+
+    if country == "france":
+        if str(lead.get("subscriber_type", "")).casefold() not in {"corporate", "professional"}:
+            return False, "France B2B outreach requires a verified professional recipient"
+        if not lead.get("professional_role_relevance"):
+            return False, "France B2B offer is not recorded as relevant to the recipient's professional role"
+        if not lead.get("prior_information_provided"):
+            return False, "France recipient has not been recorded as informed about the use of their contact details"
+        if not lead.get("no_objection_recorded"):
+            return False, "France recipient objection status is not recorded as clear"
 
     return True, "market is allowlisted and required country-specific checks are present"
