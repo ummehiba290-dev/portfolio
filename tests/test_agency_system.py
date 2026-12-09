@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult
+from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from researcher import audit_website
@@ -94,6 +94,29 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
 
         url4 = "solarsolutions.com.au"
         self.assertEqual(extract_actual_domain(url4), "solarsolutions.com.au")
+
+    def test_audit_discoveries_are_preserved_and_deduplicated_in_pending_queue(self):
+        fresh = [
+            {"email": "sales@alpha.example", "domain": "alpha.example", "country": "United States"},
+            {"email": "sales@alpha.example", "domain": "alpha.example", "country": "United States"},
+            {"email": "owner@already-sent.example", "domain": "already-sent.example"},
+            {"email": "stop@opted-out.example", "domain": "opted-out.example"},
+        ]
+        queue = merge_discovered_prospects(
+            [], fresh,
+            existing_emails={"owner@already-sent.example"},
+            suppressed={"stop@opted-out.example"},
+        )
+        self.assertEqual(len(queue), 1)
+        self.assertEqual(queue[0]["email"], "sales@alpha.example")
+
+        # A later audit cycle with no fresh search must retain the same prospect.
+        retained = merge_discovered_prospects(queue, [])
+        self.assertEqual(retained, queue)
+
+        # Only a confirmed successful send should remove it from the pending queue.
+        remaining = remove_prospect_from_pool(retained, "sales@alpha.example", "alpha.example")
+        self.assertEqual(remaining, [])
 
     def test_inbound_intent_classification(self):
         res1 = classify_inbound_intent("Please unsubscribe us and remove from your list immediately. STOP.")
