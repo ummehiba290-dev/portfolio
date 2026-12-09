@@ -31,6 +31,24 @@ class TestDeveloperAgent(unittest.TestCase):
         fence=chr(96)*3
         self.assertEqual(set(parse_model_output(fence+"json\n"+raw+"\n"+fence)),set(GOOD_FILES))
 
+    def test_recovers_markdown_html_css_and_javascript_after_invalid_json(self):
+        fence = chr(96) * 3
+        raw = (
+            "Not valid JSON\n" + fence + "html\n" + GOOD_HTML + "\n" + fence + "\n"
+            + fence + "css\nbody { color: white; }\n" + fence + "\n"
+            + fence + "javascript\nconsole.log('ready');\n" + fence
+        )
+        files = parse_model_output(raw)
+        self.assertIn("<main>", files["index.html"])
+        self.assertIn("color: white", files["style.css"])
+        self.assertIn("console.log", files["app.js"])
+        self.assertIn("api/chat.js", files)
+
+    def test_sanitizes_unescaped_newlines_inside_json_strings(self):
+        raw = '{"files":{"index.html":' + json.dumps(GOOD_HTML) + ',"style.css":"body {\n color: red;\r\n}","app.js":"void 0;","api/chat.js":' + json.dumps(GOOD_FILES["api/chat.js"]) + '}}'
+        files = parse_model_output(raw)
+        self.assertIn("color: red", files["style.css"])
+
     def test_fallback_has_company_details_no_placeholders_and_ai_chat(self):
         files=static_fallback_files(); html=files["index.html"]
         for item in ("Ummehiba Enterprises","ummehiba290@gmail.com","71-75 Shelton Street, Covent Garden","$349","$549","$1,200+","<header","<main","<form","chat-toggle"):

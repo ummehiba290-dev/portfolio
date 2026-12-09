@@ -85,9 +85,72 @@ def clean_json_response(raw: str) -> str:
     return value[first:last + 1]
 
 
+def sanitize_json_control_characters(value: str) -> str:
+    """Escape raw control characters inside JSON strings without changing valid escapes."""
+    output, in_string, escaped = [], False, False
+    for char in value:
+        code = ord(char)
+        if in_string:
+            if escaped:
+                output.append(char)
+                escaped = False
+            elif char == "\\":
+                output.append(char)
+                escaped = True
+            elif char == '"':
+                output.append(char)
+                in_string = False
+            elif char == "\n":
+                output.append("\\n")
+            elif char == "\r":
+                output.append("\\r")
+            elif code < 0x20:
+                output.append(f"\\u{code:04x}")
+            else:
+                output.append(char)
+        else:
+            output.append(char)
+            if char == '"':
+                in_string = True
+    return "".join(output)
+
+
+def extract_code_block_files(raw: str) -> Dict[str, str]:
+    """Recover standalone HTML/CSS/JS markdown blocks after malformed/truncated JSON."""
+    blocks = {}
+    fence = re.escape(chr(96) * 3)
+    pattern = re.compile(fence + r"(html|css|javascript|js)\s*\r?\n(.*?)\r?\n" + fence, re.IGNORECASE | re.DOTALL)
+    for match in pattern.finditer(raw or ""):
+        language = match.group(1).casefold()
+        key = "html" if language == "html" else "css" if language == "css" else "js"
+        if key not in blocks and match.group(2).strip():
+            blocks[key] = match.group(2).strip()
+    if "html" not in blocks:
+        match = re.search(r"<html\b[\s\S]*?</html\s*>", raw or "", re.IGNORECASE)
+        if match:
+            blocks["html"] = match.group(0).strip()
+    if not all(key in blocks for key in ("html", "css", "js")):
+        raise ValueError("JSON parsing failed and a complete HTML/CSS/JS code-block set was not found.")
+    api_file = static_fallback_files()["api/chat.js"]
+    return validate_generated_files({
+        "index.html": blocks["html"],
+        "style.css": blocks["css"],
+        "app.js": blocks["js"],
+        "api/chat.js": api_file,
+    })
+
 def parse_model_output(raw: str) -> Dict[str, str]:
-    try: payload = json.loads(clean_json_response(raw))
-    except json.JSONDecodeError as exc: raise ValueError("AI provider did not return valid JSON.") from exc
+    try:
+        cleaned = clean_json_response(raw)
+        try:
+            payload = json.loads(cleaned)
+        except json.JSONDecodeError:
+            payload = json.loads(sanitize_json_control_characters(cleaned))
+    except (json.JSONDecodeError, ValueError) as exc:
+        try:
+            return extract_code_block_files(raw)
+        except ValueError as recovery_error:
+            raise ValueError("AI provider did not return valid JSON and code-block recovery failed: " + str(recovery_error)) from exc
     if not isinstance(payload, dict) or set(payload) != {"files"}:
         raise ValueError("AI response must contain only the files object.")
     return validate_generated_files(payload["files"])
