@@ -46,7 +46,9 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
     if not postal_address:
-        return False, "a valid business postal address is not configured"
+        return False, "a business postal address is not configured"
+    if os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
+        return False, "business postal address has not been explicitly verified for legal use"
 
     if country in {"canada", "pakistan"} and not _has_consent_evidence(lead):
         return False, f"{country.title()} outreach requires recorded consent evidence before any marketing email"
