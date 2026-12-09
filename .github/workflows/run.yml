@@ -1,41 +1,187 @@
-name: 24/7 Autonomous AI Agency OS
+name: B2B Agency Autonomous Sales Engine
 
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '17 */2 * * *' # 12 scheduled opportunities per day; GitHub may delay scheduled runs
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Engine Execution Mode'
+        required: true
+        default: 'audit'
+        type: choice
+        options:
+          - audit
+          - preflight
+          - production
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ummehiba-autonomous-sales-engine
+  cancel-in-progress: false
 
 jobs:
-  run_agency:
+  sales-engine-cycle:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Restore encrypted CRM state
+        uses: actions/cache/restore@v4
+        with:
+          path: agency_memory.enc
+          key: crm-memory-main-${{ github.run_id }}
+          restore-keys: |
+            crm-memory-main-
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: |
-          pip install playwright requests
-          playwright install --with-deps chromium
+          cache: 'pip'
 
-      - name: Agent 1 - Hunt Global Leads
-        run: python scraper.py
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: Agent 2, 3 & 4 - Auto Email, Auto Negotiate & Notify Payment
+      - name: Run Automated Test Suite
+        env:
+          CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
+          AUDIT_MODE: 'true'
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run No-Send Production Preflight
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'preflight'
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          WEB_DISCORD_WEBHOOK: ${{ secrets.WEB_DISCORD_WEBHOOK }}
-          PORTFOLIO_LINK: ${{ secrets.PORTFOLIO_LINK }}
-        run: python ai_os.py
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          SERPAPI_MONTHLY_SEARCH_CAP: ${{ vars.SERPAPI_MONTHLY_SEARCH_CAP }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+          GEMINI_MODEL: gemini-3.8-flash
+          GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-4-hydrogen
+          GEMINI_CLIENT_DATA_ALLOWED: ${{ vars.GEMINI_CLIENT_DATA_ALLOWED }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
+          BUSINESS_POSTAL_ADDRESS: ${{ secrets.BUSINESS_POSTAL_ADDRESS }}
+          OUTREACH_APPROVED_COUNTRIES: ${{ vars.OUTREACH_APPROVED_COUNTRIES }}
+          ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
+        run: python preflight.py
 
-      - name: Save Agency Database
+      - name: Execute Autonomous Sales Cycle
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.mode != 'preflight'
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          SERPAPI_MONTHLY_SEARCH_CAP: ${{ vars.SERPAPI_MONTHLY_SEARCH_CAP }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+          GEMINI_MODEL: gemini-3.8-flash
+          GEMINI_FALLBACK_MODELS: gemini-4-hydrogen
+          GEMINI_CLIENT_DATA_ALLOWED: ${{ vars.GEMINI_CLIENT_DATA_ALLOWED }}
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          BOSS_DISCORD_WEBHOOK: ${{ secrets.BOSS_DISCORD_WEBHOOK }}
+          CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
+          BUSINESS_POSTAL_ADDRESS: ${{ secrets.BUSINESS_POSTAL_ADDRESS }}
+          OUTREACH_APPROVED_COUNTRIES: ${{ vars.OUTREACH_APPROVED_COUNTRIES }}
+          MAX_SENDS_PER_CYCLE: '1'
+          ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
+          AUDIT_MODE: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && secrets.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'schedule' && secrets.ENABLE_AUTONOMOUS_OUTREACH == 'true')) && 'false' || 'true' }}
         run: |
-          git config --global user.name 'AI-OS'
-          git config --global user.email 'os@noreply.github.com'
-          git add leads_db.json || true
-          git commit -m 'Update AI OS DB' || true
-          git push || true
+          if [ -z "$CRM_ENCRYPTION_KEY" ]; then
+            echo "::error::CRM_ENCRYPTION_KEY is required. Add it in GitHub Actions secrets before running the engine."
+            exit 1
+          fi
+          if [ "$AUDIT_MODE" = "false" ]; then
+            if [ "$ENABLE_AUTONOMOUS_OUTREACH" != "true" ]; then
+              echo "::error::ENABLE_AUTONOMOUS_OUTREACH must equal true before any live outreach."
+              exit 1
+            fi
+            for name in GMAIL_USER GMAIL_APP_PASSWORD SERPAPI_API_KEY DISCORD_BOSS_WEBHOOK GEMINI_API_KEY BUSINESS_POSTAL_ADDRESS OUTREACH_APPROVED_COUNTRIES; do
+              eval "value=\$name"
+              if [ -z "$value" ]; then
+                echo "::error::$name is required for production mode."
+                exit 1
+              fi
+            done
+          fi
+          if [ -z "${SERPAPI_API_KEY:-}" ]; then
+            echo "::notice::No search API configured. Existing CRM and inbound email processing will continue; new lead discovery is paused and no leads will be fabricated."
+          fi
+          python ai_os.py
+
+      - name: Send Discord Alert When Cycle Fails
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
+          BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+          import urllib.error
+
+          webhooks = []
+          for name in ("DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD"):
+              value = os.getenv(name, "").strip()
+              if value and value not in webhooks:
+                  webhooks.append(value)
+          if not webhooks:
+              print("Discord failure alert skipped: no webhook is configured.")
+              raise SystemExit(0)
+          payload = {
+              "content": "🚨 Ummehiba Enterprises: autonomous sales cycle FAILED. No success is being reported. Review the GitHub Actions run: " + os.getenv("RUN_URL", "")
+          }
+          for index, webhook in enumerate(webhooks, start=1):
+              request = urllib.request.Request(
+                  webhook,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=8) as response:
+                      if response.status in (200, 204):
+                          print(f"Discord failure alert delivered (HTTP {response.status}).")
+                          raise SystemExit(0)
+                      print(f"Discord failure alert attempt {index} returned HTTP {response.status}.")
+              except urllib.error.HTTPError as exc:
+                  print(f"Discord failure alert attempt {index} rejected (HTTP {exc.code}).")
+              except Exception as exc:
+                  print(f"Discord failure alert attempt {index} failed ({type(exc).__name__}).")
+          print("Discord failure alert could not be delivered through configured fallbacks.")
+          PY
+
+      - name: Save encrypted CRM state for the next cycle
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: agency_memory.enc
+          key: crm-memory-main-${{ github.run_id }}
+
+      # Public metrics are deliberately not pushed from scheduled runs: this avoids
+      # concurrent commits and keeps the workflow token read-only.
+      - name: Upload Encrypted CRM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-crm-memory
+          path: agency_memory.enc
+          if-no-files-found: ignore
+          retention-days: 7

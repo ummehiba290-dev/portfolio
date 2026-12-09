@@ -1,62 +1,238 @@
-# -*- coding: utf-8 -*-
-import os, json, time, urllib.parse
-from playwright.sync_api import sync_playwright
+import html
+import os
+import re
+import urllib.parse
+import urllib.request
+import json
+from typing import List, Dict, Any
 
-SEARCH_QUERIES = [
-    {"city": "Dubai UAE", "query": "dental clinic in dubai"},
-    {"city": "Dubai UAE", "query": "aesthetic clinic in dubai"},
-    {"city": "London UK", "query": "private dental clinic london"},
-    {"city": "New York USA", "query": "med spa new york"},
-    {"city": "Toronto Canada", "query": "chiropractor clinic toronto"}
-]
+from safe_http import safe_urlopen
 
-DB_FILE = "leads_db.json"
+FREE_EMAIL_DOMAINS = {
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "outlook.com",
+    "hotmail.com", "live.com", "icloud.com", "me.com", "aol.com", "proton.me",
+    "protonmail.com", "gmx.com", "mail.com", "yandex.com", "zoho.com",
+}
+FIREWALLED_DOMAINS = {
+    "dentons.com", "whitecase.com", "cliffordchance.com", "freshfields.com",
+    "linklaters.com", "allenandover.com", "lw.com", "skadden.com", "bakerbotts.com"
+}
+EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+MAX_SEARCH_QUERIES = 1
+MAX_DOMAIN_CANDIDATES = 12
 
-def load_db():
-    if os.path.exists(DB_FILE):
+
+def is_business_email_for_domain(email: str, website_domain: str) -> bool:
+    """Accept company-domain mailboxes; reject free webmail and unrelated domains."""
+    if not email or "@" not in email or not website_domain:
+        return False
+    mailbox_domain = email.rsplit("@", 1)[1].strip().lower().rstrip(".")
+    website_domain = website_domain.strip().lower().removeprefix("www.").rstrip(".")
+    if mailbox_domain in FREE_EMAIL_DOMAINS:
+        return False
+    return mailbox_domain == website_domain or mailbox_domain.endswith("." + website_domain)
+
+
+SEARCH_ENDPOINT = "https://serpapi.com/search.json"
+
+
+def extract_actual_domain(url_or_redirect: str) -> str:
+    if not url_or_redirect or not isinstance(url_or_redirect, str):
+        return ""
+    text = url_or_redirect.strip()
+    try:
+        parsed = urllib.parse.urlparse(text if "://" in text else "https://" + text)
+        params = urllib.parse.parse_qs(parsed.query)
+        for key in ("uddg", "q", "url"):
+            if params.get(key):
+                return extract_actual_domain(params[key][0])
+        if parsed.netloc.endswith(("google.com", "bing.com")) and parsed.path.startswith("/url"):
+            for key in ("q", "url"):
+                if params.get(key):
+                    return extract_actual_domain(params[key][0])
+        host = (parsed.hostname or "").lower()
+        return host[4:] if host.startswith("www.") else host
+    except Exception:
+        return ""
+
+
+def is_valid_email_and_mx(email: str, check_dns: bool = True) -> bool:
+    if not email or not isinstance(email, str):
+        return False
+    address = email.strip().lower()
+    if not EMAIL_RE.fullmatch(address) or ".." in address:
+        return False
+    domain = address.rsplit("@", 1)[1]
+    if domain in FIREWALLED_DOMAINS or domain.startswith("example.") or domain.endswith(".invalid"):
+        return False
+    if not check_dns:
+        return True
+    try:
+        import dns.resolver
+        answers = dns.resolver.resolve(domain, "MX", lifetime=4)
+        return len(answers) > 0
+    except Exception:
+        return False
+
+
+def verify_lead_email(email: str, check_mx: bool = True) -> bool:
+    return is_valid_email_and_mx(email, check_dns=check_mx)
+
+
+def _fetch_text(url: str, timeout: int = 5) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"})
+    with safe_urlopen(request, timeout=timeout) as response:
+        if response.status >= 400:
+            return ""
+        return response.read(500000).decode("utf-8", errors="ignore")
+
+
+def _emails_from_site(base_url: str) -> list:
+    found = set()
+    candidates = [base_url, urllib.parse.urljoin(base_url, "/contact")]
+    for url in candidates:
         try:
-            with open(DB_FILE, "r", encoding="utf-8") as f: return json.load(f)
-        except: return []
-    return []
+            body = html.unescape(_fetch_text(url, timeout=5))
+            for address in EMAIL_RE.findall(body):
+                address = address.lower().strip(".,;:()[]{}<>")
+                if not any(x in address for x in ("example.com", "yourdomain", "sentry", "wixpress", "wordpress")):
+                    found.add(address)
+        except Exception:
+            continue
+    return sorted(found)
 
-def save_db(data):
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
-def run_scraper():
-    db = load_db()
-    existing_names = {item.get("name") for item in db}
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-setuid-sandbox"])
-        page = browser.new_page(locale="en-US")
+def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
+    """Read explicit organization country/type from public Schema.org JSON-LD only."""
+    try:
+        page = html.unescape(_fetch_text(base_url, timeout=5))
+    except Exception:
+        return "", ""
+    scripts = re.findall(
+        r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
+        page,
+        flags=re.I | re.S,
+    )
+    countries = []
+    subscriber_type = ""
 
-        for target in SEARCH_QUERIES:
-            city, q = target["city"], target["query"]
-            try:
-                page.goto(f"https://www.google.com/maps/search/{urllib.parse.quote(q)}", timeout=25000)
-                time.sleep(3)
-                cards = page.locator('div[role="article"]').all()
-                for card in cards[:8]:
-                    raw = card.inner_text()
-                    lines = [l.strip() for l in raw.split("\n") if l.strip()]
-                    if not lines: continue
-                    name = lines[0]
-                    if name in existing_names: continue
+    def walk(value):
+        nonlocal subscriber_type
+        if isinstance(value, dict):
+            type_value = value.get("@type", "")
+            type_values = type_value if isinstance(type_value, list) else [type_value]
+            if any(str(item).casefold() == "corporation" for item in type_values):
+                subscriber_type = "corporate"
+            for key, child in value.items():
+                if key == "addressCountry":
+                    if isinstance(child, dict):
+                        child = child.get("name") or child.get("@id") or ""
+                    if isinstance(child, str) and child.strip():
+                        countries.append(child.strip())
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
 
-                    if card.locator('a[aria-label*="website"], a[data-value="Website"]').count() == 0:
-                        existing_names.add(name)
-                        db.append({
-                            "name": name,
-                            "city": city,
-                            "email": None,
-                            "status": "NEW",
-                            "emailed_at": None
-                        })
-            except Exception as e:
-                print(f"Error: {e}")
-        browser.close()
-    save_db(db)
+    for script in scripts:
+        try:
+            walk(json.loads(script))
+        except (ValueError, TypeError):
+            continue
+    country = countries[0] if countries else ""
+    return country, subscriber_type
 
-if __name__ == "__main__":
-    run_scraper()
+
+def get_serpapi_account_info() -> Dict[str, Any]:
+    """Read plan and remaining-search metadata; this account endpoint uses no search credits."""
+    api_key = os.getenv("SERPAPI_API_KEY", "").strip()
+    if not api_key:
+        return {}
+    endpoint = "https://serpapi.com/account.json"
+    params = urllib.parse.urlencode({"api_key": api_key})
+    request = urllib.request.Request(
+        f"{endpoint}?{params}",
+        headers={"User-Agent": "UmmehibaLeadResearch/1.0"},
+    )
+    try:
+        with safe_urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or not payload.get("plan_name"):
+            print("[SERPAPI ACCOUNT] Account information unavailable; search discovery will pause safely.")
+            return {}
+        return {
+            "plan_name": str(payload.get("plan_name", ""))[:80],
+            "searches_per_month": max(0, int(payload.get("searches_per_month", 0) or 0)),
+            "this_month_usage": max(0, int(payload.get("this_month_usage", 0) or 0)),
+            "plan_searches_left": max(0, int(payload.get("plan_searches_left", 0) or 0)),
+            "total_searches_left": max(0, int(payload.get("total_searches_left", 0) or 0)),
+        }
+    except Exception as exc:
+        print(f"[SERPAPI ACCOUNT] Account check failed ({type(exc).__name__}); search discovery will pause safely.")
+        return {}
+
+def discover_verified_leads(query: str = "small businesses needing web development", limit: int = 10) -> List[Dict[str, Any]]:
+    """Discover real public business websites through SerpAPI; never returns fabricated/demo leads."""
+    api_key = os.getenv("SERPAPI_API_KEY", "").strip()
+    if not api_key:
+        print("[LEAD DISCOVERY] SERPAPI_API_KEY missing; no leads fabricated or returned.")
+        return []
+    try:
+        limit = max(1, min(int(limit), 10))
+    except (TypeError, ValueError):
+        limit = 10
+    queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
+    queries = queries[:MAX_SEARCH_QUERIES]
+    results, seen_domains, seen_emails = [], set(), set()
+    for search_query in queries:
+        if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
+            break
+        params = urllib.parse.urlencode({"engine": "google", "q": search_query, "api_key": api_key, "num": 20})
+        request = urllib.request.Request(f"{SEARCH_ENDPOINT}?{params}", headers={"User-Agent": "UmmehibaLeadResearch/1.0"})
+        try:
+            with safe_urlopen(request, timeout=15) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            print(f"[LEAD DISCOVERY ERROR] Search provider request failed ({type(exc).__name__}); request URL and provider response are redacted.")
+            continue
+        for item in payload.get("organic_results", []):
+            if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
+                break
+            link = item.get("link", "")
+            domain = extract_actual_domain(link)
+            if not domain or domain in seen_domains or any(domain == x or domain.endswith("." + x) for x in ("google.com", "bing.com", "facebook.com", "instagram.com", "linkedin.com", "yelp.com", "wikipedia.org")):
+                continue
+            seen_domains.add(domain)
+            base_url = "https://" + domain
+            for address in _emails_from_site(base_url):
+                if (address in seen_emails
+                        or not is_business_email_for_domain(address, domain)
+                        or not is_valid_email_and_mx(address, check_dns=True)):
+                    continue
+                seen_emails.add(address)
+                country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+                results.append({
+                    "business_name": item.get("title", domain).split(" - ")[0][:120],
+                    "domain": domain,
+                    "email": address,
+                    "source_url": link,
+                    "source_title": item.get("title", domain),
+                    "city": "",
+                    "country": country,
+                    "subscriber_type": subscriber_type,
+                    "legitimate_interest_assessed": False,
+                    "consent_evidence": ""
+                })
+                break
+    return results[:limit]
+
+
+class LeadScraper:
+    @staticmethod
+    def discover_verified_leads(query: str = "small businesses needing web development", limit: int = 10):
+        return discover_verified_leads(query, limit)
+
+    @staticmethod
+    def verify_lead_email(email: str, check_mx: bool = True):
+        return verify_lead_email(email, check_mx)

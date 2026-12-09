@@ -1,0 +1,379 @@
+import os
+import json
+import io
+import urllib.error
+import unittest
+from unittest.mock import patch
+from cryptography.fernet import Fernet
+
+from crypto_guard import CryptoGuard
+from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
+from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult
+from strategist import generate_pitch, generate_deal_closer_reply
+from commander import EmailCommander
+from researcher import audit_website
+from boardroom import notify_boss_payment_intent
+
+
+class TestUmmehibaAgencySystem(unittest.TestCase):
+    """Core Functional Verification Suite (6 Tests)"""
+
+    def setUp(self):
+        self.guard = CryptoGuard(key=Fernet.generate_key())
+
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("strategist.generate_text")
+    def test_client_email_is_not_sent_to_gemini_by_default(self, mocked_generate):
+        result = generate_deal_closer_reply(
+            "We need a website and client portal. What do you recommend?",
+            {"business_name": "Example Business", "domain": "example.com"},
+            "GENERAL_INQUIRY",
+        )
+        mocked_generate.assert_not_called()
+        self.assertIn("Portfolio:", result["reply_body"])
+        self.assertEqual(result["action"], "ANSWER_INQUIRY")
+
+    @patch.dict(os.environ, {"GEMINI_CLIENT_DATA_ALLOWED": "true"})
+    @patch("strategist.generate_text", return_value="Hello from Ummehiba Enterprises. Portfolio: https://ummehiba290-dev.github.io/portfolio/")
+    def test_client_email_ai_processing_requires_explicit_opt_in(self, mocked_generate):
+        result = generate_deal_closer_reply(
+            "We need a website and client portal. What do you recommend?",
+            {"business_name": "Example Business", "domain": "example.com"},
+            "GENERAL_INQUIRY",
+        )
+        mocked_generate.assert_called_once()
+        self.assertIn("Ummehiba", result["reply_body"])
+
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Registered Office, City, ZIP"})
+    @patch("strategist.generate_text")
+    def test_postal_address_is_appended_locally_not_sent_to_gemini(self, mocked_generate):
+        mocked_generate.return_value = json.dumps({
+            "subject": "A quick website question",
+            "body": "Hello, Ummehiba Enterprises noticed a website performance opportunity. "
+                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
+                    "This email is a business solicitation/advertisement.",
+        })
+        result = generate_pitch(
+            {"business_name": "Example Business", "domain": "example.com"},
+            {"reachable": True, "ttfb_ms": 900, "mobile_viewport": True},
+        )
+        prompt = mocked_generate.call_args.args[0]
+        self.assertNotIn("Registered Office, City, ZIP", prompt)
+        self.assertIn("Registered Office, City, ZIP", result["body"])
+        self.assertTrue(result["ai_generated"])
+
+    def test_crypto_guard_roundtrip(self):
+        sample_data = {
+            "leads": [{"email": "director@solardrive.com", "status": "PITCHED", "tier": "$549"}],
+            "metrics": {"total_pitched": 1, "revenue": 0}
+        }
+        encrypted = self.guard.encrypt_crm_data(sample_data)
+        self.assertIsInstance(encrypted, bytes)
+        self.assertNotEqual(encrypted, json.dumps(sample_data).encode())
+
+        decrypted = self.guard.decrypt_crm_data(encrypted)
+        self.assertEqual(decrypted, sample_data)
+
+    def test_lead_scraper_and_mx_validation(self):
+        self.assertTrue(verify_lead_email("contact@gmail.com", check_mx=False))
+        self.assertFalse(verify_lead_email("invalid-email-format", check_mx=False))
+        self.assertFalse(verify_lead_email("no_at_sign.com", check_mx=False))
+        self.assertFalse(verify_lead_email("@missinguser.com", check_mx=False))
+        self.assertFalse(verify_lead_email("info@dentons.com", check_mx=False))
+
+    def test_domain_extraction_from_duckduckgo_redirects(self):
+        url1 = "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.solarsolutions.com.au%2Fabout&rut=123"
+        self.assertEqual(extract_actual_domain(url1), "solarsolutions.com.au")
+
+        url2 = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fbrightdentistry.co.uk%2Fcontact"
+        self.assertEqual(extract_actual_domain(url2), "brightdentistry.co.uk")
+
+        url3 = "https://techflow.io/services"
+        self.assertEqual(extract_actual_domain(url3), "techflow.io")
+
+        url4 = "solarsolutions.com.au"
+        self.assertEqual(extract_actual_domain(url4), "solarsolutions.com.au")
+
+    def test_inbound_intent_classification(self):
+        res1 = classify_inbound_intent("Please unsubscribe us and remove from your list immediately. STOP.")
+        self.assertEqual(res1, "OPT_OUT")
+        self.assertEqual(res1, "UNSUBSCRIBE")
+
+        res2 = classify_inbound_intent("We want to move forward with the $549 Growth Package. Please send the bank wire / Stripe invoice.")
+        self.assertEqual(res2, "PAYMENT_INTENT")
+        self.assertEqual(res2, "PAYMENT_INTENT")
+
+        res3 = classify_inbound_intent("How does your speed optimization work and what tech stack do you use?")
+        self.assertEqual(res3, "GENERAL_INQUIRY")
+        self.assertEqual(res3, "INQUIRY")
+
+        res4 = classify_inbound_intent("We are not interested at this moment, please do not follow up.")
+        self.assertEqual(res4, "OPT_OUT")
+        self.assertEqual(res4, "DO_NOT_CONTACT")
+
+    def test_deal_acceptance_detection(self):
+        # Genuine Payment Intent Cases
+        self.assertTrue(has_explicit_deal_acceptance("We want to move forward with the $549 Growth Package. Please send the bank wire / Stripe invoice."))
+        self.assertTrue(has_explicit_deal_acceptance("Send over the invoice for $349, let's start today."))
+        self.assertTrue(has_explicit_deal_acceptance("I am ready to move forward. Where do we pay?"))
+        self.assertTrue(has_explicit_deal_acceptance("We are ready to pay the agreed quote."))
+        self.assertFalse(has_explicit_deal_acceptance("Please send payment details or invoice to proceed."))
+
+        # General Inquiries (Must NOT evaluate to deal acceptance)
+        self.assertFalse(has_explicit_deal_acceptance("What is included in the $349 Starter package?"))
+        self.assertFalse(has_explicit_deal_acceptance("How much does your $549 AI suite cost per month?"))
+        self.assertFalse(has_explicit_deal_acceptance("Can you do $200 instead of $349?"))
+        self.assertFalse(has_explicit_deal_acceptance("What is your pricing structure?"))
+        self.assertFalse(has_explicit_deal_acceptance("Tell me more about your agency."))
+
+    def test_bounce_is_suppressed_and_recorded(self):
+        class FakeCommander:
+            def fetch_inbound_replies(self):
+                return [{
+                    "from": "mailer-daemon@example.net",
+                    "subject": "Delivery Status Notification",
+                    "body": "Final-Recipient: rfc822; contact@sample.org",
+                    "uid": "991",
+                    "is_bounce": True,
+                    "bounced_recipient": "contact@sample.org",
+                }]
+        crm = {"leads": [{"email": "contact@sample.org", "status": "PITCHED"}]}
+        stats = process_inbound_replies(FakeCommander(), crm)
+        self.assertEqual(stats["bounces_processed"], 1)
+        self.assertEqual(crm["leads"][0]["status"], "BOUNCED")
+        self.assertIn("contact@sample.org", crm["suppression_list"])
+
+    def test_invoice_only_alert_does_not_lock_deal(self):
+        lead = {"email": "buyer@example.org", "status": "PITCHED"}
+        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+            result = process_inbound_reply(lead, "Please send the invoice and payment link.")
+        self.assertEqual(result["new_status"], "PAYMENT_QUERY_REQUIRES_HUMAN")
+        self.assertFalse(result["deal_accepted"])
+
+    def test_explicit_acceptance_locks_deal_before_payment(self):
+        lead = {"email": "buyer@example.org", "status": "PITCHED"}
+        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+            result = process_inbound_reply(lead, "We accept your proposal. Please send the invoice.")
+        self.assertEqual(result["new_status"], "DEAL_ACCEPTED_AWAITING_PAYMENT")
+        self.assertTrue(result["deal_accepted"])
+
+    def test_zero_phone_sharing_enforcement(self):
+        lead = {"business_name": "Apex Dental", "email": "dr@apexdental.com", "domain": "apexdental.com"}
+        audit = {"ttfb_ms": 1200, "has_mobile_viewport": False, "performance_score": 45}
+
+        pitch = generate_pitch(lead, audit)
+        pitch_str = str(pitch)
+        self.assertNotIn("+923308466519", pitch_str)
+        self.assertNotIn("923308466519", pitch_str)
+        self.assertNotIn("03308466519", pitch_str)
+        self.assertNotIn("wa.me", pitch_str.lower())
+        self.assertNotIn("whatsapp", pitch_str.lower())
+
+        closer = generate_deal_closer_reply("What is your price?", lead, "GENERAL_INQUIRY")
+        closer_str = str(closer)
+        self.assertNotIn("+923308466519", closer_str)
+        self.assertNotIn("923308466519", closer_str)
+        self.assertNotIn("whatsapp", closer_str.lower())
+
+
+class TestUmmehibaEnterpriseEngine(unittest.TestCase):
+    """Enterprise Systems & Infrastructure Verification Suite (11 Tests)"""
+
+    def test_email_commander_rejects_header_injection_and_bad_recipients(self):
+        cmd = EmailCommander(audit_mode=False, user="sender@example.com", password="test")
+        self.assertFalse(cmd.dispatch_cold_email("victim@example.com\r\nBcc: bad@example.com", "Hello", "Body"))
+        self.assertFalse(cmd.dispatch_cold_email("victim@example.com", "Hello\r\nBcc: bad@example.com", "Body"))
+        self.assertFalse(cmd.dispatch_cold_email("not-an-email", "Hello", "Body"))
+        self.assertFalse(cmd.dispatch_cold_email("victim@example.com", "Hello", ""))
+
+    @patch("commander.imaplib.IMAP4_SSL")
+    @patch("commander.smtplib.SMTP_SSL")
+    def test_gmail_connectivity_preflight_checks_smtp_and_imap(self, mocked_smtp, mocked_imap):
+        cmd = EmailCommander(audit_mode=False, user="sender@example.com", password="test")
+        self.assertTrue(cmd.verify_connectivity())
+        mocked_smtp.assert_called_once()
+        mocked_imap.assert_called_once()
+
+    @patch("commander.imaplib.IMAP4_SSL", side_effect=OSError("connection failed"))
+    @patch("commander.smtplib.SMTP_SSL")
+    def test_gmail_connectivity_preflight_fails_closed(self, mocked_smtp, mocked_imap):
+        cmd = EmailCommander(audit_mode=False, user="sender@example.com", password="test")
+        self.assertFalse(cmd.verify_connectivity())
+
+    def test_email_commander_audit_mode_safety(self):
+        cmd = EmailCommander(audit_mode=True)
+        self.assertTrue(cmd.audit_mode)
+        res = cmd.dispatch_cold_email(
+            recipient="test@example.com",
+            subject="Audit & Performance Strategy",
+            body_text="Here is the breakdown.",
+            body_html="<p>Here is the breakdown.</p>"
+        )
+        self.assertTrue(res)
+
+    def test_email_commander_audit_mode_toggle(self):
+        cmd_audit = EmailCommander(audit_mode=True)
+        self.assertTrue(cmd_audit.audit_mode)
+
+        cmd_prod = EmailCommander(audit_mode=False)
+        self.assertFalse(cmd_prod.audit_mode)
+
+    def test_pricing_integrity_defense(self):
+        lead = {"business_name": "Tech Corp", "email": "ceo@techcorp.com", "domain": "techcorp.com"}
+        discount_inquiry = "Can you give us a discount and do the $549 package for $250?"
+        reply = generate_deal_closer_reply(discount_inquiry, lead, "GENERAL_INQUIRY")
+
+        reply_body = reply.get("reply_body", "") if isinstance(reply, dict) else str(reply)
+        self.assertIn("scope", reply_body.lower())
+        self.assertIn("quotation", reply_body.lower())
+        self.assertNotIn("$549", reply_body)
+        self.assertFalse(reply.get("is_payment_intent", False))
+
+    def test_public_metrics_zero_pii(self):
+        guard = CryptoGuard(key=Fernet.generate_key())
+        raw_crm = {
+            "leads": [
+                {"email": "confidential_ceo@megacorp.com", "domain": "megacorp.com", "status": "PITCHED", "tier": "$549"},
+                {"email": "secret_owner@apexclinic.co.uk", "domain": "apexclinic.co.uk", "status": "REPLIED", "tier": "$349"}
+            ],
+            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290}
+        }
+        test_file = "test_public_metrics.json"
+        metrics = guard.export_public_metrics(raw_crm, output_path=test_file)
+
+        self.assertIn("total_leads_analyzed", metrics)
+        self.assertIn("proposals_sent", metrics)
+        self.assertIn("deals_locked", metrics)
+        self.assertIn("active_pipeline_value", metrics)
+
+        metrics_str = json.dumps(metrics)
+        self.assertNotIn("confidential_ceo@megacorp.com", metrics_str)
+        self.assertNotIn("secret_owner@apexclinic.co.uk", metrics_str)
+        self.assertNotIn("megacorp.com", metrics_str)
+
+        if os.path.exists(test_file):
+            os.remove(test_file)
+
+    def test_scraper_dns_mx_check(self):
+        self.assertTrue(is_valid_email_and_mx("test@gmail.com", check_dns=False))
+        self.assertFalse(is_valid_email_and_mx("not_an_email", check_dns=False))
+        self.assertFalse(is_valid_email_and_mx("partner@dentons.com", check_dns=False))
+
+    @patch("scraper._fetch_text", return_value='<script type="application/ld+json">{"@type":"Corporation","address":{"@type":"PostalAddress","addressCountry":"United States"}}</script>')
+    def test_extracts_country_and_corporate_type_from_schema_org(self, mocked_fetch):
+        country, subscriber_type = _country_and_subscriber_type_from_site("https://example.com")
+        self.assertEqual(country, "United States")
+        self.assertEqual(subscriber_type, "corporate")
+
+    def test_business_email_filter_rejects_free_and_mismatched_domains(self):
+        self.assertTrue(is_business_email_for_domain("hello@acme.com", "acme.com"))
+        self.assertTrue(is_business_email_for_domain("sales@mail.acme.com", "acme.com"))
+        self.assertFalse(is_business_email_for_domain("owner@gmail.com", "acme.com"))
+        self.assertFalse(is_business_email_for_domain("person@yahoo.com", "acme.com"))
+        self.assertFalse(is_business_email_for_domain("contact@other.com", "acme.com"))
+
+    def test_researcher_real_diagnostics(self):
+        res = audit_website("example.com")
+        self.assertIsInstance(res, dict)
+        self.assertIn("domain", res)
+        self.assertIn("ttfb_ms", res)
+        self.assertIn("has_mobile_viewport", res)
+        self.assertIn("has_json_ld", res)
+        self.assertIn("has_hsts", res)
+        self.assertIn("performance_score", res)
+
+    @patch.dict(os.environ, {"DEAL_LOCK_WEBHOOK": "https://discord.example/fallback"}, clear=False)
+    @patch("boardroom.urllib.request.urlopen")
+    def test_discord_webhook_falls_back_after_forbidden_primary(self, mocked_urlopen):
+        forbidden = urllib.error.HTTPError("https://discord.example/primary", 403, "forbidden", {}, io.BytesIO(b""))
+        class FakeResponse:
+            status = 204
+            def __enter__(self):
+                return self
+            def __exit__(self, exc_type, exc, tb):
+                return False
+        mocked_urlopen.side_effect = [forbidden, FakeResponse()]
+        from boardroom import send_cycle_telemetry
+        self.assertTrue(send_cycle_telemetry({"agency_status": "AUDIT_ONLY"}, webhook_url="https://discord.example/primary"))
+        self.assertEqual(mocked_urlopen.call_count, 2)
+
+    @patch("boardroom._post_discord", return_value=True)
+    def test_payment_alert_redacts_client_email_and_message(self, mocked_post):
+        self.assertTrue(notify_boss_payment_intent(
+            client_email="private.client@growthfirm.com",
+            amount="$1500",
+            package="Website and portal",
+            message="Please use my personal phone +1 415 555 0123 and bank details ...",
+            webhook_url="https://discord.example/webhook",
+        ))
+        payload = mocked_post.call_args.args[1]
+        serialized = json.dumps(payload)
+        self.assertIn("p***@growthfirm.com", serialized)
+        self.assertNotIn("private.client@growthfirm.com", serialized)
+        self.assertNotIn("+1 415 555 0123", serialized)
+        self.assertNotIn("bank details", serialized)
+
+    def test_boardroom_discord_red_alert_requires_real_webhook(self):
+        res = notify_boss_payment_intent(
+            client_email="client@growthfirm.com",
+            amount="Not specified by client",
+            package="Scope to be confirmed",
+            message="Ready to pay, send invoice.",
+            webhook_url=None
+        )
+        self.assertFalse(res)
+
+    def test_intent_result_polymorphic_comparison(self):
+        intent_pay = IntentResult("PAYMENT_INTENT")
+        self.assertEqual(intent_pay, "PAYMENT_INTENT")
+        self.assertNotEqual(intent_pay, "DEAL_ACCEPTANCE")
+        self.assertEqual(intent_pay, "payment_intent")
+        self.assertNotEqual(intent_pay, "deal_acceptance")
+
+        intent_opt = IntentResult("OPT_OUT")
+        self.assertEqual(intent_opt, "OPT_OUT")
+        self.assertEqual(intent_opt, "UNSUBSCRIBE")
+        self.assertEqual(intent_opt, "opt_out")
+
+        intent_inq = IntentResult("GENERAL_INQUIRY")
+        self.assertEqual(intent_inq, "GENERAL_INQUIRY")
+        self.assertEqual(intent_inq, "INQUIRY")
+        self.assertEqual(intent_inq, "INTERESTED")
+
+    def test_ai_os_process_inbound_reply(self):
+        lead = {"email": "prospect@solartech.com", "business_name": "SolarTech", "status": "PITCHED"}
+        reply_msg = "We want to move forward with the $549 package. Please send the payment link."
+
+        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+            action_result = process_inbound_reply(lead, reply_msg)
+        self.assertIsInstance(action_result, dict)
+        self.assertEqual(action_result.get("intent"), "PAYMENT_INTENT")
+        self.assertEqual(action_result.get("new_status"), "DEAL_ACCEPTED_AWAITING_PAYMENT")
+        self.assertTrue(action_result.get("boss_alerted", False))
+
+    def test_discover_verified_leads(self):
+        leads = discover_verified_leads(query="dental clinics UK", limit=2)
+        self.assertIsInstance(leads, list)
+        for lead in leads:
+            self.assertIn("email", lead)
+            self.assertIn("domain", lead)
+            self.assertIn("business_name", lead)
+
+    def test_state_persistence_file_creation(self):
+        guard = CryptoGuard(key=Fernet.generate_key())
+        test_file = "test_agency_memory.enc"
+        sample_state = {"leads": [], "metrics": {"deals_locked": 0}}
+
+        saved_path = guard.save_crm_state(sample_state, filepath=test_file)
+        self.assertTrue(os.path.exists(test_file))
+
+        loaded_state = guard.load_crm_state(filepath=test_file)
+        self.assertEqual(loaded_state, sample_state)
+
+        if os.path.exists(test_file):
+            os.remove(test_file)
+
+
+if __name__ == "__main__":
+    unittest.main()

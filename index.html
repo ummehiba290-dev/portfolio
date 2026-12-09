@@ -2,63 +2,66 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UMMEHIBA TECH | AI Automation & Web Agency</title>
+<meta name="description" content="Ummehiba Tech builds modern websites, custom software and AI business automation.">
+<title>Ummehiba Tech | Websites & AI Automation</title>
 <style>
-body{font-family:'Segoe UI',Arial,sans-serif;background:#090d16;color:#fff;margin:0;padding:0;text-align:center}
-.hero{padding:60px 20px;background:linear-gradient(135deg,#1e1b4b,#3b0764);border-bottom:2px solid #7c3aed}
-h1{font-size:36px;margin:0 0 10px} p{color:#cbd5e1;font-size:17px;max-width:650px;margin:0 auto 20px}
-.grid{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:40px 20px;max-width:1100px;margin:auto}
-.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:25px;width:300px;text-align:left}
-.card.pop{border:2px solid #a855f7;box-shadow:0 0 20px rgba(168,85,247,0.3)}
-.price{font-size:28px;font-weight:bold;color:#38bdf8;margin:10px 0}
-.demo-box{max-width:500px;margin:20px auto 50px;background:#1e293b;border:2px solid #38bdf8;border-radius:14px;padding:20px;text-align:left}
+:root{color-scheme:dark}*{box-sizing:border-box}body{font-family:Segoe UI,Arial,sans-serif;background:#090d16;color:#fff;margin:0;text-align:center}
+.hero{padding:64px 20px;background:linear-gradient(135deg,#1e1b4b,#3b0764);border-bottom:2px solid #7c3aed}
+h1{font-size:clamp(30px,5vw,42px);margin:0 0 12px}p{color:#cbd5e1;font-size:16px;line-height:1.6;max-width:700px;margin:0 auto 20px}
+.grid{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:36px 20px;max-width:1100px;margin:auto}
+.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:25px;width:min(300px,100%);text-align:left}
+.card.pop{border:2px solid #a855f7}.price{font-size:27px;font-weight:bold;color:#38bdf8;margin:10px 0}
+.demo-box{max-width:560px;margin:20px auto 50px;background:#1e293b;border:1px solid #38bdf8;border-radius:14px;padding:20px;text-align:left}
 #chatlog{height:180px;overflow-y:auto;background:#0f172a;padding:12px;border-radius:8px;margin-bottom:10px;font-size:14px}
-input{width:72%;padding:10px;border-radius:6px;border:none} button{width:24%;padding:10px;background:#38bdf8;color:#000;font-weight:bold;border:none;border-radius:6px;cursor:pointer}
+input{width:72%;padding:11px;border-radius:6px;border:0}button{width:25%;padding:11px;background:#38bdf8;color:#000;font-weight:bold;border:0;border-radius:6px;cursor:pointer}
+.note{font-size:12px;color:#9aa4bd;margin-top:10px}
 </style>
 </head>
 <body>
-<div class="hero">
-  <h1>⚡ UMMEHIBA TECH</h1>
-  <p>We Build High-Converting Websites + 24/7 AI Receptionists That Auto-Book Clients While You Sleep.</p>
-</div>
-
-<h2 style="margin-top:40px">🤖 Test Our Live Clinic/Business AI Receptionist Below!</h2>
-<p>Type a question like: <i>"What is teeth whitening price?"</i> or <i>"Book appointment tomorrow"</i></p>
-<div class="demo-box">
-  <div id="chatlog"><div><b>🤖 AI Receptionist:</b> Welcome! How can I help you book an appointment today?</div></div>
-  <input id="msg" placeholder="Ask about prices, timings, or booking..."><button onclick="send()">Test AI</button>
-</div>
-
-<h2>💼 Transparent Agency Packages (4-Day Delivery)</h2>
+<header class="hero">
+<h1>UMMEHIBA TECH</h1>
+<p>Modern websites, custom software and practical AI automation for growing businesses.</p>
+</header>
+<h2 style="margin-top:40px">Explore our services</h2>
 <div class="grid">
-  <div class="card">
-    <h3>🌐 Modern Business Website</h3>
-    <div class="price">$349</div>
-    <p>• 5-Page Mobile-First Design<br>• 1-Click WhatsApp Booking<br>• Google Maps SEO Setup<br>• Delivered in 4 Days</p>
-  </div>
-  <div class="card pop">
-    <h3>👑 Website + 24/7 AI Agent (Best Seller)</h3>
-    <div class="price">$549</div>
-    <p>• Complete Modern Website<br>• 24/7 AI Chatbot Receptionist<br>• Auto Price & Appointment Booking<br>• 30 Days Free Care</p>
-  </div>
-  <div class="card">
-    <h3>🛒 Full E-Commerce / Custom Software</h3>
-    <div class="price">$897</div>
-    <p>• Full Online Store / Web App<br>• Payment Gateway Integration<br>• Admin Dashboard + AI Support<br>• Monthly Care: $59/mo</p>
-  </div>
+<section class="card"><h3>Business Websites</h3><div class="price">From $349</div><p>Responsive design, clear calls to action, contact forms and WhatsApp integration.</p></section>
+<section class="card pop"><h3>Website + AI Assistant</h3><div class="price">From $549</div><p>A business website with a tailored AI assistant. Integrations and booking actions depend on approved scope.</p></section>
+<section class="card"><h3>Custom Platforms</h3><div class="price">Custom quote</div><p>E-commerce, client portals, dashboards, APIs and bespoke automation.</p></section>
 </div>
-
+<h2>AI assistant interface demo</h2>
+<p>This is a front-end demonstration only. It does not connect to a live business, make bookings, or collect customer data.</p>
+<div class="demo-box">
+<div id="chatlog" aria-live="polite"><div><b>Demo assistant:</b> Hello! Ask about our website and automation services.</div></div>
+<label for="msg">Your question</label><br><br>
+<input id="msg" maxlength="500" placeholder="Ask about services..." autocomplete="off">
+<button id="sendBtn" type="button">Send</button>
+<div class="note">Do not enter passwords, payment details or sensitive personal information.</div>
+</div>
 <script>
-function send(){
-  let i=document.getElementById('msg'), q=i.value.trim(); if(!q)return;
-  let log=document.getElementById('chatlog');
-  log.innerHTML+=`<div style="margin:6px 0;color:#38bdf8"><b>You:</b> ${q}</div>`;
-  let s=q.toLowerCase(), r="We offer full services! Would you like me to lock an appointment slot for you tomorrow? Please share your name & phone.";
-  if(s.includes("price")||s.includes("cost")||s.includes("whitening")) r="Our Consultation is $50 and Teeth Whitening is $199. Shall I book a slot for you today or tomorrow?";
-  if(s.includes("book")||s.includes("tomorrow")||s.includes("time")) r="Awesome! We have 11:00 AM and 4:00 PM open tomorrow. Reply with your WhatsApp number and I'll confirm your booking instantly!";
-  setTimeout(()=>{log.innerHTML+=`<div style="margin:6px 0;color:#a7f3d0"><b>🤖 AI Receptionist:</b> ${r}</div>`;log.scrollTop=log.scrollHeight;},400);
-  i.value="";
-}
+(function(){
+ const input=document.getElementById('msg');
+ const log=document.getElementById('chatlog');
+ function addMessage(label,text,kind){
+   const row=document.createElement('div');
+   row.style.margin='6px 0';
+   if(kind) row.style.color=kind;
+   const strong=document.createElement('b');
+   strong.textContent=label+': ';
+   const body=document.createTextNode(text);
+   row.append(strong,body);
+   log.appendChild(row);
+   log.scrollTop=log.scrollHeight;
+ }
+ function send(){
+   const question=input.value.trim();
+   if(!question)return;
+   addMessage('You',question,'#38bdf8');
+   addMessage('Demo assistant','Thanks for your question. Our team can discuss website development, custom software and AI automation. Contact us through the business contact details shared with you.','#a7f3d0');
+   input.value='';
+ }
+ document.getElementById('sendBtn').addEventListener('click',send);
+ input.addEventListener('keydown',event=>{if(event.key==='Enter')send();});
+})();
 </script>
 </body>
 </html>

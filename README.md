@@ -1,1 +1,73 @@
-# portfolio
+# Ummehiba Enterprises — Autonomous B2B Sales Engine
+
+A controlled B2B lead-research and outreach workflow for Ummehiba Enterprises.
+
+## Current capabilities
+
+- Uses SerpApi Google Search results to discover public business websites across rotating markets and sectors.
+- Uses SerpApi's dedicated Upwork Jobs API plus rotating public Google-indexed searches for Freelancer, LinkedIn public posts, X public posts, Reddit, PeoplePerHour, Guru, and Contra; new signals are saved for human review only.
+- Extracts publicly listed company-domain email addresses and checks domain MX records.
+- Reads public Schema.org business country/type data where available.
+- Runs limited website diagnostics: response time to first byte, mobile viewport, JSON-LD, and HSTS.
+- Uses the Gemini Interactions API for evidence-based outreach copy, with bounded retries and multiple model fallbacks.
+- Uses Gmail SMTP/IMAP for outbound messages and inbound reply processing.
+- Stores CRM state encrypted with Fernet; GitHub Actions cache and a short-lived encrypted artifact preserve state between runs.
+- Sends cycle and payment-stage alerts to Discord, with configured webhook fallbacks.
+
+## Safety controls
+
+- The scheduled workflow remains in audit mode unless the repository secret `ENABLE_AUTONOMOUS_OUTREACH` is explicitly set to `true`.
+- SerpApi usage is capped at 240 searches per month by default; lead searches run every other cycle and platform search runs once on the first cycle, then every sixth cycle. The account's remaining quota is checked through SerpApi's no-credit Account API, and the engine cap is stored in encrypted CRM state.
+- Audit mode never sends first-contact emails or records simulated messages as real sends.
+- Production sends are limited to one first-contact email per cycle and six attempts in a rolling 24-hour period.
+- Duplicate email/domain attempts, bounces, and opt-outs are suppressed.
+- Website crawling rejects non-public IP addresses, local hosts, unsafe ports, and unsafe redirects.
+- Email recipient and subject headers are validated to prevent header injection.
+- Gemini failure never causes a generic or unverified AI email to be sent. Interactions use `store: false`; client email contents are not sent to Gemini unless the explicit `GEMINI_CLIENT_DATA_ALLOWED` variable is enabled.
+- Country compliance is fail-closed. A business country must be found in its public structured data and included in the operator-approved country allowlist.
+- A valid business postal address is required before production mode can start.
+- Canada requires recorded consent evidence. UK outreach requires corporate-subscriber verification and a recorded legitimate-interests assessment.
+- Payment, invoice, bank details, final scope, and contract decisions remain human-controlled.
+
+## GitHub Actions modes
+
+Pushes to `main` run tests only; they do not start the sales cycle. Scheduled runs and explicit manual dispatch are the only sales-engine triggers.
+
+Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
+
+- **audit** — runs the scheduled-style audit cycle; no cold email is sent.
+- **preflight** — runs credential/provider checks without sending any email. It verifies Gmail SMTP/IMAP authentication, Gemini response, SerpApi access, encrypted CRM readability, and required compliance configuration.
+- **production** — only enters live mode when `ENABLE_AUTONOMOUS_OUTREACH=true` and all production preflight requirements are present. Do not select this until the no-send preflight and market legal review are complete.
+
+## Required GitHub Actions configuration
+
+### Secrets
+
+- `GMAIL_USER`
+- `GMAIL_APP_PASSWORD`
+- `SERPAPI_API_KEY`
+- `GEMINI_API_KEY` or `GEMINI_KEY`
+- `CRM_ENCRYPTION_KEY`
+- `DISCORD_BOSS_WEBHOOK` (fallbacks: `DEAL_LOCK_WEBHOOK`, `BOSS_DISCORD`)
+- `BUSINESS_POSTAL_ADDRESS` — a valid business mailing address; do not use a private home address unless intentionally chosen and legally appropriate.
+- `ENABLE_AUTONOMOUS_OUTREACH` — keep `false` until explicitly approved.
+
+### Actions variable
+
+- `OUTREACH_APPROVED_COUNTRIES` — comma-separated markets reviewed and approved by the operator after checking the laws that apply to each recipient country. Do not add a country merely because its businesses appear in search results.
+- `SERPAPI_MONTHLY_SEARCH_CAP` — optional monthly request budget; defaults to `240`. Only raise it if the SerpApi plan allows the higher volume.
+- `GEMINI_CLIENT_DATA_ALLOWED` — optional Actions variable; defaults to `false`. Client email contents stay out of Gemini and use a deterministic safe reply unless you explicitly accept the data-handling terms for sending client messages to Gemini and set this to `true`. `store: false` does not override provider-tier data-use terms; verify them before enabling.
+
+## Important limitations
+
+- Upwork discovery uses SerpApi's Upwork Jobs API; the other platform sources use public Google-indexed results, not direct platform APIs. The engine does not access private/login-only content or submit proposals/DMs automatically. Each opportunity must be reviewed and actioned manually on its platform.
+- MX validation confirms that a domain advertises mail exchange; it does not prove a specific mailbox exists or that the recipient consented to marketing.
+- Country detection depends on public structured data and may be missing. Such leads are skipped for live outreach.
+- The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit.
+- A successful GitHub Actions run confirms the workflow completed; it does not mean an email was sent, a client replied, or a deal was won. Only verified CRM send records count as sends.
+
+## Local tests
+
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```

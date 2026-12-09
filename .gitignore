@@ -1,0 +1,58 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+secrets/
+credentials/
+
+# Private CRM, lead imports, and runtime data
+agency_memory.enc
+*.enc
+*.csv
+*.sqlite
+*.db
+*.log
+logs/
+data/private/
+exports/private/
+
+# Python and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+test_*.json
+
+# Local tooling
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Legacy public CRM/lead files (never commit these again)
+agency_memory.json
+leads_db.json
+contacted_history.json
+public_metrics.json
+leads.json
+contacted_leads.json
+crm_pipeline.json
+crm_state.json
+crm_data.json
+leads_history.json
+inbound_cache.json
+
+# Local agent state; do not publish generated operational records
+tasks.json
+outbound_tracker.json
+replied_threads.json
+sent_history.json

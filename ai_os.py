@@ -1,180 +1,496 @@
-# -*- coding: utf-8 -*-
-import os, json, re, smtplib, imaplib, email, time, requests
-from email.mime.text import MIMEText
-from datetime import datetime
+import os
+import re
+import hashlib
+from datetime import datetime, timezone, timedelta
+from typing import Dict, Any, Optional
 
-GMAIL_USER = os.environ.get("GMAIL_USER", "")
-GMAIL_PASS = os.environ.get("GMAIL_APP_PASSWORD", "")
-GEMINI_KEY = os.environ.get("GEMINI_KEY", "")
-WEB_DISCORD = os.environ.get("WEB_DISCORD_WEBHOOK", "")
-PORTFOLIO_LINK = os.environ.get("PORTFOLIO_LINK", "")
-DB_FILE = "leads_db.json"
+from crypto_guard import CryptoGuard
+from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info
+from researcher import audit_website
+from strategist import generate_pitch, generate_deal_closer_reply
+from commander import EmailCommander
+from boardroom import notify_boss_payment_intent, send_cycle_telemetry
+from compliance import check_outreach_compliance
+from platform_hunter import discover_platform_opportunities
 
-PRICING = "Business Website: $349 | Website + 24/7 AI Receptionist (Best Seller): $549 | E-Commerce / Custom App: $897"
 
-def load_db():
-    if os.path.exists(DB_FILE):
-        try:
-            with open(DB_FILE, "r", encoding="utf-8") as f: return json.load(f)
-        except: return []
-    return []
+class IntentResult(str):
+    """String intent result with legacy comparison aliases for existing integrations."""
+    def __new__(cls, value: str, confidence: float = 1.0, raw_data: Optional[dict] = None):
+        obj = str.__new__(cls, value)
+        obj.confidence = confidence
+        obj.raw_data = raw_data or {}
+        return obj
 
-def save_db(data):
-    with open(DB_FILE, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, str):
+            return False
+        left = str(self).upper().strip().replace(" ", "_").replace("-", "_")
+        right = str(other).upper().strip().replace(" ", "_").replace("-", "_")
+        aliases = [
+            {"PAYMENT_INTENT", "PAYMENT_QUERY", "PAYMENT_READY", "READY_TO_PAY", "INVOICE_REQUEST"},
+            {"DEAL_ACCEPTANCE", "DEAL_ACCEPTED", "DEAL_WON"},
+            {"OPT_OUT", "UNSUBSCRIBE", "STOP", "REMOVE", "DO_NOT_CONTACT"},
+            {"GENERAL_INQUIRY", "INQUIRY", "INTERESTED", "QUESTION", "INFO_REQUEST", "PRICING_INQUIRY"},
+            {"NOT_INTERESTED", "OBJECTION", "REJECT", "NO_THANKS", "DECLINED"},
+        ]
+        return left == right or any(left in group and right in group for group in aliases)
 
-def send_discord(embed, ping=False):
-    if not WEB_DISCORD.startswith("http"): return
-    payload = {"embeds": [embed]}
-    if ping: payload["content"] = "@everyone 🚨 **DEAL CLOSED! CLIENT IS READY TO PAY — SEND YOUR ACCOUNT!**"
-    try: requests.post(WEB_DISCORD, json=payload, timeout=10)
-    except Exception as e: print(e)
+    def __ne__(self, other: Any) -> bool:
+        return not self.__eq__(other)
 
-def find_email_online(name, city):
+    def __hash__(self) -> int:
+        return hash(str(self).upper().strip().replace(" ", "_").replace("-", "_"))
+
+
+def has_explicit_deal_acceptance(text: str, body: Optional[str] = None) -> bool:
+    """True only when a prospect clearly agrees to proceed, not for invoice questions alone."""
+    if body is not None:
+        text = body
+    if not isinstance(text, str) or not text.strip():
+        return False
+    lower = text.lower()
+    if any(x in lower for x in ("what is included", "how much", "what's the price", "what is your pricing", "any discount", "can you do $", "could you reduce")):
+        return False
+    patterns = (
+        r"\bwe accept (your |the )?(proposal|offer|quote|package)\b",
+        r"\bwe agree to (the )?(proposal|scope|terms|quote)\b",
+        r"\b(we|i) (want|would like) to move forward\b",
+        r"\b(ready|happy) to (proceed|start|move forward|hire you)\b",
+        r"\blet'?s (start|proceed|do it|move forward)\b",
+        r"\bplease proceed\b",
+        r"\bgo ahead with (the )?(project|proposal|package|scope)\b",
+        r"\bconfirmed,? let's start\b",
+        r"\b(ready|happy) to pay\b",
+    )
+    return any(re.search(pattern, lower) for pattern in patterns)
+
+
+def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body: Optional[str] = None) -> IntentResult:
+    if body is not None:
+        reply_text = body
+    elif subject is not None:
+        reply_text = subject
+    if not isinstance(reply_text, str) or not reply_text.strip():
+        return IntentResult("GENERAL_INQUIRY")
+    lower = reply_text.lower().strip()
+
+    opt_out = (
+        "unsubscribe", "opt out", "opt-out", "remove me", "remove us",
+        "do not email", "don't email", "stop emailing", "stop contacting",
+        "take me off", "do not contact", "don't contact", "do not follow up", "don't follow up", "no further emails",
+    )
+    if any(term in lower for term in opt_out):
+        return IntentResult("OPT_OUT")
+
+    objections = (
+        "not interested", "no thanks", "no thank you", "pass on this",
+        "not looking", "not at this time", "not right now", "too expensive",
+        "too costly", "outside our budget", "over our budget",
+    )
+    if any(term in lower for term in objections):
+        return IntentResult("NOT_INTERESTED")
+
+    payment_terms = (
+        "send the invoice", "send invoice", "payment link", "payment details",
+        "bank details", "wire details", "where do we pay", "how can we pay",
+        "ready to pay", "pay the deposit", "payment method",
+    )
+    if has_explicit_deal_acceptance(reply_text) or any(term in lower for term in payment_terms):
+        return IntentResult("PAYMENT_INTENT")
+
+    proposal_terms = ("pricing and scope", "scope and pricing", "proposal", "formal quote", "project estimate")
+    if any(term in lower for term in proposal_terms):
+        return IntentResult("PROPOSAL_REQUEST")
+    return IntentResult("GENERAL_INQUIRY")
+
+
+def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
+    intent = classify_inbound_intent(reply_text)
+    if intent == "PAYMENT_INTENT":
+        # A payment/invoice question is not automatically an accepted deal.
+        deal_accepted = has_explicit_deal_acceptance(reply_text)
+        alerted = notify_boss_payment_intent(
+            client_email=lead.get("email", "unknown"),
+            amount="Not specified by client",
+            package="Scope and price require human confirmation",
+            message=reply_text,
+        )
+        return {
+            "intent": intent,
+            "deal_accepted": deal_accepted,
+            "new_status": "DEAL_ACCEPTED_AWAITING_PAYMENT" if deal_accepted else "PAYMENT_QUERY_REQUIRES_HUMAN",
+            "boss_alerted": alerted,
+            "action": "BOSS_RED_ALERT" if alerted else "BOSS_ALERT_DELIVERY_FAILED",
+        }
+    if intent == "OPT_OUT":
+        return {"intent": intent, "new_status": "OPTED_OUT", "boss_alerted": False, "action": "SUPPRESS"}
+    if intent == "NOT_INTERESTED":
+        return {"intent": intent, "new_status": "DECLINED", "boss_alerted": False, "action": "ARCHIVE"}
+    closer_reply = generate_deal_closer_reply(reply_text, lead, intent)
+    return {
+        "intent": intent,
+        "new_status": "REPLIED",
+        "boss_alerted": False,
+        "closer_reply": closer_reply,
+        "action": "DRAFT_REPLY",
+    }
+
+
+def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[str, Any]:
+    raw_replies = commander.fetch_inbound_replies()
+    processed_ids = set(crm_data.setdefault("processed_reply_ids", []))
+    leads_by_email = {lead.get("email", "").lower(): lead for lead in crm_data.get("leads", [])}
+    processed_count = 0
+    duplicate_count = 0
+    auto_replies_sent = 0
+    bounce_count = 0
+    for item in raw_replies:
+        stable_id = item.get("uid") or hashlib.sha256(
+            (item.get("from", "") + item.get("subject", "") + item.get("body", "")).encode()
+        ).hexdigest()
+        if stable_id in processed_ids:
+            duplicate_count += 1
+            continue
+
+        if item.get("is_bounce"):
+            recipient = str(item.get("bounced_recipient", "")).strip().lower()
+            bounced_lead = leads_by_email.get(recipient)
+            if bounced_lead:
+                bounced_lead["status"] = "BOUNCED"
+                bounced_lead["last_updated"] = datetime.now(timezone.utc).isoformat()
+                suppression = crm_data.setdefault("suppression_list", [])
+                if recipient and recipient not in {str(value).lower() for value in suppression}:
+                    suppression.append(recipient)
+                bounce_count += 1
+            processed_ids.add(stable_id)
+            continue
+
+        sender = item.get("from", "").lower().strip()
+        lead = leads_by_email.get(sender)
+        if not lead:
+            continue
+        body = item.get("body", "")
+        result = process_inbound_reply(lead, body)
+        lead["status"] = result["new_status"]
+        if result["new_status"] == "OPTED_OUT":
+            suppressed = crm_data.setdefault("suppression_list", [])
+            opted_out_email = lead.get("email", "").strip().lower()
+            if opted_out_email and opted_out_email not in {str(x).lower() for x in suppressed}:
+                suppressed.append(opted_out_email)
+        lead["last_reply"] = body[:500]
+        lead["last_updated"] = datetime.now(timezone.utc).isoformat()
+        lead["last_intent"] = str(result["intent"])
+        processed_ids.add(stable_id)
+        processed_count += 1
+        # Continue the sales conversation automatically; payment actions remain human-only.
+        if result.get("closer_reply") and result["new_status"] == "REPLIED":
+            reply_body = result["closer_reply"].get("reply_body", "")
+            subject = item.get("subject", "").strip()
+            if reply_body:
+                if commander.send_email(sender, subject if subject.lower().startswith("re:") else "Re: " + subject, reply_body):
+                    auto_replies_sent += 1
+    crm_data["processed_reply_ids"] = list(processed_ids)[-5000:]
+    return {"replies_processed": processed_count, "duplicates_skipped": duplicate_count, "auto_replies_sent": auto_replies_sent, "bounces_processed": bounce_count}
+
+
+def run_agency_cycle() -> Dict[str, Any]:
+    cycle_started_at = datetime.now(timezone.utc).isoformat()
+    print("=" * 60)
+    print("UMMEHIBA ENTERPRISES — AUTONOMOUS SALES CYCLE")
+    print("=" * 60)
+
+    guard = CryptoGuard()
+    crm_state = guard.load_crm_state()
+    commander = EmailCommander()
+    if not commander.audit_mode and not commander.verify_connectivity():
+        raise RuntimeError("Gmail SMTP/IMAP preflight failed; live outreach blocked before any email dispatch.")
+    inbound_stats = process_inbound_replies(commander, crm_state)
+    print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
+
+    # SerpApi has a bounded monthly allowance. Reserve a margin for the no-send
+    # preflight and manual checks; default to 240 searches/month (below the public
+    # 250-search free allowance). One lead query runs every other cycle; one
+    # platform query runs on the first cycle, then every sixth cycle.
+    search_key_present = bool(os.getenv("SERPAPI_API_KEY", "").strip())
+    month_key = datetime.now(timezone.utc).strftime("%Y-%m")
+    monthly_usage = crm_state.setdefault("serpapi_monthly_usage", {})
     try:
-        q = f'"{name}" {city} email'
-        r = requests.get(f"https://www.bing.com/search?q={requests.utils.quote(q)}", headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
-        found = re.findall(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', r.text)
-        for e in found:
-            el = e.lower()
-            if not any(bad in el for bad in ["example", "sentry", "bing", "microsoft", "wix", "google", ".png", ".jpg"]):
-                return e
-    except: pass
-    return None
-
-def send_email(to_addr, subj, body):
-    msg = MIMEText(body)
-    msg["From"] = f"UMMEHIBA TECH <{GMAIL_USER}>"
-    msg["To"] = to_addr
-    msg["Subject"] = subj
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-        s.login(GMAIL_USER, GMAIL_PASS)
-        s.send_message(msg)
-
-def ai_sales_brain(client_msg):
-    fallback = ("QUESTION", "Client ne sawal pucha hai.", f"Thank you for reaching out!\n\nYou can test our Live Interactive AI Receptionist and view our packages right here: {PORTFOLIO_LINK}\n\nOur packages:\n• Modern Business Website: $349\n• Website + 24/7 AI Booking Agent: $549 (Most Popular)\n• Custom E-Commerce/Software: $897\n\nWhich package would you like us to set up for your business? Reply to let me know!")
-    if not GEMINI_KEY: return fallback
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
-    prompt = f"""You are the Autonomous AI Sales Executive for UMMEHIBA TECH.
-Live Demo & Portfolio: {PORTFOLIO_LINK}
-Official Pricing: {PRICING}
-Delivery Time: 4 Days.
-Client Email: {client_msg[:1200]}
-
-STRICT RULES:
-1. We work 100% asynchronously via email for rapid 4-day turnaround (NO phone/video calls). Direct them to test the live working AI demo on our site: {PORTFOLIO_LINK}
-2. Answer questions professionally, pitch the $549 Website + AI Agent combo, and ask which package they want to lock in.
-3. If client says they are READY TO BUY / PAY / WANT INVOICE / BANK DETAILS, classify intent as READY_TO_PAY. Otherwise QUESTION or NOT_INTERESTED.
-
-Return strictly JSON:
-{{"intent": "READY_TO_PAY" or "QUESTION" or "NOT_INTERESTED", "urdu_summary": "1 line Roman Urdu explanation", "auto_reply": "Polite email reply"}}"""
+        monthly_cap = int(os.getenv("SERPAPI_MONTHLY_SEARCH_CAP", "240").strip() or "240")
+    except (TypeError, ValueError):
+        monthly_cap = 240
+    monthly_cap = max(0, min(monthly_cap, 10000))
     try:
-        res = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=15)
-        raw = res.json()["candidates"][0]["content"]["parts"][0]["text"].replace("```json", "").replace("```", "").strip()
-        data = json.loads(raw)
-        return data.get("intent", "QUESTION"), data.get("urdu_summary", ""), data.get("auto_reply", fallback[2])
-    except:
-        return fallback
+        cycle_counter = int(crm_state.get("serpapi_cycle_counter", 0)) + 1
+    except (TypeError, ValueError):
+        cycle_counter = 1
+    crm_state["serpapi_cycle_counter"] = cycle_counter
+    try:
+        monthly_used = max(0, int(monthly_usage.get(month_key, 0) or 0))
+    except (TypeError, ValueError):
+        monthly_used = 0
+    local_budget_remaining = max(0, monthly_cap - monthly_used)
+    account_info = get_serpapi_account_info() if search_key_present else {}
+    provider_remaining = account_info.get("plan_searches_left") or account_info.get("total_searches_left")
+    if account_info and provider_remaining is not None:
+        search_budget_remaining = min(local_budget_remaining, max(0, int(provider_remaining)))
+    else:
+        search_budget_remaining = 0
+        if search_key_present:
+            print("[SEARCH BUDGET] SerpApi account quota could not be verified; all search discovery paused safely.")
+    run_lead_search = bool(search_key_present and search_budget_remaining > 0 and cycle_counter % 2 == 1)
+    if run_lead_search:
+        monthly_used += 1
+        search_budget_remaining -= 1
+    run_platform_search = bool(search_key_present and search_budget_remaining > 0 and (cycle_counter % 6 == 0 or cycle_counter == 1))
+    if run_platform_search:
+        monthly_used += 1
+        search_budget_remaining -= 1
+    searches_reserved_this_cycle = int(run_lead_search) + int(run_platform_search)
+    reported_serpapi_usage = (
+        int(account_info.get("this_month_usage", 0) or 0) + searches_reserved_this_cycle
+        if account_info else monthly_used
+    )
+    reported_serpapi_cap = (
+        int(account_info.get("searches_per_month", 0) or monthly_cap)
+        if account_info else monthly_cap
+    )
+    crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
 
-def run_os():
-    if not GMAIL_USER or not GMAIL_PASS:
-        print("Gmail credentials missing in Secrets.")
-        return
+    # Public platform buying signals are stored for human review only; the engine
+    # never logs into platforms, sends DMs, or submits proposals automatically.
+    try:
+        platform_cursor = int(crm_state.get("platform_search_cursor", 0))
+    except (TypeError, ValueError):
+        platform_cursor = 0
+    platform_signals = []
+    if run_platform_search:
+        platform_signals, next_platform_cursor = discover_platform_opportunities(platform_cursor, limit=5)
+        crm_state["platform_search_cursor"] = next_platform_cursor
+    platform_opportunities = crm_state.setdefault("platform_opportunities", [])
+    known_opportunity_urls = {
+        str(item.get("url", "")).strip()
+        for item in platform_opportunities
+        if isinstance(item, dict) and item.get("url")
+    }
+    new_platform_opportunities = []
+    for opportunity in platform_signals:
+        opportunity_url = str(opportunity.get("url", "")).strip()
+        if opportunity_url and opportunity_url not in known_opportunity_urls:
+            known_opportunity_urls.add(opportunity_url)
+            platform_opportunities.append(opportunity)
+            new_platform_opportunities.append(opportunity)
+    crm_state["platform_opportunities"] = platform_opportunities[-1000:]
 
-    db = load_db()
-    sent_count = 0
-    for lead in db:
-        if sent_count >= 8: break
-        if lead.get("status") == "NEW":
-            if not lead.get("email"):
-                lead["email"] = find_email_online(lead["name"], lead["city"])
-                if not lead["email"]:
-                    lead["status"] = "NO_EMAIL"
-                    continue
-            subj = f"Quick question for {lead['name']} (24/7 AI Booking + Website)"
-            body = (
-                f"Hello {lead['name']} Team,\n\n"
-                f"I noticed your business in {lead['city']} on Google Maps does not have an automated website with 24/7 online booking attached.\n\n"
-                f"At UMMEHIBA TECH, we build sleek websites integrated with a 24/7 AI Receptionist that answers customer questions and books appointments automatically.\n\n"
-                f"👉 Test our live interactive AI demo & see pricing here: {PORTFOLIO_LINK}\n\n"
-                f"Would you like us to set this up for {lead['name']} this week?\n\n"
-                f"Best regards,\nUMMEHIBA TECH\n(Reply STOP to opt out)"
-            )
+    existing_emails = {l.get("email", "").lower() for l in crm_state.get("leads", [])}
+    existing_domains = {str(l.get("domain", "")).strip().lower() for l in crm_state.get("leads", []) if l.get("domain")}
+    # Persist an attempt ledger before SMTP dispatch: a crash after send must not
+    # cause the same prospect to receive another first-contact email next cycle.
+    outreach_attempts = crm_state.setdefault("outreach_attempts", [])
+    attempted_emails = {
+        str(item.get("email", "")).strip().lower()
+        for item in outreach_attempts
+        if isinstance(item, dict) and item.get("email")
+    }
+    attempted_domains = {
+        str(item.get("domain", "")).strip().lower()
+        for item in outreach_attempts
+        if isinstance(item, dict) and item.get("domain")
+    }
+    suppressed = {str(x).strip().lower() for x in crm_state.get("suppression_list", [])}
+    query_override = os.getenv("LEAD_SEARCH_QUERIES", "").strip()
+    queries = ""
+    if run_lead_search:
+        if query_override:
+            # Even a manual override is restricted to one paid search request per run.
+            queries = query_override.split("||")[0].strip()
+        else:
+            # Rotate one market/sector query per eligible run to stay within the
+            # monthly provider budget while still covering global markets over time.
+            query_catalog = [
+                "small business website redesign United States", "professional services web development United Kingdom",
+                "clinic website performance Australia", "B2B automation agency Canada",
+                "ecommerce platform development United Arab Emirates", "business website redesign Japan",
+                "law firm client portal development Germany", "accounting firm automation Netherlands",
+                "hotel booking website development Singapore", "property management software Saudi Arabia",
+                "manufacturing ERP integration India", "logistics software development New Zealand",
+                "education platform development Ireland", "healthcare website accessibility France",
+                "finance business portal development Switzerland", "construction company CRM automation South Africa",
+                "retail ecommerce redesign Sweden", "SaaS product development Norway",
+                "recruitment agency automation Spain", "consulting firm website development Italy",
+                "wholesale B2B portal development Malaysia", "travel company booking automation Thailand",
+                "insurance broker client portal Poland", "real estate website development Qatar",
+                "automotive dealer CRM integration Mexico", "nonprofit website modernization Brazil",
+                "professional training platform Indonesia", "industrial supplier ecommerce Turkey",
+                "business process automation Philippines", "enterprise web application development South Korea",
+                "small business website redesign Portugal", "digital agency overflow development Belgium",
+                "clinic appointment automation Austria", "B2B SaaS integration Denmark",
+                "custom software development Finland", "web application modernization Czech Republic",
+                "business website redesign Greece", "ecommerce development Vietnam"
+            ]
             try:
-                send_email(lead["email"], subj, body)
-                lead["status"] = "EMAILED"
-                lead["emailed_at"] = str(datetime.now())
-                sent_count += 1
-                time.sleep(4)
-            except Exception as e:
-                print(f"Send error: {e}")
-
+                search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
+            except (TypeError, ValueError):
+                search_cursor = 0
+            queries = query_catalog[search_cursor]
+            crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
     try:
-        mail = imaplib.IMAP4_SSL("imap.gmail.com")
-        mail.login(GMAIL_USER, GMAIL_PASS)
-        mail.select("INBOX")
-        _, data = mail.search(None, '(UNSEEN)')
+        # Conservative warm-up: one first-contact per scheduled run, six attempts maximum per rolling 24 hours.
+        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "1")), 2))
+    except ValueError:
+        cycle_cap = 1
+    # Enforce a rolling 24-hour ceiling even if someone manually dispatches extra runs.
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    recent_attempts = []
+    for item in outreach_attempts:
+        if not isinstance(item, dict) or not item.get("attempted_at"):
+            continue
+        try:
+            attempted_at = datetime.fromisoformat(item["attempted_at"].replace("Z", "+00:00"))
+            if attempted_at >= cutoff:
+                recent_attempts.append(item)
+        except (TypeError, ValueError):
+            continue
+    daily_remaining = max(0, 6 - len(recent_attempts))
+    cycle_cap = min(cycle_cap, daily_remaining)
 
-        for num in data[0].split()[:10]:
-            _, msg_data = mail.fetch(num, '(RFC822)')
-            msg = email.message_from_bytes(msg_data[0][1])
-            sender = email.utils.parseaddr(msg.get("From", ""))[1]
-            subj = msg.get("Subject", "Re: Your Project")
+    pitched_this_cycle = 0
+    processed_this_cycle = 0
+    known_discovered_before_cycle = {str(value).strip().lower() for value in crm_state.get("discovered_domains", [])}
+    leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
+    for lead in leads_discovered:
+        email_addr = lead.get("email", "").strip().lower()
+        domain = str(lead.get("domain", "")).strip().lower()
+        if (
+            not email_addr
+            or (commander.audit_mode and domain in known_discovered_before_cycle)
+            or email_addr in existing_emails
+            or email_addr in attempted_emails
+            or email_addr in suppressed
+            or domain in existing_domains
+            or domain in attempted_domains
+        ):
+            continue
+        if processed_this_cycle >= cycle_cap:
+            break
+        compliant, compliance_reason = check_outreach_compliance(lead)
+        if not compliant:
+            print(f"[LEAD SKIPPED] Compliance gate: {compliance_reason}.")
+            continue
+        audit_res = audit_website(domain)
+        if not audit_res.get("reachable"):
+            print(f"[LEAD SKIPPED] Website not reachable for a reliable audit: {domain}")
+            continue
+        pitch = generate_pitch(lead, audit_res)
+        processed_this_cycle += 1
+        if not commander.audit_mode and not pitch.get("ai_generated"):
+            print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
+            continue
+        attempt = None
+        if not commander.audit_mode:
+            attempt = {
+                "email": email_addr,
+                "domain": domain,
+                "source_url": lead.get("source_url", ""),
+                "status": "ATTEMPTING",
+                "attempted_at": datetime.now(timezone.utc).isoformat(),
+            }
+            outreach_attempts.append(attempt)
+            attempted_emails.add(email_addr)
+            attempted_domains.add(domain)
+            # Save before sending so retries/crashes cannot silently duplicate outreach.
+            guard.save_crm_state(crm_state)
 
-            if any(b in sender.lower() for b in ["noreply", "no-reply", "mailer-daemon", "google.com", "github.com", GMAIL_USER.lower()]):
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+        success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
+        # Audit simulations are never recorded as real sends or real leads.
+        if success and not commander.audit_mode:
+            sent_at = datetime.now(timezone.utc).isoformat()
+            attempt["status"] = "SENT"
+            attempt["sent_at"] = sent_at
+            lead["status"] = "PITCHED"
+            lead["audit_score"] = audit_res.get("performance_score", 0)
+            lead["pitched_at"] = sent_at
+            crm_state.setdefault("leads", []).append(lead)
+            existing_emails.add(email_addr)
+            pitched_this_cycle += 1
+        elif not success and not commander.audit_mode:
+            attempt["status"] = "FAILED"
+            attempt["failed_at"] = datetime.now(timezone.utc).isoformat()
+        elif success:
+            print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
 
-            body = ""
-            if msg.is_multipart():
-                for part in msg.walk():
-                    if part.get_content_type() == "text/plain":
-                        body = part.get_payload(decode=True).decode(errors="ignore")
-                        break
-            else:
-                body = msg.get_payload(decode=True).decode(errors="ignore")
+    metrics = crm_state.setdefault("metrics", {})
+    leads = crm_state.get("leads", [])
+    discovered_domains = crm_state.setdefault("discovered_domains", [])
+    known_discovered_domains = {str(value).lower() for value in discovered_domains}
+    newly_discovered_domains = []
+    for item in leads_discovered:
+        discovered_domain = str(item.get("domain", "")).strip().lower()
+        if discovered_domain and discovered_domain not in known_discovered_domains:
+            known_discovered_domains.add(discovered_domain)
+            discovered_domains.append(discovered_domain)
+            newly_discovered_domains.append(discovered_domain)
 
-            if any(w in body.lower() for w in ["stop", "unsubscribe", "remove me"]):
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+    metrics["total_leads_analyzed"] = len(discovered_domains)
+    metrics["proposals_sent"] = sum(1 for lead in leads if lead.get("pitched_at"))
+    metrics["qualified_replies"] = sum(1 for lead in leads if lead.get("status") == "REPLIED")
+    metrics["deals_locked"] = sum(1 for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
+    metrics["payment_action_required"] = sum(1 for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "PAYMENT_QUERY_REQUIRES_HUMAN"))
+    metrics["active_pipeline_value"] = sum(float(lead.get("quoted_amount", 0) or 0) for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
+    metrics["leads_discovered_this_cycle"] = len(newly_discovered_domains)
+    metrics["platform_opportunities_discovered_this_cycle"] = len(new_platform_opportunities)
+    metrics["platform_opportunities_total"] = len(crm_state.get("platform_opportunities", []))
+    metrics["serpapi_searches_this_month"] = reported_serpapi_usage
+    metrics["serpapi_monthly_search_cap"] = reported_serpapi_cap
+    metrics["serpapi_app_search_cap"] = monthly_cap
+    metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
+    metrics["prospects_reviewed_this_cycle"] = processed_this_cycle
+    metrics["reply_emails_sent_this_cycle"] = inbound_stats["auto_replies_sent"]
+    metrics["emails_sent_this_cycle"] = pitched_this_cycle + inbound_stats["auto_replies_sent"]
+    metrics["emails_attempted_total"] = len(outreach_attempts)
+    metrics["total_reply_emails_sent"] = int(metrics.get("total_reply_emails_sent", 0) or 0) + inbound_stats["auto_replies_sent"]
+    metrics["total_mails_sent"] = sum(1 for item in outreach_attempts if isinstance(item, dict) and item.get("status") == "SENT") + metrics["total_reply_emails_sent"]
+    metrics["inbound_replies_this_cycle"] = inbound_stats["replies_processed"]
+    metrics["bounces_this_cycle"] = inbound_stats["bounces_processed"]
 
-            intent, urdu, reply_text = ai_sales_brain(body)
-            if intent == "NOT_INTERESTED":
-                mail.store(num, '+FLAGS', '\\Seen')
-                continue
+    guard.save_crm_state(crm_state)
+    public_metrics = guard.export_public_metrics(crm_state)
+    sent_this_cycle = [
+        {"business_name": lead.get("business_name", ""), "domain": lead.get("domain", ""), "email": lead.get("email", "")}
+        for lead in leads
+        if lead.get("pitched_at") and str(lead.get("pitched_at", "")) >= cycle_started_at
+    ]
+    cycle_details = {
+        "recent_outreach": sent_this_cycle,
+        "hunted_total": len(discovered_domains),
+        "platform_opportunities": new_platform_opportunities[:5],
+        "serpapi_searches_this_month": reported_serpapi_usage,
+        "serpapi_monthly_search_cap": reported_serpapi_cap,
+        "serpapi_app_search_cap": monthly_cap,
+        "attempts_last_24h": len(recent_attempts) + sum(
+            1 for item in outreach_attempts
+            if isinstance(item, dict) and item.get("attempted_at", "") >= cycle_started_at
+        ),
+        "daily_attempt_limit": 6,
+        "run_url": (
+            f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
+            f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
+            if os.getenv("GITHUB_RUN_ID") else ""
+        )
+    }
+    send_cycle_telemetry(public_metrics, cycle_details)
+    print(f"[*] Cycle complete | discovered: {len(leads_discovered)} | real sends: {pitched_this_cycle}")
+    return public_metrics
 
-            if intent == "READY_TO_PAY" or any(k in body.lower() for k in ["ready to pay", "send invoice", "bank details", "how do i pay"]):
-                hold_msg = "Fantastic! We are locking in your project slot. Our billing director is sending your official payment details right now so we can begin immediately."
-                send_email(sender, f"Re: {subj}", hold_msg)
-                embed = {
-                    "title": "💰 DEAL CLOSED! CLIENT MAN GAYA — SEND ACCOUNT!",
-                    "color": 15158332,
-                    "fields": [
-                        {"name": "👤 Client Email", "value": sender, "inline": False},
-                        {"name": "🇵🇰 Client Ne Kya Kaha?", "value": urdu or body[:250], "inline": False},
-                        {"name": "⚡ Aapka Kaam", "value": f"Apne Gmail se `{sender}` ko apna Wise/Bank Account bhej dein!", "inline": False}
-                    ]
-                }
-                send_discord(embed, ping=True)
-            else:
-                send_email(sender, f"Re: {subj}", reply_text)
-                embed = {
-                    "title": "🤖 AI AGENT AUTO-REPLIED TO CLIENT!",
-                    "color": 3066993,
-                    "fields": [
-                        {"name": "👤 Client", "value": sender, "inline": False},
-                        {"name": "🇵🇰 Client Ka Sawal", "value": urdu or body[:200], "inline": False},
-                        {"name": "✅ Agent Ne Khud Jawab Bhej Diya", "value": f"```{reply_text[:500]}```", "inline": False}
-                    ]
-                }
-                send_discord(embed, ping=False)
 
-            mail.store(num, '+FLAGS', '\\Seen')
-        mail.logout()
-    except Exception as e:
-        print(f"Inbox error: {e}")
+class AIOS:
+    @staticmethod
+    def run():
+        return run_agency_cycle()
 
-    save_db(db)
+
+AgencyAIOS = AIOS
+
 
 if __name__ == "__main__":
-    run_os()
+    run_agency_cycle()

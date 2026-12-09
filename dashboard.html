@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ummehiba Enterprises | Sales Command Center</title>
+<style>
+:root{color-scheme:dark}body{margin:0;padding:24px;background:#090b14;color:#edf0ff;font:15px/1.5 Arial,sans-serif}
+main{max-width:1000px;margin:auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:24px;margin:0}.muted{color:#9aa4bd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:24px 0}
+.card{background:#141a2a;border:1px solid #2b3550;border-radius:14px;padding:18px}.label{color:#aab5ce;font-size:13px}.value{font-size:28px;font-weight:700;margin-top:8px}.status{padding:14px;border:1px solid #394766;border-radius:12px;background:#11182a}
+a{color:#b6a4ff}small{color:#9aa4bd}
+</style>
+</head>
+<body><main>
+<div class="top"><div><h1>Ummehiba Enterprises</h1><div class="muted">Sales Command Center • Evidence-based metrics</div></div><a href="https://github.com/ummehiba290-dev/portfolio/actions">Workflow runs</a></div>
+<p class="muted" id="updated">Loading latest aggregate metrics…</p>
+<div class="grid">
+<div class="card"><div class="label">Leads discovered</div><div class="value" id="discovered">—</div></div>
+<div class="card"><div class="label">Contacts passing syntax + MX checks</div><div class="value" id="validated">—</div></div>
+<div class="card"><div class="label">Emails accepted by SMTP</div><div class="value" id="sent">—</div></div>
+<div class="card"><div class="label">Qualified replies</div><div class="value" id="replies">—</div></div>
+<div class="card"><div class="label">Deals explicitly accepted</div><div class="value" id="deals">—</div></div>
+<div class="card"><div class="label">Payment action required</div><div class="value" id="payment">—</div></div>
+</div>
+<div class="status">
+<strong>CRM privacy:</strong> Client names, emails, conversations and deal notes are encrypted before being saved in a workflow artifact. This public dashboard displays aggregate metrics only.
+<br><small>SMTP acceptance is not proof of inbox delivery. MX validation is not mailbox verification. A deal is counted only after explicit written acceptance; payment is never requested or processed automatically.</small>
+</div>
+<script>
+const fields={discovered:"leads_discovered",validated:"mx_validated_contacts",sent:"smtp_accepted_sends",replies:"qualified_replies",deals:"deals_accepted_awaiting_payment",payment:"payment_action_required"};
+fetch("public_metrics.json?ts="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("metrics unavailable");return r.json()}).then(d=>{
+Object.entries(fields).forEach(([id,key])=>document.getElementById(id).textContent=Number(d[key]||0).toLocaleString());
+document.getElementById("updated").textContent="Last aggregate update: "+(d.updated_at?new Date(d.updated_at).toLocaleString():"Not yet recorded");
+}).catch(()=>{document.getElementById("updated").textContent="No aggregate metrics have been published yet. Run the controlled workflow in audit mode."});
+</script>
+</main></body></html>

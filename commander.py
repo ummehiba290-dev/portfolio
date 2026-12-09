@@ -1,0 +1,175 @@
+
+import os
+import smtplib
+import imaplib
+import email
+import html as html_lib
+import re
+from email.message import EmailMessage
+from typing import List, Dict, Any, Optional
+
+
+class EmailCommander:
+    def __init__(
+        self,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        audit_mode: Optional[bool] = None
+    ):
+        self.user = user or os.getenv("GMAIL_USER", "").strip()
+        self.password = password or os.getenv("GMAIL_APP_PASSWORD", "")
+
+        # Strict Boolean Check: Preserve explicit False
+        if audit_mode is not None:
+            self.audit_mode = bool(audit_mode)
+        else:
+            env_val = os.getenv("AUDIT_MODE", "true").lower().strip()
+            self.audit_mode = env_val not in ("false", "0", "no", "production", "prod")
+
+    def verify_connectivity(self) -> bool:
+        """Verify Gmail SMTP and IMAP authentication without sending a message."""
+        if self.audit_mode:
+            return True
+        if not self.user or not self.password:
+            print("[EMAIL PREFLIGHT] Gmail credentials missing; live sending blocked.")
+            return False
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=12) as smtp:
+                smtp.login(self.user, self.password)
+            with imaplib.IMAP4_SSL("imap.gmail.com", 993) as imap:
+                imap.login(self.user, self.password)
+                imap.logout()
+            print("[EMAIL PREFLIGHT] Gmail SMTP and IMAP authentication verified.")
+            return True
+        except Exception as exc:
+            print(f"[EMAIL PREFLIGHT] Gmail connection/authentication failed ({type(exc).__name__}); live sending blocked.")
+            return False
+
+    @staticmethod
+    def _valid_recipient(recipient: str) -> bool:
+        if not isinstance(recipient, str) or any(ch in recipient for ch in "\r\n"):
+            return False
+        address = email.utils.parseaddr(recipient)[1].strip()
+        if address != recipient.strip() or address.count("@") != 1:
+            return False
+        local, domain = address.rsplit("@", 1)
+        return bool(local and domain and "." in domain and not domain.startswith(".") and not domain.endswith("."))
+
+    def dispatch_cold_email(
+        self,
+        recipient: str,
+        subject: str,
+        body_text: str,
+        body_html: Optional[str] = None
+    ) -> bool:
+        """Dispatches an outbound email or simulates safely in audit mode."""
+        if self.audit_mode:
+            print("[AUDIT MODE] Cold email simulated; recipient and subject are redacted.")
+            return True
+
+        if not self._valid_recipient(recipient) or not isinstance(subject, str) or any(ch in subject for ch in "\r\n"):
+            print("[EMAIL ERROR] Invalid recipient or subject header; message blocked.")
+            return False
+        if not isinstance(body_text, str) or not body_text.strip():
+            print("[EMAIL ERROR] Empty email body; message blocked.")
+            return False
+
+        if not self.user or not self.password:
+            print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
+            return False
+
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = f"Ummehiba Enterprises <{self.user}>"
+            msg["To"] = recipient
+            msg.set_content(body_text)
+            if body_html:
+                msg.add_alternative(body_html, subtype="html")
+
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
+                server.login(self.user, self.password)
+                server.send_message(msg)
+            print("[LIVE EMAIL SENT] SMTP accepted the message; recipient details are redacted.")
+            return True
+        except Exception as e:
+            print(f"[SMTP DISPATCH ERROR] Delivery failed ({type(e).__name__}); recipient and server details are redacted.")
+            return False
+
+    def send_email(self, recipient: str, subject: str, body: str) -> bool:
+        return self.dispatch_cold_email(recipient, subject, body)
+
+    def fetch_inbound_replies(self, max_fetch: int = 10) -> List[Dict[str, Any]]:
+        """Fetch unseen replies and delivery-status notifications using stable IMAP UIDs."""
+        if self.audit_mode or not self.user or not self.password:
+            print("[AUDIT MODE] IMAP Reply Ingestion Simulated.")
+            return []
+
+        replies = []
+        try:
+            with imaplib.IMAP4_SSL("imap.gmail.com", 993) as imap:
+                imap.login(self.user, self.password)
+                imap.select("INBOX")
+                status, messages = imap.uid("search", None, "UNSEEN")
+                if status != "OK" or not messages[0]:
+                    return []
+
+                for uid in messages[0].split()[-max_fetch:]:
+                    result, data = imap.uid("fetch", uid, "(RFC822)")
+                    if result != "OK":
+                        continue
+                    raw_email = next((part[1] for part in data if isinstance(part, tuple)), None)
+                    if not raw_email:
+                        continue
+                    msg = email.message_from_bytes(raw_email)
+                    from_addr = email.utils.parseaddr(msg.get("From"))[1].lower().strip()
+                    subject = msg.get("Subject", "")
+
+                    body = ""
+                    html_body = ""
+                    parts = msg.walk() if msg.is_multipart() else [msg]
+                    for part in parts:
+                        content_type = part.get_content_type()
+                        if content_type not in ("text/plain", "text/html"):
+                            continue
+                        raw_body = part.get_payload(decode=True) or b""
+                        charset = part.get_content_charset() or "utf-8"
+                        decoded = raw_body.decode(charset, errors="replace")
+                        if content_type == "text/plain" and not body:
+                            body = decoded
+                        elif content_type == "text/html" and not html_body:
+                            html_body = decoded
+                    if not body and html_body:
+                        body = html_lib.unescape(re.sub(r"<[^>]+>", " ", html_body))
+                    body = body.strip()
+
+                    is_bounce = any(
+                        marker in from_addr
+                        for marker in ("mailer-daemon", "postmaster", "delivery-status", "mail delivery subsystem")
+                    )
+                    bounced_recipient = ""
+                    if is_bounce:
+                        patterns = (
+                            r"Final-Recipient:\s*rfc822;\s*([^\s;]+)",
+                            r"Original-Recipient:\s*rfc822;\s*([^\s;]+)",
+                            r"X-Failed-Recipients:\s*([^\s,;]+)",
+                            r"undelivered to\s+([^\s<>]+@[^\s<>]+)",
+                        )
+                        for pattern in patterns:
+                            match = re.search(pattern, body, re.I)
+                            if match:
+                                bounced_recipient = match.group(1).strip(" <>.,;").lower()
+                                break
+
+                    replies.append({
+                        "from": from_addr,
+                        "subject": subject,
+                        "body": body,
+                        "uid": uid.decode(),
+                        "is_bounce": is_bounce,
+                        "bounced_recipient": bounced_recipient,
+                    })
+            return replies
+        except Exception as exc:
+            print(f"[IMAP INGESTION ERROR] {type(exc).__name__}")
+            return []
