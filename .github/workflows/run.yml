@@ -186,14 +186,32 @@ jobs:
               "content": "🚨 Ummehiba Enterprises: autonomous sales cycle FAILED. No success is being reported. Review the GitHub Actions run: " + os.getenv("RUN_URL", "")
           }
           for index, webhook in enumerate(webhooks, start=1):
-              request = urllib.request.Request(
+              # Only attempt delivery to a webhook whose credentials pass a read-only check.
+              get_request = urllib.request.Request(
+                  webhook,
+                  headers={"User-Agent": "Ummehiba-Discord-Alert/1.0"},
+                  method="GET",
+              )
+              try:
+                  with urllib.request.urlopen(get_request, timeout=8) as response:
+                      if response.status != 200:
+                          print(f"Discord webhook {index} skipped: read-only verification returned HTTP {response.status}.")
+                          continue
+              except urllib.error.HTTPError as exc:
+                  print(f"Discord webhook {index} skipped: read-only verification returned HTTP {exc.code}.")
+                  continue
+              except Exception as exc:
+                  print(f"Discord webhook {index} skipped: verification failed ({type(exc).__name__}).")
+                  continue
+
+              post_request = urllib.request.Request(
                   webhook,
                   data=json.dumps(payload).encode("utf-8"),
-                  headers={"Content-Type": "application/json"},
+                  headers={"Content-Type": "application/json", "User-Agent": "Ummehiba-Discord-Alert/1.0"},
                   method="POST",
               )
               try:
-                  with urllib.request.urlopen(request, timeout=8) as response:
+                  with urllib.request.urlopen(post_request, timeout=8) as response:
                       if response.status in (200, 204):
                           print(f"Discord failure alert delivered (HTTP {response.status}).")
                           raise SystemExit(0)
@@ -202,7 +220,7 @@ jobs:
                   print(f"Discord failure alert attempt {index} rejected (HTTP {exc.code}).")
               except Exception as exc:
                   print(f"Discord failure alert attempt {index} failed ({type(exc).__name__}).")
-          print("Discord failure alert could not be delivered through configured fallbacks.")
+          print("Discord failure alert could not be delivered through verified configured webhooks.")
           PY
 
       - name: Save encrypted CRM state for the next cycle
