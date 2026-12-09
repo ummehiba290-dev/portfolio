@@ -72,6 +72,15 @@ class TestDeveloperAgent(unittest.TestCase):
             self.assertEqual(set(__import__("os").listdir(temp)), {"index.html", "style.css", "app.js"})
             self.assertEqual(mocked.call_count, 2)
 
+    @patch.dict("os.environ", {"REQUIRE_AI_GENERATION": "true"})
+    @patch("developer_agent.generate_text", side_effect=["not json", "still not json"])
+    def test_strict_client_delivery_refuses_static_fallback(self, mocked):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(RuntimeError, "refusing to deploy a static fallback"):
+                generate_project("Build a simple clinic website with verified details later.", temp)
+            self.assertEqual(__import__("os").listdir(temp), [])
+            self.assertEqual(mocked.call_count, 2)
+
     @patch("developer_agent.generate_text", return_value=json.dumps({"files": {"index.html": GOOD_HTML}}))
     def test_writes_only_allowlisted_files(self, mocked):
         with tempfile.TemporaryDirectory() as temp:
