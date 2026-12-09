@@ -148,9 +148,30 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertEqual(res3, "GENERAL_INQUIRY")
         self.assertEqual(res3, "INQUIRY")
 
+        self.assertEqual(classify_inbound_intent("STOP"), "OPT_OUT")
+        self.assertEqual(classify_inbound_intent("unsubscribe."), "OPT_OUT")
         res4 = classify_inbound_intent("We are not interested at this moment, please do not follow up.")
         self.assertEqual(res4, "OPT_OUT")
         self.assertEqual(res4, "DO_NOT_CONTACT")
+
+    def test_subject_only_stop_reply_is_suppressed(self):
+        class FakeCommander:
+            def fetch_inbound_replies(self):
+                return [{
+                    "from": "buyer@example.org",
+                    "subject": "STOP",
+                    "body": "",
+                    "uid": "subject-stop-1",
+                    "is_bounce": False,
+                }]
+            def send_email(self, *args, **kwargs):
+                raise AssertionError("An opt-out must never trigger an automatic reply.")
+
+        crm = {"leads": [{"email": "buyer@example.org", "status": "PITCHED"}]}
+        stats = process_inbound_replies(FakeCommander(), crm)
+        self.assertEqual(stats["replies_processed"], 1)
+        self.assertEqual(crm["leads"][0]["status"], "OPTED_OUT")
+        self.assertIn("buyer@example.org", crm["suppression_list"])
 
     def test_deal_acceptance_detection(self):
         # Genuine Payment Intent Cases

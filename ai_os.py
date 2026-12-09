@@ -80,6 +80,9 @@ def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body
         "do not email", "don't email", "stop emailing", "stop contacting",
         "take me off", "do not contact", "don't contact", "do not follow up", "don't follow up", "no further emails",
     )
+    # A standalone STOP/UNSUBSCRIBE/REMOVE reply is an opt-out, too.
+    if re.fullmatch(r"(?:please\s+)?(?:stop|unsubscribe|remove)(?:\s+me)?[\s.!]*", lower):
+        return IntentResult("OPT_OUT")
     if any(term in lower for term in opt_out):
         return IntentResult("OPT_OUT")
 
@@ -174,7 +177,10 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
         if not lead:
             continue
         body = item.get("body", "")
-        result = process_inbound_reply(lead, body)
+        subject = item.get("subject", "")
+        # Some mail clients send a one-word opt-out in the subject with an empty body.
+        intent_text = "\n".join(part for part in (subject, body) if isinstance(part, str) and part.strip())
+        result = process_inbound_reply(lead, intent_text)
         lead["status"] = result["new_status"]
         if result["new_status"] == "OPTED_OUT":
             suppressed = crm_data.setdefault("suppression_list", [])

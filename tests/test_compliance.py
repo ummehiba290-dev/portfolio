@@ -6,7 +6,7 @@ from compliance import check_outreach_compliance
 
 
 class TestOutreachCompliance(unittest.TestCase):
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
     def test_allows_approved_us_market_with_sender_address(self):
         ok, reason = check_outreach_compliance({"country": "United States"})
         self.assertTrue(ok, reason)
@@ -16,7 +16,13 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, _ = check_outreach_compliance({"country": "United States"})
         self.assertFalse(ok)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
+    def test_blocks_unverified_postal_address(self):
+        ok, reason = check_outreach_compliance({"country": "United States"})
+        self.assertFalse(ok)
+        self.assertIn("not been explicitly verified", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
     def test_normalises_country_codes(self):
         ok, reason = check_outreach_compliance({"country": "United States"})
         self.assertTrue(ok, reason)
@@ -31,7 +37,7 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, _ = check_outreach_compliance({"country": "Canada", "consent_evidence": "the client said yes"})
         self.assertFalse(ok)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", "BUSINESS_POSTAL_ADDRESS": "Business mailbox", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
     def test_allows_canada_only_with_recorded_consent_evidence(self):
         lead = {
             "country": "Canada",
@@ -49,7 +55,7 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, _ = check_outreach_compliance({"country": "Pakistan"})
         self.assertFalse(ok)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", "BUSINESS_POSTAL_ADDRESS": "Business mailbox", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
     def test_allows_pakistan_only_with_recorded_consent(self):
         lead = {
             "country": "Pakistan",
