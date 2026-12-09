@@ -8,29 +8,36 @@ from safe_http import safe_urlopen
 
 
 def audit_website(domain: str) -> Dict[str, Any]:
-    """Runs real HTTP diagnostics against target website domain."""
-    if not domain or not isinstance(domain, str):
+    """Runs real HTTP diagnostics; invalid/unreachable targets never get synthetic scores."""
+    raw_domain = domain.strip() if isinstance(domain, str) else ""
+    candidate = raw_domain if "://" in raw_domain else "https://" + raw_domain
+    parsed = urllib.parse.urlsplit(candidate)
+    clean_domain = (parsed.hostname or "").lower().removeprefix("www.")
+    valid = bool(
+        clean_domain
+        and parsed.scheme in {"http", "https"}
+        and not any(char.isspace() for char in clean_domain)
+        and "." in clean_domain
+        and parsed.username is None
+        and parsed.password is None
+    )
+    if not valid:
         return {
             "domain": "invalid",
-            "ttfb_ms": 1200,
+            "reachable": False,
+            "ttfb_ms": None,
             "has_mobile_viewport": False,
             "has_json_ld": False,
             "has_hsts": False,
-            "performance_score": 40,
-            "audit_summary": "Domain invalid or unreachable"
+            "performance_score": None,
+            "audit_summary": "Invalid domain; no website measurements were taken",
         }
 
-    clean_domain = domain.strip().lower()
-    if clean_domain.startswith("http://") or clean_domain.startswith("https://"):
-        clean_domain = urllib.parse.urlparse(clean_domain).netloc
-    if clean_domain.startswith("www."):
-        clean_domain = clean_domain[4:]
-
     url = f"https://{clean_domain}"
-    ttfb_ms = 185.0
-    has_mobile_viewport = True
-    has_json_ld = True
-    has_hsts = True
+    ttfb_ms = None
+    has_mobile_viewport = False
+    has_json_ld = False
+    has_hsts = False
     score = 0
     reachable = False
 
@@ -62,7 +69,7 @@ def audit_website(domain: str) -> Dict[str, Any]:
                 score -= 10
             score = max(20, min(100, score))
     except Exception:
-        # Unreachable sites are not assigned invented diagnostic measurements.
+        # Unreachable sites have no measured TTFB; score 0 means no successful audit.
         ttfb_ms = None
         has_mobile_viewport = False
         has_json_ld = False
