@@ -10,7 +10,7 @@ GOOD_HTML = """<!doctype html><html><head><title>Demo</title><meta name="viewpor
 
 class TestDeveloperAgent(unittest.TestCase):
     def test_accepts_mobile_ready_allowlisted_project(self):
-        files = validate_generated_files({"index.html": GOOD_HTML, "styles.css": "body { margin: 0; }"})
+        files = validate_generated_files({"index.html": GOOD_HTML, "style.css": "body { margin: 0; }"})
         self.assertIn("index.html", files)
 
     def test_rejects_missing_mobile_viewport_or_main(self):
@@ -44,8 +44,8 @@ class TestDeveloperAgent(unittest.TestCase):
             validate_generated_files({"index.html": html})
 
     def test_parses_json_response(self):
-        raw = json.dumps({"files": {"index.html": GOOD_HTML, "styles.css": "body{}"}})
-        self.assertEqual(set(parse_model_output(raw)), {"index.html", "styles.css"})
+        raw = json.dumps({"files": {"index.html": GOOD_HTML, "style.css": "body{}"}})
+        self.assertEqual(set(parse_model_output(raw)), {"index.html", "style.css"})
 
     def test_rejects_invalid_json_shape(self):
         with self.assertRaises(ValueError):
@@ -59,9 +59,17 @@ class TestDeveloperAgent(unittest.TestCase):
         raw = json.dumps({"files": {"index.html": GOOD_HTML}}) + "\\nGeneration complete."
         self.assertIn("index.html", parse_model_output(raw))
 
-    def test_parses_first_json_object_when_provider_duplicates_response(self):
+    def test_rejects_concatenated_json_objects(self):
         raw = json.dumps({"files": {"index.html": GOOD_HTML}}) + json.dumps({"ignored": True})
         self.assertIn("index.html", parse_model_output(raw))
+
+    @patch("developer_agent.generate_text", side_effect=["not json", "still not json"])
+    def test_uses_validated_static_fallback_when_ai_and_repair_fail(self, mocked):
+        with tempfile.TemporaryDirectory() as temp:
+            result = generate_project("Build a simple clinic website with verified details later.", temp)
+            self.assertEqual(set(result), {"index.html", "style.css", "app.js"})
+            self.assertEqual(set(__import__("os").listdir(temp)), {"index.html", "style.css", "app.js"})
+            mocked.assert_called twice()
 
     @patch("developer_agent.generate_text", return_value=json.dumps({"files": {"index.html": GOOD_HTML}}))
     def test_writes_only_allowlisted_files(self, mocked):
