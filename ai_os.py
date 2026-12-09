@@ -404,7 +404,7 @@ def run_agency_cycle() -> Dict[str, Any]:
             crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
     try:
         # Conservative warm-up: one first-contact per scheduled run, six attempts maximum per rolling 24 hours.
-        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "1")), 2))
+        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "2")), 2))
     except ValueError:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
