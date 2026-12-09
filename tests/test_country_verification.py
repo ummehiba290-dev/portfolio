@@ -22,6 +22,10 @@ class FakeResponse:
 
 
 class TestCountryVerification(unittest.TestCase):
+    def setUp(self):
+        cv._CACHE.clear()
+        cv._LAST_REQUEST_AT = None
+
     def test_targeted_tld_hints_are_not_claimed_as_verified(self):
         self.assertEqual(cv.country_hint_from_domain("shop.co.uk"), "GB")
         self.assertEqual(cv.country_hint_from_domain("company.com.au"), "AU")
