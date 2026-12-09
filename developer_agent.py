@@ -152,7 +152,7 @@ def extract_embedded_assets(html: str) -> Dict[str, str]:
     styles, scripts = [], []
 
     def take_style(match):
-        styles.append(match.group(2).strip())
+        styles.append(match.group(1).strip())
         return ""
 
     def take_script(match):
