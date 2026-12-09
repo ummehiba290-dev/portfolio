@@ -180,6 +180,9 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         message = EmailMessage()
         message["X-Failed-Recipients"] = "contact@example.org"
         self.assertEqual(_extract_bounced_recipient(message), "contact@example.org")
+        dsn = EmailMessage()
+        dsn["Final-Recipient"] = "rfc822; failed@example.net"
+        self.assertEqual(_extract_bounced_recipient(dsn), "failed@example.net")
 
     def test_invoice_only_alert_does_not_lock_deal(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
