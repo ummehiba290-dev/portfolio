@@ -1,0 +1,60 @@
+import json
+import unittest
+from unittest.mock import patch
+
+import country_verification as cv
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, size=-1):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class TestCountryVerification(unittest.TestCase):
+    def test_targeted_tld_hints_are_not_claimed_as_verified(self):
+        self.assertEqual(cv.country_hint_from_domain("shop.co.uk"), "GB")
+        self.assertEqual(cv.country_hint_from_domain("company.com.au"), "AU")
+        self.assertEqual(cv.country_hint_from_domain("company.ca"), "CA")
+        self.assertEqual(cv.country_hint_from_domain("company.ae"), "AE")
+        self.assertEqual(cv.country_hint_from_domain("company.com"), "")
+
+    def test_extracts_public_postal_address_from_jsonld(self):
+        page = '''<script type="application/ld+json">
+        {"@type":"Organization","address":{"@type":"PostalAddress",
+        "streetAddress":"10 Main Road","addressLocality":"London",
+        "postalCode":"SW1A 1AA","addressCountry":"United Kingdom"}}
+        </script>'''
+        address = cv.public_postal_address_from_jsonld(page)
+        self.assertIn("10 Main Road", address)
+        self.assertIn("London", address)
+
+    @patch.object(cv, "safe_urlopen")
+    def test_osm_address_result_sets_verified_country_and_keeps_tld_hint(self, mocked):
+        cv._CACHE.clear()
+        mocked.return_value = FakeResponse([{"address": {"country_code": "gb", "country": "United Kingdom"}}])
+        result = cv.verify_business_country("example.co.uk", "10 Main Road, London, SW1A 1AA")
+        self.assertEqual(result["country"], "GB")
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country_source"], "openstreetmap_nominatim_business_address")
+        self.assertEqual(result["country_tld_hint"], "GB")
+
+    @patch.object(cv, "safe_urlopen", side_effect=OSError("offline"))
+    def test_osm_failure_does_not_promote_tld_hint_to_verified_country(self, mocked):
+        cv._CACHE.clear()
+        result = cv.verify_business_country("example.co.uk", "10 Main Road, London, SW1A 1AA")
+        self.assertEqual(result["country"], "")
+        self.assertFalse(result["country_verified"])
+        self.assertTrue(result["country_tld_hint_only"])
+
+
+if __name__ == "__main__":
+    unittest.main()
