@@ -89,6 +89,14 @@ jobs:
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
           test -n "$PREVIEW_URL" || (echo "Could not identify Vercel preview URL" && exit 1)
           echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Client Preview Ready"
+            echo ""
+            echo "Preview URL: $PREVIEW_URL"
+            echo ""
+            echo "Review run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE VERCEL PREVIEW URL: $PREVIEW_URL"
       - name: Install browser test runtime
         run: |
           npm install --no-save playwright
@@ -105,9 +113,19 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
-            python -c 'import json,os,urllib.request; msg={"content":"🔴 **CLIENT PREVIEW READY**\nPreview: "+os.environ["PREVIEW_URL"]+"\nReview and approve production in GitHub Actions: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+            python - <<'PY'
+          import json, os, urllib.request
+          message = {"content": "🔴 **CLIENT PREVIEW READY**" + chr(10) + "Preview: " + os.environ["PREVIEW_URL"] + chr(10) + "Review and approve production in GitHub Actions: " + os.environ["RUN_URL"]}
+          headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
+          try:
+              request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  print(f"Discord notification sent (HTTP {response.status}).")
+          except Exception as exc:
+              print(f"WARNING: Discord preview notification failed; deployment remains successful: {exc}")
+          PY
           else
-            echo "Discord webhook not configured; GitHub Actions run contains the preview URL."
+            echo "Discord webhook not configured; preview URL is in the GitHub Actions summary."
           fi
 
   production:
@@ -167,7 +185,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
-            python -c 'import json,os,urllib.request; msg={"content":"✅ **CLIENT PRODUCTION DEPLOYED**\nLive URL: "+os.environ["LIVE_URL"]+"\nSource artifact and deployment run: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+            python - <<'PY'
+          import json, os, urllib.request
+          message = {"content": "✅ **CLIENT PRODUCTION DEPLOYED**" + chr(10) + "Live URL: " + os.environ["LIVE_URL"] + chr(10) + "Source artifact and deployment run: " + os.environ["RUN_URL"]}
+          headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
+          try:
+              request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  print(f"Discord notification sent (HTTP {response.status}).")
+          except Exception as exc:
+              print(f"WARNING: Discord production notification failed; deployment remains successful: {exc}")
+          PY
           else
             echo "Discord webhook not configured; production URL is in the workflow logs."
           fi
