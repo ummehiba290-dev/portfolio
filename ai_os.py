@@ -518,7 +518,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["serpapi_searches_this_month"] = reported_serpapi_usage
     metrics["serpapi_monthly_search_cap"] = reported_serpapi_cap
     metrics["serpapi_app_search_cap"] = monthly_cap
-    metrics["email_ramp_daily_limit"] = daily_limit\n    metrics["email_ramp_stage"] = ramp_status["stage"]\n    metrics["email_ramp_quality_ok"] = ramp_status["quality_ok"]\n    metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
+    metrics["email_ramp_daily_limit"] = daily_limit
+    metrics["email_ramp_stage"] = ramp_status["stage"]
+    metrics["email_ramp_quality_ok"] = ramp_status["quality_ok"]
+    metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
     metrics["prospects_reviewed_this_cycle"] = processed_this_cycle
     metrics["reply_emails_sent_this_cycle"] = inbound_stats["auto_replies_sent"]
     metrics["emails_sent_this_cycle"] = pitched_this_cycle + inbound_stats["auto_replies_sent"]
