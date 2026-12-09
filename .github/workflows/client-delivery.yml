@@ -119,6 +119,7 @@ jobs:
         with:
           node-version: "20"
       - name: Deploy production after required environment approval
+        id: production_deploy
         working-directory: build/client-site
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -132,3 +133,25 @@ jobs:
           LIVE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
           test -n "$LIVE_URL" || (echo "Could not identify production URL" && exit 1)
           echo "Production URL: $LIVE_URL"
+          echo "live_url=$LIVE_URL" >> "$GITHUB_OUTPUT"
+      - name: Package final client source
+        run: |
+          cd build/client-site
+          zip -r ../../client-site-source.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-production-source
+          path: client-site-source.zip
+          retention-days: 30
+      - name: Discord production delivery alert
+        if: success()
+        env:
+          DISCORD_WEBHOOK: \${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          LIVE_URL: \${{ steps.production_deploy.outputs.live_url }}
+          RUN_URL: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+        run: |
+          if [ -n "$DISCORD_WEBHOOK" ]; then
+            python -c 'import json,os,urllib.request; msg={"content":"✅ **CLIENT PRODUCTION DEPLOYED**\\nLive URL: "+os.environ["LIVE_URL"]+"\\nSource artifact and deployment run: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+          else
+            echo "Discord webhook not configured; production URL is in the workflow logs."
+          fi
