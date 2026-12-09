@@ -22,10 +22,10 @@ def _extract_bounced_recipient(msg, body: str = "") -> str:
                     candidates.extend(block.get_all(header, []))
     candidates.append(body)
     patterns = (
-        r"Final-Recipient:\\s*rfc822;\\s*([^\\s;<>]+)",
-        r"Original-Recipient:\\s*rfc822;\\s*([^\\s;<>]+)",
-        r"X-Failed-Recipients:\\s*([^\\s,;<>]+)",
-        r"undelivered to\\s+([^\\s<>]+@[^\\s<>]+)",
+        r"Final-Recipient:\s*rfc822;\s*([^\s;<>]+)",
+        r"Original-Recipient:\s*rfc822;\s*([^\s;<>]+)",
+        r"X-Failed-Recipients:\s*([^\s,;<>]+)",
+        r"undelivered to\s+([^\s<>]+@[^\s<>]+)",
     )
     for candidate in candidates:
         value = str(candidate or "")
@@ -33,10 +33,10 @@ def _extract_bounced_recipient(msg, body: str = "") -> str:
             match = re.search(pattern, value, re.I)
             if match:
                 address = email.utils.parseaddr(match.group(1).strip(" <>.,;"))[1].lower()
-                if address and "@" in address and "\\r" not in address and "\\n" not in address:
+                if address and "@" in address and "\r" not in address and "\n" not in address:
                     return address
         address = email.utils.parseaddr(value.strip())[1].lower()
-        if "@" in address and " " not in address and "\\r" not in address and "\\n" not in address:
+        if "@" in address and " " not in address and "\r" not in address and "\n" not in address:
             return address
     return ""
 
