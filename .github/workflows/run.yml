@@ -38,7 +38,9 @@ jobs:
       - name: Restore encrypted CRM state
         uses: actions/cache/restore@v4
         with:
-          path: agency_memory.enc
+          path: |
+            agency_memory.enc
+            country_cache.json
           key: crm-memory-main-${{ github.run_id }}
           restore-keys: |
             crm-memory-main-
@@ -242,7 +244,9 @@ jobs:
         if: success()
         uses: actions/cache/save@v4
         with:
-          path: agency_memory.enc
+          path: |
+            agency_memory.enc
+            country_cache.json
           key: crm-memory-main-${{ github.run_id }}
 
       # Public metrics are deliberately not pushed from scheduled runs: this avoids
