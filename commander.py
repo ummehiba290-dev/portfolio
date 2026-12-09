@@ -24,6 +24,7 @@ def _extract_bounced_recipient(msg, body: str = "") -> str:
     patterns = (
         r"Final-Recipient:\s*rfc822;\s*([^\s;<>]+)",
         r"Original-Recipient:\s*rfc822;\s*([^\s;<>]+)",
+        r"rfc822;\s*([^\s;<>]+)",
         r"X-Failed-Recipients:\s*([^\s,;<>]+)",
         r"undelivered to\s+([^\s<>]+@[^\s<>]+)",
     )
