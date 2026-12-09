@@ -80,6 +80,9 @@ def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body
         "do not email", "don't email", "stop emailing", "stop contacting",
         "take me off", "do not contact", "don't contact", "do not follow up", "don't follow up", "no further emails",
     )
+    # A standalone STOP/UNSUBSCRIBE/REMOVE reply is an opt-out, too.
+    if re.fullmatch(r"(?:please\\s+)?(?:stop|unsubscribe|remove)(?:\\s+me)?[\\s.!]*", lower):
+        return IntentResult("OPT_OUT")
     if any(term in lower for term in opt_out):
         return IntentResult("OPT_OUT")
 
