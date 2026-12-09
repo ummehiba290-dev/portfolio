@@ -165,6 +165,7 @@ jobs:
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
           DEAL_LOCK_WEBHOOK: ${{ secrets.DEAL_LOCK_WEBHOOK }}
           BOSS_DISCORD: ${{ secrets.BOSS_DISCORD }}
+          BOSS_DISCORD_WEBHOOK: ${{ secrets.BOSS_DISCORD_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
@@ -174,7 +175,7 @@ jobs:
           import urllib.error
 
           webhooks = []
-          for name in ("DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD"):
+          for name in ("DISCORD_BOSS_WEBHOOK", "DEAL_LOCK_WEBHOOK", "BOSS_DISCORD", "BOSS_DISCORD_WEBHOOK"):
               value = os.getenv(name, "").strip()
               if value and value not in webhooks:
                   webhooks.append(value)

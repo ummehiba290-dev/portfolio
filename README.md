@@ -24,9 +24,9 @@ A controlled B2B lead-research and outreach workflow for Ummehiba Enterprises.
 - Website crawling rejects non-public IP addresses, local hosts, unsafe ports, and unsafe redirects.
 - Email recipient and subject headers are validated to prevent header injection.
 - Gemini failure never causes a generic or unverified AI email to be sent. Interactions use `store: false`; client email contents are not sent to Gemini unless the explicit `GEMINI_CLIENT_DATA_ALLOWED` variable is enabled.
-- Country compliance is fail-closed. A business country must be found in its public structured data and included in the operator-approved country allowlist.
+- Country compliance is fail-closed. A business country must be found in its public structured data and included in the operator-approved country allowlist. The engine currently implements conservative checks only for the United States, Canada, the United Kingdom, and Pakistan; all other countries are held until a country-specific policy is reviewed and implemented.
 - A valid business postal address is required before production mode can start.
-- Canada requires recorded consent evidence. UK outreach requires corporate-subscriber verification and a recorded legitimate-interests assessment.
+- Canada and Pakistan require structured consent evidence (source, method, and recorded date) before any marketing email. UK outreach requires corporate-subscriber verification and a recorded legitimate-interests assessment. US commercial outreach must retain accurate sender identity, valid postal address, advertising disclosure, and a working opt-out.
 - Payment, invoice, bank details, final scope, and contract decisions remain human-controlled.
 
 ## GitHub Actions modes

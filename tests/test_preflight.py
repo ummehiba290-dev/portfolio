@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import preflight
+from compliance import normalise_country, policy_supported_country_names
 
 
 class TestProductionPreflight(unittest.TestCase):
@@ -17,6 +18,12 @@ class TestProductionPreflight(unittest.TestCase):
     def test_country_list_rejects_worldwide_wildcards(self):
         self.assertEqual(preflight.parse_approved_countries("United States, worldwide"), [])
         self.assertEqual(preflight.parse_approved_countries("*"), [])
+
+    def test_country_policy_support_is_explicit_and_normalized(self):
+        supported = policy_supported_country_names()
+        self.assertEqual(normalise_country("US"), "united states")
+        self.assertEqual(normalise_country("PK"), "pakistan")
+        self.assertEqual(supported, {"united states", "canada", "united kingdom", "pakistan"})
 
     @patch("preflight.urllib.request.urlopen")
     def test_discord_webhook_uses_read_only_get(self, urlopen):

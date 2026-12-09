@@ -85,7 +85,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                 and "ummehiba" in ai_lower
                 and "ummehiba290@gmail.com" in ai_lower
                 and "portfolio" in ai_lower
-                and "stop" in ai_lower
+                and ("reply stop" in ai_lower or "reply 'stop'" in ai_lower or 'reply "stop"' in ai_lower)
                 and postal_address.lower() in ai_lower
                 and ("advertisement" in ai_lower or "business solicitation" in ai_lower)
                 and "payment link" not in ai_lower
