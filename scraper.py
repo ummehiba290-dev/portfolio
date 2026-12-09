@@ -7,6 +7,7 @@ import json
 from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
+from country_verification import country_hint_from_domain, public_postal_address_from_jsonld, verify_business_country
 
 FREE_EMAIL_DOMAINS = {
     "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "outlook.com",
@@ -87,19 +88,39 @@ def _fetch_text(url: str, timeout: int = 5) -> str:
         return response.read(500000).decode("utf-8", errors="ignore")
 
 
-def _emails_from_site(base_url: str) -> list:
-    found = set()
-    candidates = [base_url, urllib.parse.urljoin(base_url, "/contact")]
+def _email_sources_from_site(base_url: str) -> list:
+    """Return public business emails with the exact page where each was published."""
+    found = {}
+    candidates = [
+        base_url,
+        urllib.parse.urljoin(base_url, "/contact"),
+        urllib.parse.urljoin(base_url, "/contact-us"),
+    ]
     for url in candidates:
         try:
             body = html.unescape(_fetch_text(url, timeout=5))
             for address in EMAIL_RE.findall(body):
                 address = address.lower().strip(".,;:()[]{}<>")
                 if not any(x in address for x in ("example.com", "yourdomain", "sentry", "wixpress", "wordpress")):
-                    found.add(address)
+                    found.setdefault(address, url)
         except Exception:
             continue
-    return sorted(found)
+    return [{"email": address, "source_url": url,
+             "source_type": "public_contact_page" if "contact" in urllib.parse.urlparse(url).path.casefold() else "public_website"}
+            for address, url in sorted(found.items())]
+
+
+def _emails_from_site(base_url: str) -> list:
+    """Backward-compatible list of public email addresses."""
+    return [item["email"] for item in _email_sources_from_site(base_url)]
+
+
+def _public_postal_address_from_site(base_url: str) -> str:
+    try:
+        page = html.unescape(_fetch_text(base_url, timeout=5))
+        return public_postal_address_from_jsonld(page)
+    except Exception:
+        return ""
 
 
 
@@ -205,21 +226,37 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                 continue
             seen_domains.add(domain)
             base_url = "https://" + domain
-            for address in _emails_from_site(base_url):
+            public_address = _public_postal_address_from_site(base_url)
+            country_evidence = verify_business_country(domain, public_address) if public_address else {
+                "country": "", "country_name": "", "country_verified": False,
+                "country_source": "", "country_tld_hint": country_hint_from_domain(domain),
+                "country_tld_hint_only": bool(country_hint_from_domain(domain)),
+            }
+            country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+            for email_source in _email_sources_from_site(base_url):
+                address = email_source["email"]
                 if (address in seen_emails
                         or not is_business_email_for_domain(address, domain)
                         or not is_valid_email_and_mx(address, check_dns=True)):
                     continue
                 seen_emails.add(address)
-                country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
                 results.append({
                     "business_name": item.get("title", domain).split(" - ")[0][:120],
                     "domain": domain,
                     "email": address,
                     "source_url": link,
                     "source_title": item.get("title", domain),
+                    "email_source_url": email_source["source_url"],
+                    "email_source_type": email_source["source_type"],
+                    "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
                     "city": "",
-                    "country": country,
+                    "country": country_evidence["country"],
+                    "country_name": country_evidence["country_name"],
+                    "country_verified": country_evidence["country_verified"],
+                    "country_source": country_evidence["country_source"],
+                    "country_tld_hint": country_evidence["country_tld_hint"],
+                    "country_tld_hint_only": country_evidence["country_tld_hint_only"],
+                    "public_business_address": public_address,
                     "subscriber_type": subscriber_type,
                     "legitimate_interest_assessed": False,
                     "consent_evidence": ""
