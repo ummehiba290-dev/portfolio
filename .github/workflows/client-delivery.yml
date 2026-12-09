@@ -89,6 +89,14 @@ jobs:
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
           test -n "$PREVIEW_URL" || (echo "Could not identify Vercel preview URL" && exit 1)
           echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Client Preview Ready"
+            echo ""
+            echo "Preview URL: $PREVIEW_URL"
+            echo ""
+            echo "Review run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE VERCEL PREVIEW URL: $PREVIEW_URL"
       - name: Install browser test runtime
         run: |
           npm install --no-save playwright
