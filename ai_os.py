@@ -12,6 +12,7 @@ from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
 from platform_hunter import discover_platform_opportunities
+from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h
 
 
 class IntentResult(str):
@@ -168,6 +169,12 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
                 if bounced_lead:
                     bounced_lead["status"] = "BOUNCED"
                     bounced_lead["last_updated"] = datetime.now(timezone.utc).isoformat()
+                # Tie confirmed hard bounces back to the original attempt so
+                # reputation-based ramp-up can freeze or step down safely.
+                for attempt in crm_data.get("outreach_attempts", []):
+                    if isinstance(attempt, dict) and str(attempt.get("email", "")).strip().lower() == recipient:
+                        attempt["status"] = "BOUNCED"
+                        attempt["bounced_at"] = datetime.now(timezone.utc).isoformat()
                 bounce_count += 1
             processed_ids.add(stable_id)
             continue
@@ -400,19 +407,12 @@ def run_agency_cycle() -> Dict[str, Any]:
         cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "1")), 2))
     except ValueError:
         cycle_cap = 1
-    # Enforce a rolling 24-hour ceiling even if someone manually dispatches extra runs.
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-    recent_attempts = []
-    for item in outreach_attempts:
-        if not isinstance(item, dict) or not item.get("attempted_at"):
-            continue
-        try:
-            attempted_at = datetime.fromisoformat(item["attempted_at"].replace("Z", "+00:00"))
-            if attempted_at >= cutoff:
-                recent_attempts.append(item)
-        except (TypeError, ValueError):
-            continue
-    daily_remaining = max(0, 6 - len(recent_attempts))
+    # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
+    # Poor bounce/opt-out rates freeze the sender at the six-attempt warm-up cap.
+    ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
+    attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
+    daily_limit = int(ramp_status["daily_cap"])
+    daily_remaining = max(0, daily_limit - attempts_last_24h)
     cycle_cap = min(cycle_cap, daily_remaining)
 
     pitched_this_cycle = 0
@@ -518,7 +518,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["serpapi_searches_this_month"] = reported_serpapi_usage
     metrics["serpapi_monthly_search_cap"] = reported_serpapi_cap
     metrics["serpapi_app_search_cap"] = monthly_cap
-    metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
+    metrics["email_ramp_daily_limit"] = daily_limit\n    metrics["email_ramp_stage"] = ramp_status["stage"]\n    metrics["email_ramp_quality_ok"] = ramp_status["quality_ok"]\n    metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
     metrics["prospects_reviewed_this_cycle"] = processed_this_cycle
     metrics["reply_emails_sent_this_cycle"] = inbound_stats["auto_replies_sent"]
     metrics["emails_sent_this_cycle"] = pitched_this_cycle + inbound_stats["auto_replies_sent"]
@@ -546,7 +546,7 @@ def run_agency_cycle() -> Dict[str, Any]:
             1 for item in outreach_attempts
             if isinstance(item, dict) and item.get("attempted_at", "") >= cycle_started_at
         ),
-        "daily_attempt_limit": 6,
+        "daily_attempt_limit": daily_limit,\n        "email_ramp_stage": ramp_status["stage"],\n        "email_ramp_quality_ok": ramp_status["quality_ok"],\n        "email_ramp_sent_30d": ramp_status["sent_30d"],\n        "email_ramp_bounce_rate": ramp_status["bounce_rate"],\n        "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
         "run_url": (
             f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
             f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
