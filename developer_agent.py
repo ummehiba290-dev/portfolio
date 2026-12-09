@@ -25,9 +25,12 @@ class _MarkupFacts(HTMLParser):
         self.title = False
         self.main = False
         self.h1 = False
+        self.script_tags = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "script":
+            self.script_tags.append(attrs)
         if tag == "meta" and attrs.get("name", "").casefold() == "viewport":
             self.viewport = True
         elif tag == "title":
@@ -62,19 +65,26 @@ def validate_generated_files(files: Dict[str, str]) -> Dict[str, str]:
     parser.feed(clean["index.html"])
     if not all((parser.viewport, parser.title, parser.main, parser.h1)):
         raise ValueError("index.html must include title, mobile viewport, main and h1.")
-    if "<script" in clean["index.html"].casefold():
-        raise ValueError("Inline scripts are not allowed; put JavaScript in app.js.")
+    # The only permitted script element is a deferred local app.js reference.
+    # Inline code, remote scripts, event-handler attributes and other script paths
+    # remain outside this static preview's trust boundary.
+    if any(tag.get("src") != "app.js" or "defer" not in tag for tag in parser.script_tags):
+        raise ValueError("Only <script src=\\"app.js\\" defer></script> is allowed; inline and remote scripts are forbidden.")
+    import re
+    if re.search(r"\\son[a-z]+\\s*=", clean["index.html"], re.IGNORECASE):
+        raise ValueError("Inline event handlers are not allowed; use app.js.")
     return clean
 
 
 def build_prompt(requirements: str) -> str:
     return f"""You are a senior frontend engineer creating a client preview for Ummehiba Enterprises.
 Create a polished, responsive, accessible static HTML website using semantic HTML and clean CSS.
-This first release supports static HTML only, not
-Next.js or server-side functionality. Do not invent client facts, testimonials, certifications,
-prices, addresses, phone numbers, or guarantees. Use clearly labelled placeholders for missing
-facts. Do not add analytics, trackers, external forms, API calls, payment collection, login,
-or third-party scripts. Keep all JavaScript in app.js and avoid inline script tags.
+This first release supports static HTML only, not Next.js or server-side functionality. Do not
+invent client facts, testimonials, certifications, prices, addresses, phone numbers, or guarantees.
+Use clearly labelled placeholders for missing facts. Do not add analytics, trackers, external forms,
+API calls, payment collection, login, remote scripts, inline JavaScript, or inline event-handler
+attributes. If JavaScript is needed, put it only in app.js and reference it with exactly
+<script src="app.js" defer></script>. Never put a script body in index.html.
 Return ONLY valid JSON with exactly this shape:
 {{"files": {{"index.html": "...", "styles.css": "...", "app.js": "..."}}}}
 index.html must contain title, meta viewport, one h1 and main. Include styles.css and app.js only when needed; every supplied file must contain non-empty text.
@@ -107,8 +117,24 @@ def parse_model_output(raw: str) -> Dict[str, str]:
 def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
     if not isinstance(requirements, str) or len(requirements.strip()) < 20:
         raise ValueError("Provide at least 20 characters of client requirements.")
-    raw = generate_text(build_prompt(requirements), timeout=90)
-    files = parse_model_output(raw or "")
+    prompt = build_prompt(requirements)
+    raw = generate_text(prompt, timeout=90)
+    try:
+        files = parse_model_output(raw or "")
+    except ValueError as first_error:
+        # One constrained repair attempt: preserve all safety rules and ask the
+        # model to correct its own schema/HTML without relaxing validation.
+        repair_prompt = (
+            prompt
+            + "\\n\\nYour previous response failed validation: "
+            + str(first_error)
+            + "\\nReturn the complete corrected JSON object only. Keep JavaScript exclusively "
+              "in app.js; index.html may contain only the exact deferred local reference "
+              '<script src="app.js" defer></script>, never inline script or event handlers. '
+              "Do not weaken or bypass any constraints."
+        )
+        repaired = generate_text(repair_prompt, timeout=90)
+        files = parse_model_output(repaired or "")
     destination = Path(output_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
