@@ -76,7 +76,7 @@ def validate_generated_files(files: Dict[str, str]) -> Dict[str, str]:
         tag.get("src") != "app.js" or "defer" not in tag for tag in parser.script_tags
     ):
         raise ValueError("Only an empty deferred local app.js reference is allowed.")
-    if re.search(r"\\son[a-z]+\\s*=", clean["index.html"], re.IGNORECASE):
+    if re.search(r"\son[a-z]+\s*=", clean["index.html"], re.IGNORECASE):
         raise ValueError("Inline event handlers are not allowed.")
     return clean
 
@@ -85,9 +85,9 @@ def clean_json_response(raw: str) -> str:
     """Remove markdown fences and isolate the outermost JSON object."""
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError("AI provider returned no project output.")
-    value = raw.strip().lstrip("\\ufeff")
-    value = re.sub(r"^\\s*```(?:json)?\\s*", "", value, flags=re.IGNORECASE)
-    value = re.sub(r"\\s*```\\s*$", "", value)
+    value = raw.strip().lstrip("\ufeff")
+    value = re.sub(r"^\s*```(?:json)?\s*", "", value, flags=re.IGNORECASE)
+    value = re.sub(r"\s*```\s*$", "", value)
     first = value.find("{")
     last = value.rfind("}")
     if first < 0 or last <= first:
