@@ -146,12 +146,12 @@ jobs:
       - name: Discord production delivery alert
         if: success()
         env:
-          DISCORD_WEBHOOK: \${{ secrets.DISCORD_BOSS_WEBHOOK }}
-          LIVE_URL: \${{ steps.production_deploy.outputs.live_url }}
-          RUN_URL: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          LIVE_URL: ${{ steps.production_deploy.outputs.live_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
-            python -c 'import json,os,urllib.request; msg={"content":"✅ **CLIENT PRODUCTION DEPLOYED**\\nLive URL: "+os.environ["LIVE_URL"]+"\\nSource artifact and deployment run: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+            python -c 'import json,os,urllib.request; msg={"content":"✅ **CLIENT PRODUCTION DEPLOYED**\nLive URL: "+os.environ["LIVE_URL"]+"\nSource artifact and deployment run: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
           else
             echo "Discord webhook not configured; production URL is in the workflow logs."
           fi
