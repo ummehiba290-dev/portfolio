@@ -66,14 +66,25 @@ jobs:
         run: |
           test -n "$VERCEL_TOKEN" || (echo "Missing VERCEL_TOKEN secret" && exit 1)
           test -n "$VERCEL_PROJECT_ID" || (echo "Missing Vercel project ID input" && exit 1)
+      - name: Resolve Vercel project owner for Personal/Hobby scope
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+        run: |
+          PROJECT_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID")"
+          VERCEL_ORG_ID="$(printf '%s' "$PROJECT_JSON" | python -c 'import json,sys; print(json.load(sys.stdin).get("accountId", ""))')"
+          test -n "$VERCEL_ORG_ID" || (echo "Could not resolve Vercel project accountId; check token access and project ID" && exit 1)
+          echo "VERCEL_ORG_ID=$VERCEL_ORG_ID" >> "$GITHUB_ENV"
       - name: Deploy isolated preview
         id: deploy
         working-directory: build/client-site
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+          VERCEL_ORG_ID: ${{ env.VERCEL_ORG_ID }}
         run: |
-          npx --yes vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --token "$VERCEL_TOKEN"
           DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN")"
           echo "$DEPLOY_OUTPUT"
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
@@ -115,19 +126,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Resolve Vercel project owner for Personal/Hobby scope
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+        run: |
+          PROJECT_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID")"
+          VERCEL_ORG_ID="$(printf '%s' "$PROJECT_JSON" | python -c 'import json,sys; print(json.load(sys.stdin).get("accountId", ""))')"
+          test -n "$VERCEL_ORG_ID" || (echo "Could not resolve Vercel project accountId; check token access and project ID" && exit 1)
+          echo "VERCEL_ORG_ID=$VERCEL_ORG_ID" >> "$GITHUB_ENV"
       - name: Deploy production after required environment approval
         id: production_deploy
         working-directory: build/client-site
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+          VERCEL_ORG_ID: ${{ env.VERCEL_ORG_ID }}
         run: |
-          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_PROJECT_ID"
-          npx --yes vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --token "$VERCEL_TOKEN"
+          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_PROJECT_ID" && test -n "$VERCEL_ORG_ID"
           DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN")"
           echo "$DEPLOY_OUTPUT"
           LIVE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
-          test -n "$LIVE_URL" || (echo "Could not identify production URL" && exit 1)
+          test -n "$LIVE_URL" || (echo "Could not identify Vercel production URL" && exit 1)
           echo "Production URL: $LIVE_URL"
           echo "live_url=$LIVE_URL" >> "$GITHUB_OUTPUT"
       - name: Package final client source
