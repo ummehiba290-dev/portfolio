@@ -28,6 +28,21 @@ class TestDeveloperAgent(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_generated_files({"index.html": html})
 
+    def test_allows_only_deferred_local_app_js(self):
+        html = GOOD_HTML.replace("</head>", '<script src="app.js" defer></script></head>')
+        files = validate_generated_files({"index.html": html, "app.js": "document.documentElement.dataset.ready = 'true';"})
+        self.assertIn("app.js", files)
+
+    def test_rejects_inline_script_body_with_allowed_src(self):
+        html = GOOD_HTML.replace("</head>", '<script src="app.js" defer>alert(1)</script></head>')
+        with self.assertRaises(ValueError):
+            validate_generated_files({"index.html": html, "app.js": "void 0;"})
+
+    def test_rejects_inline_event_handlers(self):
+        html = GOOD_HTML.replace("<h1>", '<h1 onclick="alert(1)">')
+        with self.assertRaises(ValueError):
+            validate_generated_files({"index.html": html})
+
     def test_parses_json_response(self):
         raw = json.dumps({"files": {"index.html": GOOD_HTML, "styles.css": "body{}"}})
         self.assertEqual(set(parse_model_output(raw)), {"index.html", "styles.css"})
