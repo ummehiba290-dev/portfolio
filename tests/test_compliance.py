@@ -5,8 +5,14 @@ from unittest.mock import patch
 from compliance import check_outreach_compliance
 
 
+ADDRESS_ENV = {
+    "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP",
+    "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+}
+
+
 class TestOutreachCompliance(unittest.TestCase):
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
         ok, reason = check_outreach_compliance({"country": "United States"})
         self.assertTrue(ok, reason)
@@ -22,62 +28,110 @@ class TestOutreachCompliance(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("not been explicitly verified", reason)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_normalises_country_codes(self):
         ok, reason = check_outreach_compliance({"country": "United States"})
         self.assertTrue(ok, reason)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_blocks_unapproved_country(self):
         ok, _ = check_outreach_compliance({"country": "Canada"})
         self.assertFalse(ok)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", **ADDRESS_ENV})
     def test_blocks_canada_without_structured_consent_evidence(self):
         ok, _ = check_outreach_compliance({"country": "Canada", "consent_evidence": "the client said yes"})
         self.assertFalse(ok)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", "BUSINESS_POSTAL_ADDRESS": "Business mailbox", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
-    def test_allows_canada_only_with_recorded_consent_evidence(self):
-        lead = {
-            "country": "Canada",
-            "consent_evidence": {
-                "source": "Website contact form",
-                "method": "Express opt-in",
-                "recorded_at": "2026-12-09T10:00:00Z",
-            },
-        }
-        ok, reason = check_outreach_compliance(lead)
-        self.assertTrue(ok, reason)
-
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
-    def test_blocks_unsolicited_pakistan_outreach_without_consent(self):
-        ok, _ = check_outreach_compliance({"country": "Pakistan"})
-        self.assertFalse(ok)
-
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", "BUSINESS_POSTAL_ADDRESS": "Business mailbox", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"})
-    def test_allows_pakistan_only_with_recorded_consent(self):
-        lead = {
-            "country": "Pakistan",
+    def consent_lead(self, country):
+        return {
+            "country": country,
             "consent_evidence": {
                 "source": "Inbound enquiry form",
                 "method": "Express opt-in",
                 "recorded_at": "2026-12-09T10:00:00Z",
             },
         }
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Canada", **ADDRESS_ENV})
+    def test_allows_canada_only_with_recorded_consent_evidence(self):
+        ok, reason = check_outreach_compliance(self.consent_lead("Canada"))
+        self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", **ADDRESS_ENV})
+    def test_blocks_unsolicited_pakistan_outreach_without_consent(self):
+        ok, _ = check_outreach_compliance({"country": "Pakistan"})
+        self.assertFalse(ok)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Pakistan", **ADDRESS_ENV})
+    def test_allows_pakistan_only_with_recorded_consent(self):
+        ok, reason = check_outreach_compliance(self.consent_lead("Pakistan"))
+        self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Germany", **ADDRESS_ENV})
+    def test_germany_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "Germany"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Australia", **ADDRESS_ENV})
+    def test_australia_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "Australia"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Arab Emirates", **ADDRESS_ENV})
+    def test_uae_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "United Arab Emirates"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Singapore", **ADDRESS_ENV})
+    def test_singapore_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "Singapore"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Saudi Arabia", **ADDRESS_ENV})
+    def test_saudi_arabia_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "Saudi Arabia"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "New Zealand", **ADDRESS_ENV})
+    def test_new_zealand_requires_recorded_consent(self):
+        ok, reason = check_outreach_compliance({"country": "New Zealand"})
+        self.assertFalse(ok)
+        self.assertIn("consent evidence", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "France", **ADDRESS_ENV})
+    def test_france_requires_role_relevant_informed_professional_contact(self):
+        ok, reason = check_outreach_compliance({"country": "France", "subscriber_type": "corporate"})
+        self.assertFalse(ok)
+        self.assertIn("professional role", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "France", **ADDRESS_ENV})
+    def test_france_allows_only_documented_role_relevant_b2b_contact(self):
+        lead = {
+            "country": "France",
+            "subscriber_type": "corporate",
+            "professional_role_relevance": True,
+            "prior_information_provided": True,
+            "no_objection_recorded": True,
+        }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "Germany", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
-    def test_holds_country_without_implemented_policy_even_if_allowlisted(self):
-        ok, reason = check_outreach_compliance({"country": "Germany"})
-        self.assertFalse(ok)
-        self.assertIn("no reviewed country-specific outreach policy", reason)
-
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", "BUSINESS_POSTAL_ADDRESS": "Business mailbox"})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", **ADDRESS_ENV})
     def test_blocks_uk_without_corporate_and_lia(self):
         ok, _ = check_outreach_compliance({"country": "United Kingdom"})
         self.assertFalse(ok)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", **ADDRESS_ENV})
+    def test_allows_uk_corporate_with_lia(self):
+        lead = {"country": "United Kingdom", "subscriber_type": "corporate", "legitimate_interest_assessed": True}
+        ok, reason = check_outreach_compliance(lead)
+        self.assertTrue(ok, reason)
 
 
 if __name__ == "__main__":
