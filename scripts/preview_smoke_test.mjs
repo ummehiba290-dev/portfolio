@@ -42,7 +42,7 @@ try {
   if (!facts.title || !facts.hasMain || !facts.hasH1 || !facts.hasViewport || facts.h1Text.length < 7 || facts.bodyTextLength < 250) {
     throw new Error("Preview failed real-site content checks (title, meaningful H1, main, viewport and body content are required).");
   }
-  if (/^(welcome|your business|login|sign in)$/i.test(facts.title) || /^(welcome|your business|login|sign in)$/i.test(facts.h1Text)) {
+  if (/your business|welcome \\| your business|login|sign in/i.test(facts.title) || /your business|a better way to move your business forward|login|sign in/i.test(facts.h1Text)) {
     throw new Error("Preview appears to contain a generic fallback or login page, not a client-specific website.");
   }
   if (facts.hasHorizontalOverflow) throw new Error("Preview has horizontal overflow at 390px mobile width.");
