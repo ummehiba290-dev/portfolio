@@ -81,6 +81,12 @@ jobs:
           ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
         run: python preflight.py
 
+      - name: Reject Production Selection While Live Switch Is Disabled
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH != 'true' }}
+        run: |
+          echo "::error::Production mode was selected, but ENABLE_AUTONOMOUS_OUTREACH is not true. No emails were sent. Keep audit mode until the no-send preflight passes."
+          exit 1
+
       - name: Run Production Safety Preflight Before Any Live Action
         if: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'schedule' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') }}
         env:
