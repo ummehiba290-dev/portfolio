@@ -148,6 +148,8 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertEqual(res3, "GENERAL_INQUIRY")
         self.assertEqual(res3, "INQUIRY")
 
+        self.assertEqual(classify_inbound_intent("STOP"), "OPT_OUT")
+        self.assertEqual(classify_inbound_intent("unsubscribe."), "OPT_OUT")
         res4 = classify_inbound_intent("We are not interested at this moment, please do not follow up.")
         self.assertEqual(res4, "OPT_OUT")
         self.assertEqual(res4, "DO_NOT_CONTACT")
