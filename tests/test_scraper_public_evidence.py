@@ -23,11 +23,11 @@ class TestScraperPublicEvidence(unittest.TestCase):
     @patch.object(scraper, "_fetch_text")
     def test_homepage_email_is_not_mislabeled_as_contact_page_evidence(self, fetch):
         def response(url, timeout=5):
-            if url.rstrip("/") == "https://example.com":
-                return "<p>hello@example.com</p>"
+            if url.rstrip("/") == "https://testbusiness.com":
+                return "<p>hello@testbusiness.com</p>"
             return ""
         fetch.side_effect = response
-        sources = scraper._email_sources_from_site("https://example.com")
+        sources = scraper._email_sources_from_site("https://testbusiness.com")
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0]["source_type"], "public_website")
 
