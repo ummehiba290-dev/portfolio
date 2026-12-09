@@ -59,7 +59,7 @@ def generate_text(prompt: str, timeout: int = 30) -> Optional[str]:
     if not api_key or not isinstance(prompt, str) or not prompt.strip():
         return None
 
-    primary = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    primary = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
     configured_fallbacks = os.getenv("GEMINI_FALLBACK_MODELS", "").strip()
     legacy_fallback = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()
     if configured_fallbacks:
@@ -67,7 +67,7 @@ def generate_text(prompt: str, timeout: int = 30) -> Optional[str]:
         if legacy_fallback:
             fallbacks.insert(0, legacy_fallback)
     else:
-        fallbacks = [legacy_fallback or "gemini-3.8-flash", "gemini-4-hydrogen"]
+        fallbacks = [legacy_fallback or "gemini-3.8-flash", "gemini-3.5-flash-lite"]
     models = []
     for model in [primary] + fallbacks:
         if model and model not in models:
