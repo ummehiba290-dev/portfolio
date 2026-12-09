@@ -48,6 +48,18 @@ class TestDeveloperAgent(unittest.TestCase):
             self.assertEqual(os.listdir(temp),[])
             self.assertEqual(mocked.call_count,2)
 
+    def test_ai_exceptions_are_written_verbatim_to_actions_summary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            summary = os.path.join(temp, "summary.md")
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": summary, "REQUIRE_AI_GENERATION": "true"}):
+                with patch("developer_agent.generate_text", side_effect=[RuntimeError("Gemini HTTP 429 quota exceeded"), RuntimeError("repair HTTP 404 model not found")]):
+                    with self.assertRaises(RuntimeError):
+                        generate_project("Build a website for a sample client with a contact form.", temp)
+            with open(summary, encoding="utf-8") as handle:
+                report = handle.read()
+            self.assertIn("RuntimeError: Gemini HTTP 429 quota exceeded", report)
+            self.assertIn("RuntimeError: repair HTTP 404 model not found", report)
+
     @patch("developer_agent.generate_text",return_value=json.dumps({"files":GOOD_FILES}))
     def test_writes_files_and_uses_strict_system_prompt(self,mocked):
         with tempfile.TemporaryDirectory() as temp:
