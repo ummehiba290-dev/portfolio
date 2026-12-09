@@ -1,0 +1,157 @@
+name: Autonomous Client Preview & Approved Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_requirements:
+        description: "Client brief and audit findings (do not include secrets or sensitive personal data)"
+        required: true
+        type: string
+      vercel_project_id:
+        description: "Vercel project ID for this specific client project"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-preview-${{ inputs.vercel_project_id }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLIENT_REQUIREMENTS: ${{ inputs.client_requirements }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+      GEMINI_MODEL: gemini-4-hydrogen
+      GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Generate constrained static client project
+        run: python developer_agent.py --requirements "$CLIENT_REQUIREMENTS" --output-dir build/client-site
+      - name: Validate generated project
+        run: python -m unittest discover -s tests -p "test_developer_agent.py" -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-site-source
+          path: build/client-site/
+          if-no-files-found: error
+          retention-days: 14
+
+  preview:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      preview_url: ${{ steps.deploy.outputs.preview_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: client-site-source
+          path: build/client-site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify Vercel configuration
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+        run: |
+          test -n "$VERCEL_TOKEN" || (echo "Missing VERCEL_TOKEN secret" && exit 1)
+          test -n "$VERCEL_ORG_ID" || (echo "Missing VERCEL_ORG_ID secret" && exit 1)
+          test -n "$VERCEL_PROJECT_ID" || (echo "Missing Vercel project ID input" && exit 1)
+      - name: Deploy isolated preview
+        id: deploy
+        working-directory: build/client-site
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+        run: |
+          npx --yes vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN")"
+          echo "$DEPLOY_OUTPUT"
+          PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
+          test -n "$PREVIEW_URL" || (echo "Could not identify Vercel preview URL" && exit 1)
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+      - name: Install browser test runtime
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run mobile, browser-error and TTFB gates
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        run: node scripts/preview_smoke_test.mjs
+      - name: Discord preview-ready red alert
+        if: success()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "$DISCORD_WEBHOOK" ]; then
+            python -c 'import json,os,urllib.request; msg={"content":"🔴 **CLIENT PREVIEW READY**\nPreview: "+os.environ["PREVIEW_URL"]+"\nReview and approve production in GitHub Actions: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+          else
+            echo "Discord webhook not configured; GitHub Actions run contains the preview URL."
+          fi
+
+  production:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: client-production
+      url: ${{ needs.preview.outputs.preview_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: client-site-source
+          path: build/client-site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Deploy production after required environment approval
+        id: production_deploy
+        working-directory: build/client-site
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
+        run: |
+          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID"
+          npx --yes vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          DEPLOY_OUTPUT="$(npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN")"
+          echo "$DEPLOY_OUTPUT"
+          LIVE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
+          test -n "$LIVE_URL" || (echo "Could not identify production URL" && exit 1)
+          echo "Production URL: $LIVE_URL"
+          echo "live_url=$LIVE_URL" >> "$GITHUB_OUTPUT"
+      - name: Package final client source
+        run: |
+          cd build/client-site
+          zip -r ../../client-site-source.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-production-source
+          path: client-site-source.zip
+          retention-days: 30
+      - name: Discord production delivery alert
+        if: success()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
+          LIVE_URL: ${{ steps.production_deploy.outputs.live_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "$DISCORD_WEBHOOK" ]; then
+            python -c 'import json,os,urllib.request; msg={"content":"✅ **CLIENT PRODUCTION DEPLOYED**\nLive URL: "+os.environ["LIVE_URL"]+"\nSource artifact and deployment run: "+os.environ["RUN_URL"]}; req=urllib.request.Request(os.environ["DISCORD_WEBHOOK"],data=json.dumps(msg).encode(),headers={"Content-Type":"application/json"},method="POST"); urllib.request.urlopen(req,timeout=15).read()'
+          else
+            echo "Discord webhook not configured; production URL is in the workflow logs."
+          fi
