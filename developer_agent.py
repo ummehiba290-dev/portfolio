@@ -26,11 +26,22 @@ class _MarkupFacts(HTMLParser):
         self.main = False
         self.h1 = False
         self.script_tags = []
+        self.in_script = False
+        self.script_inline_content = False
+
+    def handle_data(self, data):
+        if self.in_script and data.strip():
+            self.script_inline_content = True
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "script":
             self.script_tags.append(attrs)
+            self.in_script = True
         if tag == "meta" and attrs.get("name", "").casefold() == "viewport":
             self.viewport = True
         elif tag == "title":
