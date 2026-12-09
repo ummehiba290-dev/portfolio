@@ -115,7 +115,7 @@ jobs:
           if [ -n "$DISCORD_WEBHOOK" ]; then
             python - <<'PY'
           import json, os, urllib.request
-          message = {"content": "🔴 **CLIENT PREVIEW READY**\\nPreview: " + os.environ["PREVIEW_URL"] + "\\nReview and approve production in GitHub Actions: " + os.environ["RUN_URL"]}
+          message = {"content": "🔴 **CLIENT PREVIEW READY**" + chr(10) + "Preview: " + os.environ["PREVIEW_URL"] + chr(10) + "Review and approve production in GitHub Actions: " + os.environ["RUN_URL"]}
           headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
           try:
               request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
@@ -187,7 +187,7 @@ jobs:
           if [ -n "$DISCORD_WEBHOOK" ]; then
             python - <<'PY'
           import json, os, urllib.request
-          message = {"content": "✅ **CLIENT PRODUCTION DEPLOYED**\\nLive URL: " + os.environ["LIVE_URL"] + "\\nSource artifact and deployment run: " + os.environ["RUN_URL"]}
+          message = {"content": "✅ **CLIENT PRODUCTION DEPLOYED**" + chr(10) + "Live URL: " + os.environ["LIVE_URL"] + chr(10) + "Source artifact and deployment run: " + os.environ["RUN_URL"]}
           headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
           try:
               request = urllib.request.Request(os.environ["DISCORD_WEBHOOK"], data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
