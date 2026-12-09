@@ -36,6 +36,10 @@ class TestDeveloperAgent(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_model_output('{"files": {"../../x": "bad"}}')
 
+    def test_parses_fenced_json_response(self):
+        raw = "```json\\n" + json.dumps({"files": {"index.html": GOOD_HTML}}) + "\\n```"
+        self.assertIn("index.html", parse_model_output(raw))
+
     @patch("developer_agent.generate_text", return_value=json.dumps({"files": {"index.html": GOOD_HTML}}))
     def test_writes_only_allowlisted_files(self, mocked):
         with tempfile.TemporaryDirectory() as temp:
