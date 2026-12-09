@@ -116,10 +116,13 @@ def parse_model_output(raw: str) -> Dict[str, str]:
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         value = "\n".join(lines).strip()
+    # Some Gemini responses append a second JSON block or explanatory text
+    # after the requested object. Decode exactly the first complete JSON value;
+    # all accepted content still passes the strict file/schema validators below.
     try:
-        payload = json.loads(value)
+        payload, _end = json.JSONDecoder().raw_decode(value)
     except json.JSONDecodeError as exc:
-        raise ValueError("AI provider did not return valid JSON.") from exc
+        raise ValueError("AI provider did not return a valid leading JSON object.") from exc
     if not isinstance(payload, dict) or set(payload) != {"files"}:
         raise ValueError("AI response must contain only the files object.")
     return validate_generated_files(payload["files"])
@@ -137,11 +140,12 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
         # model to correct its own schema/HTML without relaxing validation.
         repair_prompt = (
             prompt
-            + "\\n\\nYour previous response failed validation: "
             + "\n\nYour previous response failed validation: "
-            + "\\nReturn the complete corrected JSON object only. Keep JavaScript exclusively "
-              "in app.js; index.html may contain only the exact deferred local reference "
-              '<script src="app.js" defer></script>, never inline script or event handlers. '
+            + str(first_error)
+            + "\nReturn exactly one complete JSON object, beginning with { and ending with }. "
+              "Do not add markdown fences, commentary, or a second JSON object. Keep JavaScript "
+              "exclusively in app.js; index.html may contain only the exact deferred local "
+              'reference <script src="app.js" defer></script>, never inline script or event handlers. '
               "Do not weaken or bypass any constraints."
         )
         repaired = generate_text(repair_prompt, timeout=90)
