@@ -66,6 +66,10 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 - The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit.
 - A successful GitHub Actions run confirms the workflow completed; it does not mean an email was sent, a client replied, or a deal was won. Only verified CRM send records count as sends.
 
+## Repository history security note
+
+The public CRM/lead-data history was rewritten from a clean baseline. Existing local clones may still contain the old commits; do not push or merge an old clone/branch back into `main`. Delete the old local clone and clone the current `main` branch again before making future local changes. GitHub Support may still need to purge cached or directly addressable unreachable commit objects.
+
 ## Local tests
 
 ```bash
