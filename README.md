@@ -37,7 +37,7 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 
 - **audit** — runs the scheduled-style audit cycle; no cold email is sent.
 - **preflight** — runs credential/provider checks without sending any email. It verifies Gmail SMTP/IMAP authentication, Gemini response, SerpApi access, encrypted CRM readability, and required compliance configuration.
-- **production** — only enters live mode when `ENABLE_AUTONOMOUS_OUTREACH=true` and all production preflight requirements are present. Do not select this until the no-send preflight and market legal review are complete.
+- **production** — only enters live mode when `ENABLE_AUTONOMOUS_OUTREACH=true` and all production preflight requirements are present. Do not select this until the no-send preflight and market legal review are complete. Every scheduled or manually selected live production cycle now reruns the no-send preflight immediately before the sales cycle; any failed check stops the cycle before email dispatch. Discord is verified with a read-only GET, not a test message.
 
 ## Required GitHub Actions configuration
 
