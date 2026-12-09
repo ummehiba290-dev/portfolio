@@ -6,6 +6,22 @@ from compliance import normalise_country, policy_supported_country_names
 
 
 class TestProductionPreflight(unittest.TestCase):
+    def test_sender_address_status_distinguishes_missing_secret(self):
+        ok, detail = preflight.sender_postal_address_status("", False)
+        self.assertFalse(ok)
+        self.assertIn("BUSINESS_POSTAL_ADDRESS secret is missing", detail)
+
+    def test_sender_address_status_distinguishes_missing_verification(self):
+        ok, detail = preflight.sender_postal_address_status("configured", False)
+        self.assertFalse(ok)
+        self.assertIn("secret is configured", detail)
+        self.assertIn("BUSINESS_POSTAL_ADDRESS_VERIFIED", detail)
+
+    def test_sender_address_status_accepts_verified_address(self):
+        ok, detail = preflight.sender_postal_address_status("configured", True)
+        self.assertTrue(ok)
+        self.assertIn("operator-attested", detail)
+
     def test_preflight_entrypoint_is_available(self):
         self.assertTrue(callable(preflight.main))
 
