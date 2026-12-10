@@ -642,7 +642,15 @@ def run_agency_cycle() -> Dict[str, Any]:
 
     # Revisit all technically qualified MX + public-email prospects every cycle.
     # TLD/query country hints help triage only; country compliance remains fail-closed.
-    # Stable ordering prioritizes qualified records, then oldest queue entries.
+    # Normalize older CRM records before selecting the two highest-priority candidates.
+    for queued_lead in prospect_pool:
+        if isinstance(queued_lead, dict):
+            queued_lead["qualification_status"] = (
+                "QUALIFIED"
+                if queued_lead.get("email_mx_verified") is True
+                and queued_lead.get("public_email_evidence") is True
+                else "PENDING_EVIDENCE"
+            )
     prospect_pool.sort(key=lambda item: (
         0 if isinstance(item, dict) and item.get("qualification_status") == "QUALIFIED" else 1,
         str(item.get("crm_queued_at", "")) if isinstance(item, dict) else "",
