@@ -87,7 +87,7 @@ def country_hint_from_search_query(query: str) -> str:
     hints = (
         (("united states", " usa ", " us businesses", " us companies"), "US"),
         (("united kingdom", " uk businesses", " uk companies", " britain"), "GB"),
-        (("canada", " canadian businesses"), "CA"),
+        (("canada", "canadian"), "CA"),
         (("australia", " australian businesses"), "AU"),
         (("united arab emirates", " uae ", " dubai ", " abu dhabi "), "AE"),
     )
@@ -192,7 +192,7 @@ def geocode_business_country(address: str) -> tuple[str, str]:
 
 
 def verify_business_country(domain: str, public_address: str, structured_country: str = "") -> dict:
-    """Use geocoding first, then an explicit country in the site's public Schema.org address.
+    """Use an explicit country in the site's public Schema.org address, then geocode as fallback.
 
     ccTLD and search-query hints remain hints only and are never promoted to verified facts.
     """
