@@ -95,7 +95,9 @@ def country_hint_from_search_query(query: str) -> str:
     for phrases, code in hints:
         if any(phrase in padded for phrase in phrases):
             return code
-    return ""
+    tokens = set(re.findall(r"[a-z0-9]+", value))
+    code_aliases = {"us": "US", "gb": "GB", "uk": "GB", "ca": "CA", "au": "AU", "ae": "AE"}
+    return next((code_aliases[token] for token in ("us", "gb", "uk", "ca", "au", "ae") if token in tokens), "")
 
 
 def public_postal_address_from_jsonld(page: str) -> str:
