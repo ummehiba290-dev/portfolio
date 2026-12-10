@@ -32,6 +32,11 @@ class TestCountryVerification(unittest.TestCase):
         self.assertEqual(cv.country_hint_from_domain("company.ca"), "CA")
         self.assertEqual(cv.country_hint_from_domain("company.ae"), "AE")
         self.assertEqual(cv.country_hint_from_domain("company.com"), "")
+        self.assertEqual(cv.country_hint_from_search_query("US small business website audit"), "US")
+        self.assertEqual(cv.country_hint_from_search_query("UK corporate technology firms"), "GB")
+        self.assertEqual(cv.country_hint_from_search_query("Canadian B2B companies"), "CA")
+        self.assertEqual(cv.country_hint_from_search_query("Australian software agencies"), "AU")
+        self.assertEqual(cv.country_hint_from_search_query("Dubai UAE business services"), "AE")
 
     def test_extracts_public_postal_address_from_jsonld(self):
         page = '''<script type="application/ld+json">
