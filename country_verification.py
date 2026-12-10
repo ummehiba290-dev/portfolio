@@ -84,7 +84,7 @@ def country_hint_from_domain(domain: str) -> str:
 def public_postal_address_from_jsonld(page: str) -> str:
     """Extract a public Organization/LocalBusiness PostalAddress from JSON-LD."""
     scripts = re.findall(
-        r"<script\\b[^>]*type=[\\\"']application/ld\\+json[\\\"'][^>]*>(.*?)</script\\s*>",
+        r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
         str(page or ""), flags=re.I | re.S,
     )
     found = []
