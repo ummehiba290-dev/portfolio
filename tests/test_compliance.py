@@ -21,7 +21,14 @@ class TestOutreachCompliance(unittest.TestCase):
         lead = {
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim",
-            "subscriber_type": "corporate", "legitimate_interest_assessed": True,
+            "subscriber_type": "corporate",
+            "legitimate_interests_assessment": {
+                "status": "approved", "purpose": "Website performance audit outreach",
+                "necessity": "Relevant corporate contact channel",
+                "balancing_test": "Documented impact and safeguards reviewed",
+                "reviewed_by": "Compliance reviewer",
+                "reviewed_at": "2026-12-09T10:00:00Z",
+            },
         }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
@@ -153,10 +160,35 @@ class TestOutreachCompliance(unittest.TestCase):
         self.assertFalse(ok)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", **ADDRESS_ENV})
-    def test_allows_uk_corporate_with_lia(self):
-        lead = {"country": "United Kingdom", "subscriber_type": "corporate", "legitimate_interest_assessed": True}
+    def test_blocks_uk_boolean_lia_without_documented_assessment(self):
+        lead = {"country": "GB", "country_code": "GB", "country_verified": True,
+                "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+                "legitimate_interest_assessed": True}
+        ok, reason = check_outreach_compliance(lead)
+        self.assertFalse(ok)
+        self.assertIn("documented", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", **ADDRESS_ENV})
+    def test_allows_uk_corporate_with_documented_lia(self):
+        lead = {
+            "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+            "legitimate_interests_assessment": {
+                "status": "approved", "purpose": "Relevant B2B website audit",
+                "necessity": "No less intrusive practical route identified",
+                "balancing_test": "Rights and expectations reviewed; opt-out provided",
+                "reviewed_by": "Compliance reviewer",
+                "reviewed_at": "2026-12-09T10:00:00Z",
+            },
+        }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
+    def test_rejects_bare_us_code_without_osm_provenance(self):
+        ok, reason = check_outreach_compliance({"country_code": "US"})
+        self.assertFalse(ok)
+        self.assertIn("OpenStreetMap", reason)
 
 
 if __name__ == "__main__":
