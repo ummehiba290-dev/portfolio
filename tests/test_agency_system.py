@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import _is_country_verification_failure, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
@@ -142,6 +142,21 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         remaining = remove_prospect_from_pool(retained, "sales@alpha.example", "alpha.example")
         self.assertEqual(remaining, [])
 
+    def test_country_verification_failure_classifier_is_narrow(self):
+        self.assertTrue(_is_country_verification_failure("business country lacks verified OpenStreetMap/Nominatim evidence"))
+        self.assertTrue(_is_country_verification_failure("business country could not be verified"))
+        self.assertFalse(_is_country_verification_failure("recipient country is not on the operator-approved compliance allowlist"))
+        self.assertFalse(_is_country_verification_failure("UK recipient is not verified as a corporate subscriber"))
+
+    @patch("ai_os.check_outreach_compliance", side_effect=[
+        (False, "business country lacks verified OpenStreetMap/Nominatim evidence"),
+        (True, "market is allowlisted"),
+    ])
+    def test_queue_eligibility_ignores_archived_and_detects_compliant(self, mocked_check):
+        queue = [{"status": "ARCHIVED_UNQUALIFIED"}, {"status": "PENDING"}]
+        self.assertTrue(queue_has_eligible_compliant_candidate(queue))
+        self.assertEqual(mocked_check.call_count, 1)
+
     def test_inbound_intent_classification(self):
         res1 = classify_inbound_intent("Please unsubscribe us and remove from your list immediately. STOP.")
         self.assertEqual(res1, "OPT_OUT")
@@ -195,7 +210,11 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertFalse(has_explicit_deal_acceptance("What is your pricing structure?"))
         self.assertFalse(has_explicit_deal_acceptance("Tell me more about your agency."))
 
-    def test_bounce_is_suppressed_and_recorded(self):
+    def test_bounce_requires_recent_matching_campaign_message_id(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        sent = (now - timedelta(hours=2)).isoformat()
+        received = (now - timedelta(hours=1)).isoformat()
         class FakeCommander:
             def fetch_inbound_replies(self):
                 return [{
@@ -205,6 +224,8 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
                     "uid": "991",
                     "is_bounce": True,
                     "bounced_recipient": "contact@sample.org",
+                    "original_message_id": "<campaign-1@ummehiba.com>",
+                    "received_at": received,
                 }, {
                     "from": "mailer-daemon@example.net",
                     "subject": "Delivery Status Notification",
@@ -212,13 +233,40 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
                     "uid": "992",
                     "is_bounce": True,
                     "bounced_recipient": "stale@old-domain.org",
+                    "original_message_id": "<legacy@old-daemon.net>",
+                    "received_at": received,
                 }]
-        crm = {"leads": [{"email": "contact@sample.org", "status": "PITCHED"}]}
+        crm = {
+            "leads": [{"email": "contact@sample.org", "status": "PITCHED"}],
+            "outreach_attempts": [{
+                "email": "contact@sample.org", "status": "SENT",
+                "message_id": "<campaign-1@ummehiba.com>", "sent_at": sent,
+            }],
+        }
         stats = process_inbound_replies(FakeCommander(), crm)
-        self.assertEqual(stats["bounces_processed"], 2)
+        self.assertEqual(stats["bounces_processed"], 1)
         self.assertEqual(crm["leads"][0]["status"], "BOUNCED")
         self.assertIn("contact@sample.org", crm["suppression_list"])
-        self.assertIn("stale@old-domain.org", crm["suppression_list"])
+        self.assertNotIn("stale@old-domain.org", crm["suppression_list"])
+
+    def test_old_bounce_is_ignored_even_when_message_id_matches(self):
+        from datetime import datetime, timezone, timedelta
+        old_sent = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat()
+        class FakeCommander:
+            def fetch_inbound_replies(self):
+                return [{
+                    "from": "mailer-daemon@example.net", "subject": "Undelivered",
+                    "body": "", "uid": "old-1", "is_bounce": True,
+                    "bounced_recipient": "old@example.org",
+                    "original_message_id": "<old@ummehiba.com>",
+                }]
+        crm = {"leads": [], "outreach_attempts": [{
+            "email": "old@example.org", "status": "SENT",
+            "message_id": "<old@ummehiba.com>", "sent_at": old_sent,
+        }]}
+        stats = process_inbound_replies(FakeCommander(), crm)
+        self.assertEqual(stats["bounces_processed"], 0)
+        self.assertNotIn("old@example.org", crm.get("suppression_list", []))
 
     def test_dsn_bounce_recipient_extraction_from_header(self):
         from email.message import EmailMessage
