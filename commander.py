@@ -5,6 +5,8 @@ import imaplib
 import email
 import html as html_lib
 import re
+import uuid
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from typing import List, Dict, Any, Optional
 
@@ -51,6 +53,7 @@ class EmailCommander:
     ):
         self.user = user or os.getenv("GMAIL_USER", "").strip()
         self.password = password or os.getenv("GMAIL_APP_PASSWORD", "")
+        self.last_message_id = ""
 
         # Strict Boolean Check: Preserve explicit False
         if audit_mode is not None:
@@ -122,6 +125,8 @@ class EmailCommander:
             msg["Subject"] = subject
             msg["From"] = f"Ummehiba Enterprises <{self.user}>"
             msg["To"] = recipient
+            msg["Message-ID"] = email.utils.make_msgid(domain="ummehiba.com")
+            msg["X-Ummehiba-Campaign"] = "agency-first-contact-v1"
             msg.set_content(body_text)
             if body_html:
                 msg.add_alternative(body_html, subtype="html")
@@ -129,6 +134,7 @@ class EmailCommander:
             with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
                 server.login(self.user, self.password)
                 server.send_message(msg)
+            self.last_message_id = str(msg["Message-ID"])
             print("[LIVE EMAIL SENT] SMTP accepted the message; recipient details are redacted.")
             return True
         except Exception as e:
@@ -188,6 +194,34 @@ class EmailCommander:
                         or "undeliver" in subject.casefold()
                     )
                     bounced_recipient = _extract_bounced_recipient(msg, body) if is_bounce else ""
+                    original_message_id = ""
+                    if is_bounce:
+                        original_message_id = str(
+                            msg.get("Original-Message-ID")
+                            or msg.get("X-Original-Message-ID")
+                            or msg.get("In-Reply-To")
+                            or ""
+                        ).strip()
+                        if not original_message_id:
+                            references = str(msg.get("References") or "").split()
+                            original_message_id = references[-1] if references else ""
+                        if not original_message_id:
+                            for part in msg.walk() if msg.is_multipart() else [msg]:
+                                if part.get_content_type() == "message/rfc822":
+                                    payload = part.get_payload()
+                                    originals = payload if isinstance(payload, list) else []
+                                    if originals and originals[0].get("Message-ID"):
+                                        original_message_id = str(originals[0].get("Message-ID")).strip()
+                                        break
+                    received_at = ""
+                    try:
+                        received = email.utils.parsedate_to_datetime(msg.get("Date", ""))
+                        if received:
+                            if received.tzinfo is None:
+                                received = received.replace(tzinfo=timezone.utc)
+                            received_at = received.astimezone(timezone.utc).isoformat()
+                    except (TypeError, ValueError, OverflowError):
+                        pass
 
                     replies.append({
                         "from": from_addr,
@@ -196,6 +230,8 @@ class EmailCommander:
                         "uid": uid.decode(),
                         "is_bounce": is_bounce,
                         "bounced_recipient": bounced_recipient,
+                        "original_message_id": original_message_id,
+                        "received_at": received_at,
                     })
             return replies
         except Exception as exc:
