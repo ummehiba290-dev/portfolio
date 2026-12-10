@@ -118,7 +118,7 @@ def _is_role_relevant_business_mailbox(address: str) -> bool:
     local = re.sub(r"[._-]+", "", local)
     relevant_mailboxes = {
         "it", "technology", "tech", "digital", "web", "webmaster",
-        "security", "cybersecurity", "infosec", "operations", "business",
+        "security", "cybersecurity", "infosec", "digitalteam", "operations", "business",
         "marketing", "ecommerce", "ecommerce",
     }
     return local in relevant_mailboxes
