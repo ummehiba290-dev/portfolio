@@ -309,7 +309,12 @@ def merge_discovered_prospects(
             and domain not in existing_domains
             and item.get("email_mx_verified") is not False
         ):
-            item.setdefault("status", "PENDING")
+            technically_qualified = (
+                item.get("email_mx_verified") is True
+                and item.get("public_email_evidence") is True
+            )
+            item.setdefault("status", "QUALIFIED" if technically_qualified else "PENDING")
+            item["qualification_status"] = "QUALIFIED" if technically_qualified else "PENDING_EVIDENCE"
             item.setdefault("crm_queued_at", datetime.now(timezone.utc).isoformat())
             item.setdefault("is_eligible", False)
             item.setdefault("outreach_ready", False)
@@ -377,8 +382,13 @@ def restore_compliance_pending_leads(
             remaining_archive.append(archived)
             continue
         lead = copy.deepcopy(archived)
+        technically_qualified = (
+            lead.get("email_mx_verified") is True
+            and lead.get("public_email_evidence") is True
+        )
         lead.update({
-            "status": "PENDING_COMPLIANCE_REVIEW",
+            "status": "QUALIFIED" if technically_qualified else "PENDING_COMPLIANCE_REVIEW",
+            "qualification_status": "QUALIFIED" if technically_qualified else "PENDING_EVIDENCE",
             "is_eligible": False,
             "outreach_ready": False,
             "eligibility_reason": "Rechecking current country and recipient compliance requirements",
@@ -630,16 +640,22 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
         print(f"[FRESH DISCOVERY] UK/US verified corporate prospects added: {len(fresh_targets)}.")
 
-    # Revisit queued prospects even on cycles where no fresh search is scheduled.
-    # Do not treat discovery as consent: every contact still passes country,
-    # sender-identity, site-audit, suppression and send-mode gates below.
+    # Revisit all technically qualified MX + public-email prospects every cycle.
+    # TLD/query country hints help triage only; country compliance remains fail-closed.
+    # Stable ordering prioritizes qualified records, then oldest queue entries.
+    prospect_pool.sort(key=lambda item: (
+        0 if isinstance(item, dict) and item.get("qualification_status") == "QUALIFIED" else 1,
+        str(item.get("crm_queued_at", "")) if isinstance(item, dict) else "",
+    ))
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         if (
-            not email_addr
+            lead.get("email_mx_verified") is not True
+            or lead.get("public_email_evidence") is not True
+            or not email_addr
             or not domain
             or email_addr in existing_emails
             or email_addr in attempted_emails
@@ -656,6 +672,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
         lead["is_eligible"] = bool(compliant)
+        lead["qualification_status"] = "QUALIFIED"
         lead["eligibility_checked_at"] = checked_at
         lead["eligibility_reason"] = compliance_reason
         lead["eligibility_audit"] = {
@@ -706,6 +723,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
             continue
         lead["outreach_ready"] = True
+        lead["status"] = "READY_FOR_OUTREACH"
+        lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
         lead["outreach_readiness_reason"] = "Compliance, website, and personalized-draft checks passed"
         attempt = None
         if not commander.audit_mode:
