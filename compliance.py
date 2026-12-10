@@ -55,6 +55,48 @@ def _verified_osm_country(lead: dict) -> str:
     return normalise_country(code)
 
 
+def _uk_lia_policy_is_operator_approved() -> bool:
+    """Require explicit operator sign-off before applying the campaign LIA template."""
+    return (
+        os.getenv("UK_B2B_LIA_POLICY_APPROVED", "").strip().lower() == "true"
+        and bool(os.getenv("UK_B2B_LIA_REVIEWER", "").strip())
+        and bool(os.getenv("UK_B2B_LIA_REVIEWED_AT", "").strip())
+    )
+
+
+def record_preapproved_uk_b2b_lia(lead: dict, checked_at: str = "") -> bool:
+    """Attach the signed campaign LIA only to verified, role-relevant corporate leads."""
+    if not isinstance(lead, dict) or not _uk_lia_policy_is_operator_approved():
+        return False
+    if _verified_osm_country(lead) != "united kingdom":
+        return False
+    if str(lead.get("subscriber_type", "")).casefold() != "corporate":
+        return False
+    if not (lead.get("professional_role_relevance") is True or lead.get("contact_role_relevance") is True):
+        return False
+    reviewed_at = os.getenv("UK_B2B_LIA_REVIEWED_AT", "").strip()
+    lead["legitimate_interests_assessment"] = {
+        "status": "approved",
+        "policy_id": "ummehiba-uk-corporate-b2b-lia-v1",
+        "purpose": "Technical speed and security audit outreach to verified UK corporate businesses.",
+        "necessity": "Targeted, role-relevant B2B contact about a technical audit; scope limited to the relevant business contact and one-to-one outreach.",
+        "balancing_test": "Minimal privacy impact is asserted only for public, role-relevant corporate contact details; safeguards include truthful sender identity, low-volume targeted contact, clear privacy information, immediate opt-out handling, suppression, and no repeated contact after objection.",
+        "reviewed_by": os.getenv("UK_B2B_LIA_REVIEWER", "").strip(),
+        "reviewed_at": reviewed_at,
+        "recorded_at": checked_at or reviewed_at,
+        "assessment_scope": "campaign_template_plus_lead_relevance_check",
+        "safeguards": [
+            "public business contact details only",
+            "role-relevant corporate outreach",
+            "single targeted first-contact email",
+            "clear STOP opt-out and immediate suppression",
+            "verified sender identity and postal address",
+            "no follow-up after objection or opt-out",
+        ],
+    }
+    return True
+
+
 def _has_approved_lia(lead: dict) -> bool:
     """Require a completed, reviewable LIA; a boolean alone is not an assessment."""
     lia = lead.get("legitimate_interests_assessment")
@@ -113,8 +155,15 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if country == "united kingdom":
         if str(lead.get("subscriber_type", "")).casefold() != "corporate":
             return False, "UK recipient is not verified as a corporate subscriber"
+        record_preapproved_uk_b2b_lia(lead)
         if not _has_approved_lia(lead):
-            return False, "UK legitimate-interests assessment requires a completed, documented human-reviewed LIA"
+            return False, "UK documented campaign LIA is not operator-approved or lead role-relevance evidence is missing"
+
+    if country == "united states":
+        if str(lead.get("subscriber_type", "")).casefold() != "corporate":
+            return False, "US outreach requires a verified corporate subscriber"
+        if not postal_address or os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
+            return False, "US CAN-SPAM mailing address must be configured and explicitly verified"
 
     if country == "france":
         if str(lead.get("subscriber_type", "")).casefold() not in {"corporate", "professional"}:

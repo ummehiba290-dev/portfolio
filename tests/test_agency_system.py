@@ -561,6 +561,25 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
             mocked_smtp.assert_not_called()
 
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Verified Business Address", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
+    def test_live_email_enforces_can_spam_address_and_stop_footer(self):
+        cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            smtp = mocked_smtp.return_value.__enter__.return_value
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit"))
+            sent = smtp.send_message.call_args.args[0]
+            body = sent.get_content()
+            self.assertIn("Business mailing address: Verified Business Address", body)
+            self.assertIn("reply STOP", body)
+            self.assertIn("List-Unsubscribe", sent)
+
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "false"}, clear=False)
+    def test_live_email_blocks_without_verified_mailing_address(self):
+        cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
+            mocked_smtp.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

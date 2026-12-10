@@ -46,23 +46,23 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
     def test_blocks_without_postal_address(self):
-        ok, _ = check_outreach_compliance({"country": "United States"})
+        ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
         self.assertFalse(ok)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
     def test_blocks_unverified_postal_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
         self.assertFalse(ok)
         self.assertIn("not been explicitly verified", reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_normalises_country_codes(self):
-        ok, reason = check_outreach_compliance({"country": "United States"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
@@ -183,6 +183,44 @@ class TestOutreachCompliance(unittest.TestCase):
         }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {
+        "OUTREACH_APPROVED_COUNTRIES": "United Kingdom",
+        "BUSINESS_POSTAL_ADDRESS": "Verified Business Address",
+        "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+        "UK_B2B_LIA_POLICY_APPROVED": "true",
+        "UK_B2B_LIA_REVIEWER": "Compliance Owner",
+        "UK_B2B_LIA_REVIEWED_AT": "2026-12-10T10:00:00Z",
+    }, clear=False)
+    def test_records_preapproved_campaign_lia_for_role_relevant_uk_corporate(self):
+        lead = {
+            "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim",
+            "subscriber_type": "corporate", "professional_role_relevance": True,
+        }
+        ok, reason = check_outreach_compliance(lead)
+        self.assertTrue(ok, reason)
+        self.assertEqual(lead["legitimate_interests_assessment"]["status"], "approved")
+        self.assertEqual(lead["legitimate_interests_assessment"]["reviewed_by"], "Compliance Owner")
+        self.assertEqual(lead["legitimate_interests_assessment"]["policy_id"], "ummehiba-uk-corporate-b2b-lia-v1")
+
+    @patch.dict(os.environ, {
+        "OUTREACH_APPROVED_COUNTRIES": "United Kingdom",
+        "BUSINESS_POSTAL_ADDRESS": "Verified Business Address",
+        "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+        "UK_B2B_LIA_POLICY_APPROVED": "true",
+        "UK_B2B_LIA_REVIEWER": "Compliance Owner",
+        "UK_B2B_LIA_REVIEWED_AT": "2026-12-10T10:00:00Z",
+    }, clear=False)
+    def test_does_not_auto_approve_uk_lead_without_role_relevance(self):
+        lead = {
+            "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+        }
+        ok, reason = check_outreach_compliance(lead)
+        self.assertFalse(ok)
+        self.assertNotIn("legitimate_interests_assessment", lead)
+        self.assertIn("role-relevance", reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_rejects_bare_us_code_without_osm_provenance(self):
