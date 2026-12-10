@@ -40,6 +40,7 @@ def audit_website(domain: str) -> Dict[str, Any]:
     has_hsts = False
     score = 0
     reachable = False
+    audit_quality_issues = []
 
     try:
         req = urllib.request.Request(
@@ -68,6 +69,14 @@ def audit_website(domain: str) -> Dict[str, Any]:
             if not has_hsts:
                 score -= 10
             score = max(20, min(100, score))
+            if ttfb_ms > 400:
+                audit_quality_issues.append("slow TTFB")
+            if not has_hsts:
+                audit_quality_issues.append("missing HSTS")
+            if not has_mobile_viewport:
+                audit_quality_issues.append("missing mobile viewport")
+            if not has_json_ld:
+                audit_quality_issues.append("missing JSON-LD")
     except Exception:
         # Unreachable sites have no measured TTFB; score 0 means no successful audit.
         ttfb_ms = None
@@ -76,6 +85,7 @@ def audit_website(domain: str) -> Dict[str, Any]:
         has_hsts = False
         score = 0
         reachable = False
+        audit_quality_issues = ["website unreachable; retry audit later"]
 
     return {
         "domain": clean_domain,
@@ -85,7 +95,9 @@ def audit_website(domain: str) -> Dict[str, Any]:
         "has_json_ld": has_json_ld,
         "has_hsts": has_hsts,
         "performance_score": score,
-        "audit_summary": f"Reachable: {reachable} | TTFB: {ttfb_ms}ms | Diagnostic score: {score}/100 | Mobile: {has_mobile_viewport} | JSON-LD: {has_json_ld}"
+        "audit_quality_issues": audit_quality_issues,
+        "outreach_qualifies": bool(reachable),
+        "audit_summary": f"Reachable: {reachable} | TTFB: {ttfb_ms}ms | Diagnostic score: {score}/100 | Mobile: {has_mobile_viewport} | JSON-LD: {has_json_ld} | Issues: {', '.join(audit_quality_issues) or 'none'}"
     }
 
 
