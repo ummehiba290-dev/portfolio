@@ -640,8 +640,13 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
         print(f"[FRESH DISCOVERY] UK/US verified corporate prospects added: {len(fresh_targets)}.")
 
-    # Revisit all technically qualified MX + public-email prospects every cycle.
-    # TLD/query country hints help triage only; country compliance remains fail-closed.
+    # Revisit technically qualified MX + public-email prospects every cycle.
+    # Bound address lookups to respect Nominatim's public-service rate limits.
+    try:
+        country_refresh_cap = max(1, min(int(os.getenv("MAX_COUNTRY_LOOKUPS_PER_CYCLE", "8")), 20))
+    except (TypeError, ValueError):
+        country_refresh_cap = 8
+    country_refreshes_this_cycle = 0
     # Normalize older CRM records before selecting the two highest-priority candidates.
     for queued_lead in prospect_pool:
         if isinstance(queued_lead, dict):
@@ -678,8 +683,17 @@ def run_agency_cycle() -> Dict[str, Any]:
         prospects_reviewed_this_cycle += 1
         if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
             lead["qualification_status"] = "QUALIFIED"
-            if not lead.get("country_verified"):
-                refreshed_country = refresh_public_country_evidence(domain)
+            if not lead.get("country_verified") and country_refreshes_this_cycle < country_refresh_cap:
+                refreshed_country = refresh_public_country_evidence(
+                    domain,
+                    lead.get("public_business_address", ""),
+                    lead.get("structured_country", ""),
+                )
+                country_refreshes_this_cycle += 1
+                if refreshed_country.get("public_business_address"):
+                    lead["public_business_address"] = refreshed_country["public_business_address"]
+                if refreshed_country.get("structured_country"):
+                    lead["structured_country"] = refreshed_country["structured_country"]
                 if refreshed_country.get("country_verified"):
                     lead.update({
                         "country": refreshed_country["country"],
@@ -762,9 +776,10 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
             continue
         lead["outreach_ready"] = True
-        lead["status"] = "READY_FOR_OUTREACH"
+        lead["status"] = "READY_FOR_DISPATCH"
+        lead["dispatch_status"] = "READY_FOR_DISPATCH"
         lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
-        lead["outreach_readiness_reason"] = "Compliance, website, and personalized-draft checks passed"
+        lead["outreach_readiness_reason"] = "Verified country evidence, compliance, website, and personalized-draft checks passed"
         attempt = None
         if not commander.audit_mode:
             attempt = {
@@ -790,6 +805,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             attempt["status"] = "SENT"
             attempt["sent_at"] = sent_at
             lead["status"] = "PITCHED"
+            lead["dispatch_status"] = "SENT"
+            print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
             lead["audit_score"] = audit_res.get("performance_score", 0)
             lead["pitched_at"] = sent_at
             crm_state.setdefault("leads", []).append(lead)
@@ -800,6 +817,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         elif not success and not commander.audit_mode:
             attempt["status"] = "FAILED"
             attempt["failed_at"] = datetime.now(timezone.utc).isoformat()
+            lead["dispatch_status"] = "FAILED"
+            lead["status"] = "DISPATCH_FAILED"
         elif success:
             print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
 
@@ -850,11 +869,23 @@ def run_agency_cycle() -> Dict[str, Any]:
 
     guard.save_crm_state(crm_state)
     public_metrics = guard.export_public_metrics(crm_state)
-    sent_this_cycle = [
-        {"business_name": lead.get("business_name", ""), "domain": lead.get("domain", ""), "email": lead.get("email", "")}
-        for lead in leads
-        if lead.get("pitched_at") and str(lead.get("pitched_at", "")) >= cycle_started_at
-    ]
+    sent_this_cycle = []
+    for lead in leads:
+        if not lead.get("pitched_at") or str(lead.get("pitched_at", "")) < cycle_started_at:
+            continue
+        sent_attempt = next((
+            item for item in outreach_attempts
+            if isinstance(item, dict)
+            and item.get("status") == "SENT"
+            and str(item.get("email", "")).strip().lower() == str(lead.get("email", "")).strip().lower()
+            and str(item.get("sent_at", "")) >= cycle_started_at
+        ), {})
+        sent_this_cycle.append({
+            "business_name": lead.get("business_name", ""),
+            "domain": lead.get("domain", ""),
+            "email": lead.get("email", ""),
+            "message_id": str(sent_attempt.get("message_id", "") or ""),
+        })
     cycle_details = {
         "recent_outreach": sent_this_cycle,
         "hunted_total": len(discovered_domains),
