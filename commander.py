@@ -132,6 +132,12 @@ class EmailCommander:
             "Business mailing address: " + postal_address + "\n"
             "To stop receiving marketing emails, reply STOP. We will suppress further outreach."
         )
+        if body_html:
+            body_html = body_html.rstrip() + (
+                "<hr><p>This is a commercial message from Ummehiba Enterprises.<br>"
+                "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
+                "To stop receiving marketing emails, reply STOP. We will suppress further outreach.</p>"
+            )
 
         try:
             msg = EmailMessage()
