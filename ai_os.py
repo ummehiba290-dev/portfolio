@@ -691,9 +691,22 @@ def run_agency_cycle() -> Dict[str, Any]:
                         "country_tld_hint": refreshed_country.get("country_tld_hint", lead.get("country_tld_hint", "")),
                         "country_tld_hint_only": False,
                     })
-                elif refreshed_country.get("country_tld_hint"):
-                    lead["country_tld_hint"] = refreshed_country["country_tld_hint"]
-                    lead["country_inference_source"] = "ccTLD_hint_only"
+                # Persist market hints for CRM visibility and future review. A search/TLD
+                # hint is NOT verified recipient location and must never satisfy compliance.
+                inferred_hint = (
+                    str(lead.get("country_search_hint") or "").strip().upper()
+                    or str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "").strip().upper()
+                )
+                if inferred_hint in {"US", "GB", "CA", "AU", "AE"}:
+                    lead["market_country_hint"] = inferred_hint
+                    lead["market_country_hint_source"] = (
+                        "active_search_query" if lead.get("country_search_hint") else "ccTLD"
+                    )
+                    lead["country_inference_source"] = lead["market_country_hint_source"]
+                    lead["country_tld_hint"] = str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "")
+                    lead["country_tld_hint_only"] = True
+                    lead["country_verified"] = False
+                    print(f"[COUNTRY HINT] CRM tagged {inferred_hint} from {lead['market_country_hint_source']}; verification/compliance still required.")
         compliant, compliance_reason = check_outreach_compliance(lead)
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
