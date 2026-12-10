@@ -1,6 +1,7 @@
 from typing import Dict, Any, Optional
 import json
 import os
+import re
 
 from ai_gateway import generate_text
 
@@ -99,6 +100,17 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             ai_subject, ai_body, ai_tier = ai_subject.strip(), ai_body.strip(), ai_tier.strip()
             if len(ai_subject) > 120 or len(ai_body) > 1300 or len(ai_body.split()) > 125:
                 raise ValueError("draft exceeds subject/body length limits")
+            canonical_email = "ummehiba290@gmail.com"
+            canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
+            allowed_domains = {"ummehiba290-dev.github.io", domain.lower().removeprefix("www.")}
+            identity_text = ai_subject + "\n" + ai_body
+            found_emails = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", identity_text, re.I)
+            if any(address.lower() != canonical_email for address in found_emails):
+                raise ValueError("draft contains an unapproved email identity")
+            domain_scan_text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", "", identity_text, flags=re.I)
+            found_domains = re.findall(r"(?i)(?:https?://)?(?:www[.])?([a-z0-9-]+(?:[.][a-z0-9-]+)+)", domain_scan_text)
+            if any(host.lower().removeprefix("www.") not in allowed_domains for host in found_domains):
+                raise ValueError("draft contains an unapproved domain or URL")
             # Require evidence of lead-specific content. A valid JSON object alone
             # is not enough to authorize a generic cold email.
             personalization = domain.lower() in ai_body.lower() or (
@@ -109,15 +121,24 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             ai_lower = ai_body.lower()
             if "payment link" in ai_lower or "invoice" in ai_lower:
                 raise ValueError("draft contains prohibited payment/invoice language")
+            # Remove model-supplied footer fragments and append one canonical footer.
+            ai_body = "\n".join(
+                line for line in ai_body.splitlines()
+                if not any(marker in line.lower() for marker in (
+                    canonical_email, canonical_portfolio.lower(), "portfolio:",
+                    "business solicitation/advertisement", "business postal address:",
+                    "reply stop", "ummehiba enterprises | software",
+                ))
+            ).strip()
             footer = (
-                "\\n\\nUmmehiba Enterprises | Software & Automation\\n"
-                "ummehiba290@gmail.com\\n"
-                "Portfolio: https://ummehiba290-dev.github.io/portfolio/\\n"
-                "This email is a business solicitation/advertisement."
+                "\n\nUmmehiba Enterprises | Software & Automation"
+                "\nummehiba290@gmail.com"
+                "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
+                "\nThis email is a business solicitation/advertisement."
             )
             if postal_address:
-                footer += f"\\nBusiness postal address: {postal_address}"
-            footer += "\\nIf this is not relevant, reply STOP and we will not contact you again."
+                footer += f"\nBusiness postal address: {postal_address}"
+            footer += "\nIf this is not relevant, reply STOP and we will not contact you again."
             ai_body = ai_body.rstrip() + footer
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
                 raise ValueError("draft plus mandatory compliance footer exceeds limits")

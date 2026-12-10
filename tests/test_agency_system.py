@@ -12,7 +12,7 @@ from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
-from boardroom import notify_boss_payment_intent
+from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 
 
 class TestUmmehibaAgencySystem(unittest.TestCase):
@@ -322,7 +322,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
                 {"email": "confidential_ceo@megacorp.com", "domain": "megacorp.com", "status": "PITCHED", "tier": "$549"},
                 {"email": "secret_owner@apexclinic.co.uk", "domain": "apexclinic.co.uk", "status": "REPLIED", "tier": "$349"}
             ],
-            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290, "pending_prospects_for_review": 12}
+            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290, "pending_prospects_for_review": 12, "total_mails_sent": 7}
         }
         test_file = "test_public_metrics.json"
         metrics = guard.export_public_metrics(raw_crm, output_path=test_file)
@@ -332,6 +332,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("deals_locked", metrics)
         self.assertIn("active_pipeline_value", metrics)
         self.assertEqual(metrics["pending_prospects_for_review"], 12)
+        self.assertEqual(metrics["total_mails_sent"], 7)
 
         metrics_str = json.dumps(metrics)
         self.assertNotIn("confidential_ceo@megacorp.com", metrics_str)
@@ -468,6 +469,28 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
 
         if os.path.exists(test_file):
             os.remove(test_file)
+
+    @patch("boardroom._post_discord", return_value=True)
+    def test_cycle_telemetry_uses_post_dispatch_quota_snapshot(self, mocked_post):
+        send_cycle_telemetry(
+            {"agency_status": "PRODUCTION", "total_mails_sent": 4,
+             "cold_emails_sent_this_cycle": 1, "reply_emails_sent_this_cycle": 0},
+            {"attempts_last_24h": 3, "daily_attempt_limit": 6,
+             "first_contact_cycle_limit": 2},
+            webhook_url="https://discord.example/webhook",
+        )
+        payload = mocked_post.call_args.args[1]
+        email_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "📧 Email Agent (Closer)")
+        self.assertIn("Total Mails Sent (verified CRM): **4**", email_field)
+        self.assertIn("3/6", email_field)
+        self.assertIn("remaining **3**", email_field)
+        self.assertIn("2 first-contact per run", email_field)
+
+    def test_email_commander_blocks_noncanonical_sender_identity(self):
+        cmd = EmailCommander(audit_mode=False, user="info@ummehiba.com", password="test")
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
+            mocked_smtp.assert_not_called()
 
 
 if __name__ == "__main__":

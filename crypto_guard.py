@@ -85,6 +85,7 @@ class CryptoGuard:
             "leads_discovered_this_cycle": raw_metrics.get("leads_discovered_this_cycle", 0),
             "pending_prospects_for_review": raw_metrics.get("pending_prospects_for_review", 0),
             "emails_sent_this_cycle": raw_metrics.get("emails_sent_this_cycle", 0),
+            "total_mails_sent": raw_metrics.get("total_mails_sent", 0),
             "cold_emails_sent_this_cycle": raw_metrics.get("cold_emails_sent_this_cycle", 0),
             "reply_emails_sent_this_cycle": raw_metrics.get("reply_emails_sent_this_cycle", 0),
             "inbound_replies_this_cycle": raw_metrics.get("inbound_replies_this_cycle", 0),

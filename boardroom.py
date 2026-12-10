@@ -75,6 +75,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     used = int(details.get("attempts_last_24h", 0) or 0)
     limit = int(details.get("daily_attempt_limit", 6) or 6)
     remaining = max(0, limit - used)
+    cycle_limit = int(details.get("first_contact_cycle_limit", 1) or 0)
     platform_items = details.get("platform_opportunities", []) or []
     platform_lines = [
         f"• [{str(item.get('platform', 'Platform'))}] {str(item.get('title', 'Public opportunity'))[:90]}\n  {str(item.get('budget', '') or item.get('job_type', ''))[:50]} | {str(item.get('posted_at', ''))[:40]}\n  {str(item.get('url', ''))[:220]}"
@@ -87,7 +88,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
         {"name": "📧 Email Agent (Closer)", "value": (
             f"• Total Mails Sent (verified CRM): **{total_mails}**\n"
             f"• Is Run Mein: **{run_cold + run_replies}** ({run_cold} fresh outreach + {run_replies} replies)\n"
-            "• Safety cap: **1 first-contact per run**, max **6 attempts per rolling 24 hours**\n"
+            f"• Safety cap: **{cycle_limit} first-contact per run**, max **{limit} attempts per rolling 24 hours**\n"
             f"• 24h outreach quota: **{used}/{limit}** attempts; remaining **{remaining}**"
         ), "inline": False},
         {"name": "✉️ Recent Outreach Sent (actual successful sends)", "value": outreach_text[:1024], "inline": False},
