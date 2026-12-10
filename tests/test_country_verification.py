@@ -108,6 +108,29 @@ class TestCountryVerification(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertIn("country", reason.lower())
 
+
+    @patch.object(cv, "safe_urlopen", side_effect=OSError("Nominatim offline"))
+    @patch.object(cv.time, "sleep")
+    def test_schema_org_public_business_address_fallback_is_verified(self, mocked_sleep, mocked):
+        result = cv.verify_business_country(
+            "example.co.uk",
+            "10 Main Road, London, SW1A 1AA, United Kingdom",
+            structured_country="United Kingdom",
+        )
+        self.assertEqual(result["country"], "GB")
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country_source"], "schema_org_public_business_address")
+        self.assertEqual(result["country_evidence"]["source"], "schema_org_public_business_address")
+        mocked.assert_not_called()
+        mocked_sleep.assert_not_called()
+
+    def test_tld_hint_alone_never_becomes_verified_country(self):
+        result = cv.verify_business_country("example.co.uk", "", structured_country="")
+        self.assertEqual(result["country"], "")
+        self.assertFalse(result["country_verified"])
+        self.assertEqual(result["country_tld_hint"], "GB")
+        self.assertTrue(result["country_tld_hint_only"])
+
     def test_country_lookup_cache_persists_between_workflow_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             cache_path = os.path.join(directory, "country_cache.json")
