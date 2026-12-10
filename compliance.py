@@ -25,6 +25,48 @@ def policy_supported_country_names() -> set[str]:
     }
 
 
+def _verified_osm_country(lead: dict) -> str:
+    """Read ISO country data only when its OSM/Nominatim provenance is explicit."""
+    evidence = lead.get("country_evidence")
+    evidence = evidence if isinstance(evidence, dict) else {}
+    source = str(
+        lead.get("country_source")
+        or evidence.get("source")
+        or evidence.get("provider")
+        or ""
+    ).casefold()
+    verified = lead.get("country_verified") is True or evidence.get("verified") is True
+    code = (
+        lead.get("country_code")
+        or evidence.get("country_code")
+        or evidence.get("country")
+        or ""
+    )
+    # A full country name extracted from explicit public structured business
+    # address data remains compatible with legacy records. ISO codes require
+    # the stronger, auditable OSM/Nominatim provenance check.
+    if not code and lead.get("country"):
+        value = str(lead.get("country")).strip()
+        if len(value) != 2:
+            return normalise_country(value)
+        code = value
+    if not verified or not any(token in source for token in ("openstreetmap", "nominatim", "osm")):
+        return ""
+    return normalise_country(code)
+
+
+def _has_approved_lia(lead: dict) -> bool:
+    """Require a completed, reviewable LIA; a boolean alone is not an assessment."""
+    lia = lead.get("legitimate_interests_assessment")
+    if not isinstance(lia, dict):
+        return False
+    required = ("purpose", "necessity", "balancing_test", "reviewed_by", "reviewed_at")
+    return (
+        str(lia.get("status", "")).casefold() == "approved"
+        and all(str(lia.get(key, "")).strip() for key in required)
+    )
+
+
 def _has_consent_evidence(lead: dict) -> bool:
     """Require a recorded source/date/method, not a free-form assertion."""
     evidence = lead.get("consent_evidence")
@@ -38,16 +80,11 @@ def _has_consent_evidence(lead: dict) -> bool:
 
 def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     """Only permit explicitly approved countries with conservative country-specific gates."""
-    country_value = lead.get("country", "")
-    # Trust structured ISO country codes only when explicitly marked as verified
-    # OpenStreetMap/Nominatim evidence. A ccTLD or bare country_code is not proof.
-    osm_source = str(lead.get("country_source", "")).casefold()
-    osm_verified = bool(lead.get("country_verified")) and (
-        "openstreetmap" in osm_source or "nominatim" in osm_source
-    )
-    if not country_value and osm_verified:
-        country_value = lead.get("country_code", "")
-    country = normalise_country(country_value)
+    # OSM country_code is authoritative only with explicit verified provenance.
+    # Never infer verification from a ccTLD, email domain, or bare ISO code.
+    country = _verified_osm_country(lead)
+    if not country:
+        return False, "business country lacks verified OpenStreetMap/Nominatim evidence"
     approved = {
         normalise_country(item)
         for item in os.getenv("OUTREACH_APPROVED_COUNTRIES", "").replace(";", ",").split(",")
@@ -76,8 +113,8 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if country == "united kingdom":
         if str(lead.get("subscriber_type", "")).casefold() != "corporate":
             return False, "UK recipient is not verified as a corporate subscriber"
-        if not lead.get("legitimate_interest_assessed"):
-            return False, "UK GDPR legitimate-interests assessment is not recorded"
+        if not _has_approved_lia(lead):
+            return False, "UK legitimate-interests assessment requires a completed, documented human-reviewed LIA"
 
     if country == "france":
         if str(lead.get("subscriber_type", "")).casefold() not in {"corporate", "professional"}:

@@ -451,11 +451,16 @@ def run_agency_cycle() -> Dict[str, Any]:
             break
         prospects_reviewed_this_cycle += 1
         compliant, compliance_reason = check_outreach_compliance(lead)
+        lead["is_eligible"] = bool(compliant)
+        lead["eligibility_checked_at"] = datetime.now(timezone.utc).isoformat()
+        lead["eligibility_reason"] = compliance_reason
         if not compliant:
             compliance_skips_this_cycle += 1
             compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
             print(f"[LEAD SKIPPED] Compliance gate: {compliance_reason}.")
             continue
+        # Eligibility means the configured compliance gate passed; it is not a
+        # legal opinion or a substitute for country-specific human review.
         audit_res = audit_website(domain)
         if not audit_res.get("reachable"):
             print(f"[LEAD SKIPPED] Website not reachable for a reliable audit: {domain}")
