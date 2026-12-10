@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone, timedelta
 
-from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h
+from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 
 
 class TestReputationRamp(unittest.TestCase):
@@ -25,7 +25,13 @@ class TestReputationRamp(unittest.TestCase):
 
     def test_bounce_rate_freezes_at_base_cap(self):
         attempts = self.attempts(30)
-        attempts[0]["status"] = "BOUNCED"
+        attempts[0].update({
+            "status": "BOUNCED", "message_id": "<campaign@ummehiba.com>",
+            "sent_at": (self.now - timedelta(days=1)).isoformat(),
+            "bounced_at": (self.now - timedelta(hours=23)).isoformat(),
+            "bounce_original_message_id": "<campaign@ummehiba.com>",
+            "bounce_received_at": (self.now - timedelta(hours=23)).isoformat(),
+        })
         result = evaluate_email_ramp(attempts, [], self.now)
         self.assertEqual(result["daily_cap"], 6)
         self.assertFalse(result["quality_ok"])
