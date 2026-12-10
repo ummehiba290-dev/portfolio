@@ -148,13 +148,22 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertFalse(_is_country_verification_failure("recipient country is not on the operator-approved compliance allowlist"))
         self.assertFalse(_is_country_verification_failure("UK recipient is not verified as a corporate subscriber"))
 
-    @patch("ai_os.check_outreach_compliance", side_effect=[
-        (True, "market is allowlisted"),
-    ])
+    @patch("ai_os.check_outreach_compliance", return_value=(True, "market is allowlisted"))
     def test_queue_eligibility_ignores_archived_and_detects_compliant(self, mocked_check):
-        queue = [{"status": "ARCHIVED_UNQUALIFIED"}, {"status": "PENDING"}]
+        queue = [{"status": "ARCHIVED_UNQUALIFIED"}, {"status": "PENDING", "email": "fresh@example.org", "domain": "fresh.example.org"}]
         self.assertTrue(queue_has_eligible_compliant_candidate(queue))
         self.assertEqual(mocked_check.call_count, 1)
+
+    @patch("ai_os.check_outreach_compliance", return_value=(True, "market is allowlisted"))
+    def test_attempted_or_suppressed_candidates_do_not_block_fresh_discovery(self, mocked_check):
+        queue = [{"status": "PENDING", "email": "stale@example.org", "domain": "stale.example.org"}]
+        self.assertFalse(queue_has_eligible_compliant_candidate(
+            queue,
+            attempted_emails={"stale@example.org"},
+            attempted_domains={"stale.example.org"},
+        ))
+        self.assertFalse(queue_has_eligible_compliant_candidate(queue, suppressed={"stale@example.org"}))
+        mocked_check.assert_not_called()
 
     def test_inbound_intent_classification(self):
         res1 = classify_inbound_intent("Please unsubscribe us and remove from your list immediately. STOP.")

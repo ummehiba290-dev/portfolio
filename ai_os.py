@@ -146,10 +146,31 @@ def _is_country_verification_failure(reason: str) -> bool:
     return "country lacks verified" in text or "country could not be verified" in text
 
 
-def queue_has_eligible_compliant_candidate(prospect_pool: list) -> bool:
-    """Check whether any unattempted queue item currently passes the compliance gate."""
+def queue_has_eligible_compliant_candidate(
+    prospect_pool: list,
+    existing_emails: Optional[set] = None,
+    existing_domains: Optional[set] = None,
+    attempted_emails: Optional[set] = None,
+    attempted_domains: Optional[set] = None,
+    suppressed: Optional[set] = None,
+) -> bool:
+    """Check only uncontacted, unsuppressed queue items that pass compliance."""
+    blocked_emails = {
+        str(value).strip().lower()
+        for group in (existing_emails, attempted_emails, suppressed)
+        for value in (group or set())
+    }
+    blocked_domains = {
+        str(value).strip().lower()
+        for group in (existing_domains, attempted_domains)
+        for value in (group or set())
+    }
     for lead in prospect_pool or []:
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
+            continue
+        email_addr = str(lead.get("email", "")).strip().lower()
+        domain = str(lead.get("domain", "")).strip().lower()
+        if not email_addr or not domain or email_addr in blocked_emails or domain in blocked_domains:
             continue
         if check_outreach_compliance(lead)[0]:
             return True
@@ -478,7 +499,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     # remaining verified SerpApi search on a fresh UK/US corporate discovery.
     # Each returned domain still needs public-address country evidence from the
     # existing Nominatim verifier; country codes are never inferred from TLDs.
-    if not queue_has_eligible_compliant_candidate(prospect_pool) and search_budget_remaining > 0 and search_key_present:
+    if not queue_has_eligible_compliant_candidate(
+        prospect_pool, existing_emails, existing_domains,
+        attempted_emails, attempted_domains, suppressed
+    ) and search_budget_remaining > 0 and search_key_present:
         fallback_query = (
             "UK United States incorporated corporation company official website "
             "business contact page corporate website redesign software automation"
