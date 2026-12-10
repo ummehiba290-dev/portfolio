@@ -596,8 +596,9 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
     def test_cycle_telemetry_uses_post_dispatch_quota_snapshot(self, mocked_post):
         send_cycle_telemetry(
             {"agency_status": "PRODUCTION", "total_mails_sent": 4,
-             "cold_emails_sent_this_cycle": 1, "reply_emails_sent_this_cycle": 0},
-            {"attempts_last_24h": 3, "daily_attempt_limit": 6,
+             "cold_emails_sent_this_cycle": 1, "reply_emails_sent_this_cycle": 0,
+             "pending_prospects_for_review": 5, "pending_compliance_review": 2},
+            {"attempts_last_24h": 3, "daily_attempt_limit": 15,
              "first_contact_cycle_limit": 2},
             webhook_url="https://discord.example/webhook",
         )
