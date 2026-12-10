@@ -30,7 +30,21 @@ def _request_model(api_key, model, system_prompt, prompt, timeout):
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt[:12000]}]},
         "contents": [{"role": "user", "parts": [{"text": prompt[:24000]}]}],
-        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192},
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 8192,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "properties": {
+                    "subject": {"type": "STRING"},
+                    "body": {"type": "STRING"},
+                    "tier": {"type": "STRING"},
+                },
+                "required": ["subject", "body", "tier"],
+                "propertyOrdering": ["subject", "body", "tier"],
+            },
+        },
     }
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
