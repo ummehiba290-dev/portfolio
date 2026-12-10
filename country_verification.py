@@ -1,14 +1,16 @@
 """Conservative country evidence for public B2B lead research.
 
-A ccTLD is recorded only as a hint. A country is returned as verified only
-when a public business postal address can be geocoded by OpenStreetMap.
+A ccTLD is only a hint. Verification requires a public business postal address
+successfully geocoded by Nominatim. Transient failures are never cached as facts.
 """
 import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 
 from safe_http import safe_urlopen
 
@@ -21,31 +23,10 @@ TLD_COUNTRY_HINTS = {
 CACHE_FILE = os.getenv("OSM_COUNTRY_CACHE_FILE", "country_cache.json")
 _CACHE = {}
 _LAST_REQUEST_AT = None
-
-
-def _load_persistent_cache():
-    try:
-        with open(CACHE_FILE, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-        if isinstance(data, dict):
-            for key, value in data.items():
-                if isinstance(key, str) and isinstance(value, list) and len(value) == 2:
-                    _CACHE[key] = (str(value[0]), str(value[1]))
-    except (OSError, ValueError, TypeError):
-        pass
-
-
-def _save_persistent_cache():
-    temporary = CACHE_FILE + ".tmp"
-    try:
-        with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump({key: list(value) for key, value in _CACHE.items()}, handle, ensure_ascii=False)
-        os.replace(temporary, CACHE_FILE)
-    except OSError as exc:
-        print(f"[COUNTRY VERIFY] Persistent cache could not be saved ({type(exc).__name__}).")
-
-
-_load_persistent_cache()
+MIN_REQUEST_INTERVAL_SECONDS = 15.1
+REQUEST_TIMEOUT_SECONDS = 12
+MAX_LOOKUP_ATTEMPTS = 2
+_RETRYABLE_HTTP = {429, 500, 502, 503, 504}
 _COUNTRY_NAMES = {
     "US": "United States", "GB": "United Kingdom", "AU": "Australia",
     "CA": "Canada", "AE": "United Arab Emirates", "DE": "Germany",
@@ -54,8 +35,45 @@ _COUNTRY_NAMES = {
 }
 
 
+def _load_persistent_cache():
+    try:
+        with open(CACHE_FILE, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            for key, value in data.items():
+                if not isinstance(key, str):
+                    continue
+                # Backward compatibility with the former [ISO, country name] cache.
+                if isinstance(value, list) and len(value) == 2:
+                    code, name = str(value[0]).upper(), str(value[1])
+                    if code in _COUNTRY_NAMES and name:
+                        _CACHE[key] = {"country": code, "country_name": name,
+                                       "source": "openstreetmap_nominatim_business_address",
+                                       "verified_at": ""}
+                elif isinstance(value, dict):
+                    code = str(value.get("country", "")).upper()
+                    name = str(value.get("country_name", ""))
+                    if code in _COUNTRY_NAMES and name and value.get("source") == "openstreetmap_nominatim_business_address":
+                        _CACHE[key] = dict(value)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _save_persistent_cache():
+    temporary = CACHE_FILE + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(_CACHE, handle, ensure_ascii=False)
+        os.replace(temporary, CACHE_FILE)
+    except OSError as exc:
+        print(f"[COUNTRY VERIFY] Persistent cache could not be saved ({type(exc).__name__}).")
+
+
+_load_persistent_cache()
+
+
 def country_hint_from_domain(domain: str) -> str:
-    """Return a ccTLD hint; this value must never be treated as verification."""
+    """Return a ccTLD hint; never treat it as verification."""
     host = str(domain or "").strip().lower().rstrip(".")
     for suffix, code in sorted(TLD_COUNTRY_HINTS.items(), key=lambda item: -len(item[0])):
         if host.endswith(suffix):
@@ -66,7 +84,7 @@ def country_hint_from_domain(domain: str) -> str:
 def public_postal_address_from_jsonld(page: str) -> str:
     """Extract a public Organization/LocalBusiness PostalAddress from JSON-LD."""
     scripts = re.findall(
-        r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
+        r"<script\\b[^>]*type=[\\\"']application/ld\\+json[\\\"'][^>]*>(.*?)</script\\s*>",
         str(page or ""), flags=re.I | re.S,
     )
     found = []
@@ -99,48 +117,66 @@ def public_postal_address_from_jsonld(page: str) -> str:
 
 
 def geocode_business_country(address: str) -> tuple[str, str]:
-    """Return ISO country code and display name from Nominatim, or empty values."""
+    """Return verified ISO country/name; retry transient errors and cache only facts."""
     global _LAST_REQUEST_AT
     query = " ".join(str(address or "").split())
     if len(query) < 8:
         return "", ""
     cache_key = query.casefold()
-    if cache_key in _CACHE:
-        return _CACHE[cache_key]
-    # Public Nominatim policy limits regularly scheduled jobs to 4 requests/minute.
-    # Enforce one request every 15.1 seconds; workflow concurrency keeps one worker.
-    if _LAST_REQUEST_AT is not None:
-        wait = 15.1 - (time.monotonic() - _LAST_REQUEST_AT)
-        if wait > 0:
-            time.sleep(wait)
+    cached = _CACHE.get(cache_key)
+    if isinstance(cached, dict):
+        return str(cached.get("country", "")), str(cached.get("country_name", ""))
+
     params = urllib.parse.urlencode({"q": query, "format": "jsonv2", "addressdetails": 1, "limit": 1})
     request = urllib.request.Request(
         "https://nominatim.openstreetmap.org/search?" + params,
         headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"},
     )
-    try:
-        with safe_urlopen(request, timeout=8) as response:
-            payload = json.loads(response.read(200000).decode("utf-8", errors="ignore"))
+    for attempt in range(MAX_LOOKUP_ATTEMPTS):
+        if _LAST_REQUEST_AT is not None:
+            wait = MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - _LAST_REQUEST_AT)
+            if wait > 0:
+                time.sleep(wait)
         _LAST_REQUEST_AT = time.monotonic()
-        if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-            details = payload[0].get("address") or {}
+        try:
+            with safe_urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                payload = json.loads(response.read(200000).decode("utf-8", errors="ignore"))
+            details = payload[0].get("address") if isinstance(payload, list) and payload and isinstance(payload[0], dict) else {}
+            details = details if isinstance(details, dict) else {}
             code = str(details.get("country_code") or "").strip().upper()
             name = str(details.get("country") or "").strip()
-            result = (code, name) if code in _COUNTRY_NAMES else ("", "")
-        else:
-            result = ("", "")
-    except Exception as exc:
-        print(f"[COUNTRY VERIFY] OpenStreetMap lookup unavailable ({type(exc).__name__}); country remains unverified.")
-        result = ("", "")
-    _CACHE[cache_key] = result
-    _save_persistent_cache()
-    return result
+            if code in _COUNTRY_NAMES and name:
+                evidence = {
+                    "country": code,
+                    "country_name": name,
+                    "source": "openstreetmap_nominatim_business_address",
+                    "verified_at": datetime.now(timezone.utc).isoformat(),
+                    "address_query": query[:500],
+                }
+                _CACHE[cache_key] = evidence
+                _save_persistent_cache()
+                return code, name
+            # A valid empty response is not proof; retry next cycle rather than
+            # persisting a negative result that could conceal a transient miss.
+            print("[COUNTRY VERIFY] Nominatim returned no verifiable country; lead remains pending.")
+            return "", ""
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in _RETRYABLE_HTTP
+            print(f"[COUNTRY VERIFY] Nominatim HTTP {exc.code} (attempt {attempt + 1}/{MAX_LOOKUP_ATTEMPTS}).")
+            if not retryable or attempt + 1 >= MAX_LOOKUP_ATTEMPTS:
+                return "", ""
+        except (TimeoutError, urllib.error.URLError, OSError, ValueError) as exc:
+            print(f"[COUNTRY VERIFY] Nominatim transient failure ({type(exc).__name__}, attempt {attempt + 1}/{MAX_LOOKUP_ATTEMPTS}).")
+            if attempt + 1 >= MAX_LOOKUP_ATTEMPTS:
+                return "", ""
+    return "", ""
 
 
 def verify_business_country(domain: str, public_address: str) -> dict:
-    """Separate weak TLD hint from address-geocoded country evidence."""
+    """Return separate TLD hint and auditable structured address evidence."""
     hint = country_hint_from_domain(domain)
     code, name = geocode_business_country(public_address)
+    evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
     return {
         "country": code,
         "country_name": name,
@@ -148,4 +184,5 @@ def verify_business_country(domain: str, public_address: str) -> dict:
         "country_source": "openstreetmap_nominatim_business_address" if code else "",
         "country_tld_hint": hint,
         "country_tld_hint_only": bool(hint and not code),
+        "country_evidence": dict(evidence) if code and isinstance(evidence, dict) else {},
     }
