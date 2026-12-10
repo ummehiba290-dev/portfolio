@@ -128,13 +128,13 @@ class EmailCommander:
         # Enforce commercial-email safeguards at the final transport boundary,
         # regardless of what the AI-generated draft contains.
         body_text = body_text.rstrip() + (
-            "\n\nThis is a commercial message from Ummehiba Enterprises.\n"
+            "\n\nThis is an advertisement from Ummehiba Enterprises.\n"
             "Business mailing address: " + postal_address + "\n"
             "To stop receiving marketing emails, reply STOP. We will suppress further outreach."
         )
         if body_html:
             body_html = body_html.rstrip() + (
-                "<hr><p>This is a commercial message from Ummehiba Enterprises.<br>"
+                "<hr><p>This is an advertisement from Ummehiba Enterprises.<br>"
                 "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
                 "To stop receiving marketing emails, reply STOP. We will suppress further outreach.</p>"
             )

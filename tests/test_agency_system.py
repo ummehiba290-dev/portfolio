@@ -569,6 +569,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit"))
             sent = smtp.send_message.call_args.args[0]
             body = sent.get_content()
+            self.assertIn("This is an advertisement from Ummehiba Enterprises.", body)
             self.assertIn("Business mailing address: Verified Business Address", body)
             self.assertIn("reply STOP", body)
             self.assertIn("List-Unsubscribe", sent)
