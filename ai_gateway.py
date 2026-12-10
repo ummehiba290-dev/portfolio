@@ -8,8 +8,9 @@ import urllib.request
 
 TRANSIENT_HTTP_ERRORS = {500, 502, 503, 504}
 RETRY_DELAYS_SECONDS = (1, 2)
-DEFAULT_MODEL = "gemini-1.5-flash"
-DEFAULT_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+DEFAULT_MODEL = "gemini-3.8-flash"
+# Current supported fallback IDs; retired 1.5/2.0/2.5 names are intentionally excluded.
+DEFAULT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
 
 
 def _extract_text(data):
@@ -80,6 +81,19 @@ def generate_text(prompt, timeout=90, system_prompt=None):
         for attempt in range(len(RETRY_DELAYS_SECONDS) + 1):
             try:
                 result = _request_model(api_key, model, system_prompt, prompt, timeout)
+                # Validate the structured contract here so malformed output advances to
+                # the next model instead of being rejected only after the gateway returns.
+                try:
+                    parsed = json.loads(result)
+                    if not isinstance(parsed, dict) or any(
+                        not isinstance(parsed.get(key), str) or not parsed.get(key, "").strip()
+                        for key in ("subject", "body", "tier")
+                    ):
+                        raise ValueError("JSON must contain non-empty string subject, body, and tier fields")
+                except (ValueError, TypeError) as exc:
+                    failures.append(f"model {model}: response validation failed: {exc}")
+                    print(f"[AI GATEWAY] Model {model} returned invalid structured JSON; trying fallback.")
+                    break
                 if model_index:
                     print(f"[AI GATEWAY] Backup model succeeded: {model}.")
                 return result
@@ -121,6 +135,10 @@ def generate_text(prompt, timeout=90, system_prompt=None):
                     break
                 raise RuntimeError(f"All Gemini models failed. {'; '.join(failures)}") from exc
             except (ValueError, TypeError) as exc:
+                failures.append(f"model {model}: response parsing failed: {type(exc).__name__}: {exc}")
+                if model_index + 1 < len(models):
+                    print(f"[AI GATEWAY] Invalid response from {model}; trying configured fallback.")
+                    break
                 raise RuntimeError(f"Gemini response parsing failed for {model}: {type(exc).__name__}: {exc}") from exc
 
     raise RuntimeError(f"All configured Gemini models failed. {'; '.join(failures)}")
