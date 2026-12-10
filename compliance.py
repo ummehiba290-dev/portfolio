@@ -38,7 +38,16 @@ def _has_consent_evidence(lead: dict) -> bool:
 
 def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     """Only permit explicitly approved countries with conservative country-specific gates."""
-    country = normalise_country(lead.get("country", ""))
+    country_value = lead.get("country", "")
+    # Trust structured ISO country codes only when explicitly marked as verified
+    # OpenStreetMap/Nominatim evidence. A ccTLD or bare country_code is not proof.
+    osm_source = str(lead.get("country_source", "")).casefold()
+    osm_verified = bool(lead.get("country_verified")) and (
+        "openstreetmap" in osm_source or "nominatim" in osm_source
+    )
+    if not country_value and osm_verified:
+        country_value = lead.get("country_code", "")
+    country = normalise_country(country_value)
     approved = {
         normalise_country(item)
         for item in os.getenv("OUTREACH_APPROVED_COUNTRIES", "").replace(";", ",").split(",")
