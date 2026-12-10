@@ -157,7 +157,7 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
             return False, "UK recipient is not verified as a corporate subscriber"
         record_preapproved_uk_b2b_lia(lead)
         if not _has_approved_lia(lead):
-            return False, "UK campaign LIA is not operator-approved or lead role-relevance evidence is missing"
+            return False, "UK documented campaign LIA is not operator-approved or lead role-relevance evidence is missing"
 
     if country == "united states":
         if str(lead.get("subscriber_type", "")).casefold() != "corporate":
