@@ -180,7 +180,8 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
              "email_mx_verified": False, "public_email_evidence": True},
         ])
         self.assertEqual(len(queue), 1)
-        self.assertEqual(queue[0]["status"], "PENDING")
+        self.assertEqual(queue[0]["status"], "QUALIFIED")
+        self.assertEqual(queue[0]["qualification_status"], "QUALIFIED")
         self.assertTrue(queue[0]["email_mx_verified"])
         self.assertFalse(queue[0]["is_eligible"])
 
