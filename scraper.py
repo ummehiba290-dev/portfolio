@@ -241,12 +241,13 @@ def discover_verified_leads(query: str = "small businesses needing web developme
             seen_domains.add(domain)
             base_url = "https://" + domain
             public_address = _public_postal_address_from_site(base_url)
-            country_evidence = verify_business_country(domain, public_address) if public_address else {
+            country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+            country_evidence = verify_business_country(domain, public_address, structured_country=country) if public_address else {
                 "country": "", "country_name": "", "country_verified": False,
                 "country_source": "", "country_tld_hint": country_hint_from_domain(domain),
                 "country_tld_hint_only": bool(country_hint_from_domain(domain)),
+                "country_evidence": {},
             }
-            country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
             for email_source in _email_sources_from_site(base_url):
                 address = email_source["email"]
                 if (address in seen_emails
