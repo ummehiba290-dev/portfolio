@@ -54,13 +54,29 @@ class TestCountryVerification(unittest.TestCase):
         self.assertEqual(result["country_tld_hint"], "GB")
 
     @patch.object(cv, "safe_urlopen", side_effect=OSError("offline"))
-    def test_osm_failure_does_not_promote_tld_hint_to_verified_country(self, mocked):
+    @patch.object(cv.time, "sleep")
+    def test_osm_failure_retries_but_does_not_promote_tld_hint(self, mocked_sleep, mocked):
         cv._CACHE.clear()
         result = cv.verify_business_country("example.co.uk", "10 Main Road, London, SW1A 1AA")
         self.assertEqual(result["country"], "")
         self.assertFalse(result["country_verified"])
         self.assertTrue(result["country_tld_hint_only"])
+        self.assertEqual(mocked.call_count, cv.MAX_LOOKUP_ATTEMPTS)
+        self.assertNotIn("10 main road, london, sw1a 1aa", cv._CACHE)
 
+
+    @patch.object(cv, "safe_urlopen")
+    @patch.object(cv.time, "sleep")
+    def test_transient_osm_failure_retries_then_caches_structured_verified_evidence(self, mocked_sleep, mocked):
+        cv._CACHE.clear()
+        mocked.side_effect = [OSError("temporary network issue"),
+                              FakeResponse([{"address": {"country_code": "gb", "country": "United Kingdom"}}])]
+        result = cv.verify_business_country("example.co.uk", "10 Main Road, London, SW1A 1AA")
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country_evidence"]["country"], "GB")
+        self.assertEqual(result["country_evidence"]["source"], "openstreetmap_nominatim_business_address")
+        self.assertEqual(mocked.call_count, 2)
+        mocked_sleep.assert_called_once()
 
     def test_verified_osm_country_code_passes_country_check_but_requires_documented_lia(self):
         from compliance import check_outreach_compliance
@@ -103,7 +119,8 @@ class TestCountryVerification(unittest.TestCase):
                 cv._save_persistent_cache()
                 cv._CACHE.clear()
                 cv._load_persistent_cache()
-                self.assertEqual(cv._CACHE["10 main road, london"], ("GB", "United Kingdom"))
+                self.assertEqual(cv._CACHE["10 main road, london"]["country"], "GB")
+                self.assertEqual(cv._CACHE["10 main road, london"]["source"], "openstreetmap_nominatim_business_address")
             finally:
                 cv.CACHE_FILE = original_path
                 cv._CACHE.clear()
