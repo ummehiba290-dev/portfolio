@@ -178,10 +178,8 @@ def verify_business_country(domain: str, public_address: str, structured_country
     ccTLD and search-query hints remain hints only and are never promoted to verified facts.
     """
     hint = country_hint_from_domain(domain)
-    code, name = geocode_business_country(public_address)
-    evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
-    source = "openstreetmap_nominatim_business_address" if code else ""
-    if not code and public_address and structured_country:
+    code, name, evidence, source = "", "", {}, ""
+    if public_address and structured_country:
         raw = " ".join(str(structured_country).strip().casefold().replace("_", " ").split())
         aliases = {
             "us": "US", "usa": "US", "united states": "US", "united states of america": "US",
@@ -203,6 +201,10 @@ def verify_business_country(domain: str, public_address: str, structured_country
                 "verified_at": datetime.now(timezone.utc).isoformat(),
                 "public_address": " ".join(str(public_address).split())[:500],
             }
+    if not code:
+        code, name = geocode_business_country(public_address)
+        evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
+        source = "openstreetmap_nominatim_business_address" if code else ""
     return {
         "country": code,
         "country_name": name,
