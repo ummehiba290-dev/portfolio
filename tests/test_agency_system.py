@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import _is_country_verification_failure, archive_unqualified_lead, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import _is_country_verification_failure, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
@@ -152,6 +152,59 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertEqual([x["email"] for x in remaining], ["next@example.org"])
         archive_unqualified_lead(lead, remaining, crm, "repeat")
         self.assertEqual(len(crm["archived_unqualified"]), 1)
+
+    def test_compliance_held_discoveries_return_to_pending_without_bypassing_gates(self):
+        crm = {"archived_unqualified": [
+            {"email": "country-unknown@example.org", "domain": "unknown.example.org",
+             "status": "ARCHIVED_UNQUALIFIED", "archive_reason": "business country could not be verified"},
+            {"email": "already-tried@example.org", "domain": "tried.example.org",
+             "status": "ARCHIVED_UNQUALIFIED", "archive_reason": "business country could not be verified"},
+            {"email": "stop@example.org", "domain": "stop.example.org",
+             "status": "ARCHIVED_UNQUALIFIED", "archive_reason": "business country could not be verified"},
+        ]}
+        pool, restored = restore_compliance_pending_leads(
+            crm, [],
+            attempted_emails={"already-tried@example.org"},
+            suppressed={"stop@example.org"},
+        )
+        self.assertEqual(restored, 1)
+        self.assertEqual(pool[0]["status"], "PENDING_COMPLIANCE_REVIEW")
+        self.assertFalse(pool[0]["is_eligible"])
+        self.assertEqual(len(crm["archived_unqualified"]), 2)
+
+    def test_discovered_mx_verified_lead_is_marked_pending_and_unverified_mx_is_rejected(self):
+        queue = merge_discovered_prospects([], [
+            {"email": "sales@valid.example", "domain": "valid.example",
+             "email_mx_verified": True, "public_email_evidence": True},
+            {"email": "sales@invalid.example", "domain": "invalid.example",
+             "email_mx_verified": False, "public_email_evidence": True},
+        ])
+        self.assertEqual(len(queue), 1)
+        self.assertEqual(queue[0]["status"], "PENDING")
+        self.assertTrue(queue[0]["email_mx_verified"])
+        self.assertFalse(queue[0]["is_eligible"])
+
+    def test_reachable_site_with_basic_audit_issues_still_qualifies_for_outreach(self):
+        class FakeResponse:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def getheaders(self):
+                return []
+            def read(self, limit):
+                return b"<html><head></head><body>Business website</body></html>"
+
+        with patch("researcher.safe_urlopen", return_value=FakeResponse()), \
+             patch("researcher.time.time", side_effect=[100.0, 100.8]):
+            result = audit_website("basic-issues.example")
+        self.assertTrue(result["reachable"])
+        self.assertTrue(result["outreach_qualifies"])
+        self.assertEqual(
+            set(result["audit_quality_issues"]),
+            {"slow TTFB", "missing HSTS", "missing mobile viewport", "missing JSON-LD"},
+        )
 
     def test_country_verification_failure_classifier_is_narrow(self):
         self.assertTrue(_is_country_verification_failure("business country lacks verified OpenStreetMap/Nominatim evidence"))
