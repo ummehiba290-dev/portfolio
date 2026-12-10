@@ -79,35 +79,52 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         print(f"[AI STRATEGIST] Gemini generation failed ({type(exc).__name__}: {exc}); using safe template.")
     if generated:
         try:
+            # Gemini versions may wrap otherwise-valid JSON in markdown or
+            # explanatory text. Recover only the JSON object; never invent a draft.
             cleaned = generated.strip()
             if cleaned.startswith("```"):
                 cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            if not cleaned.startswith("{"):
+                start, end = cleaned.find("{"), cleaned.rfind("}")
+                if start >= 0 and end > start:
+                    cleaned = cleaned[start:end + 1]
             parsed = json.loads(cleaned)
-            ai_subject = parsed.get("subject", "").strip()
-            ai_body = parsed.get("body", "").strip()
-            ai_tier = parsed.get("tier", "Custom scope-based quotation").strip()
-            if ai_body and "advertisement" not in ai_body.lower() and "business solicitation" not in ai_body.lower():
-                ai_body += "\n\nThis email is a business solicitation/advertisement."
-            if postal_address and postal_address.lower() not in ai_body.lower():
-                ai_body += f"\nBusiness postal address: {postal_address}"
+            if not isinstance(parsed, dict):
+                raise ValueError("response root is not an object")
+            ai_subject = parsed.get("subject")
+            ai_body = parsed.get("body")
+            ai_tier = parsed.get("tier", "Custom scope-based quotation")
+            if not all(isinstance(value, str) and value.strip() for value in (ai_subject, ai_body, ai_tier)):
+                raise ValueError("subject, body, and tier must be non-empty strings")
+            ai_subject, ai_body, ai_tier = ai_subject.strip(), ai_body.strip(), ai_tier.strip()
+            if len(ai_subject) > 120 or len(ai_body) > 1300 or len(ai_body.split()) > 125:
+                raise ValueError("draft exceeds subject/body length limits")
+            # Require evidence of lead-specific content. A valid JSON object alone
+            # is not enough to authorize a generic cold email.
+            personalization = domain.lower() in ai_body.lower() or (
+                biz_name.lower() not in ("", "your team") and biz_name.lower() in ai_body.lower()
+            )
+            if not personalization:
+                raise ValueError("draft does not reference the supplied business or website")
             ai_lower = ai_body.lower()
-            if (
-                ai_subject and len(ai_subject) <= 120 and ai_body and len(ai_body) <= 1800
-                and len(ai_body.split()) <= 150
-                and "ummehiba" in ai_lower
-                and "ummehiba290@gmail.com" in ai_lower
-                and "portfolio" in ai_lower
-                and ("reply stop" in ai_lower or "reply 'stop'" in ai_lower or 'reply "stop"' in ai_lower)
-                and postal_address.lower() in ai_lower
-                and ("advertisement" in ai_lower or "business solicitation" in ai_lower)
-                and "payment link" not in ai_lower
-                and "invoice" not in ai_lower
-            ):
-                subject, body, ai_generated = ai_subject[:180], ai_body, True
-                if ai_tier:
-                    tier = ai_tier[:120]
-        except (ValueError, TypeError, AttributeError):
-            print("[AI STRATEGIST] Model output failed validation; using safe template.")
+            if "payment link" in ai_lower or "invoice" in ai_lower:
+                raise ValueError("draft contains prohibited payment/invoice language")
+            footer = (
+                "\\n\\nUmmehiba Enterprises | Software & Automation\\n"
+                "ummehiba290@gmail.com\\n"
+                "Portfolio: https://ummehiba290-dev.github.io/portfolio/\\n"
+                "This email is a business solicitation/advertisement."
+            )
+            if postal_address:
+                footer += f"\\nBusiness postal address: {postal_address}"
+            footer += "\\nIf this is not relevant, reply STOP and we will not contact you again."
+            ai_body = ai_body.rstrip() + footer
+            if len(ai_body) > 1800 or len(ai_body.split()) > 150:
+                raise ValueError("draft plus mandatory compliance footer exceeds limits")
+            subject, body, ai_generated = ai_subject[:120], ai_body, True
+            tier = ai_tier[:120]
+        except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+            print(f"[AI STRATEGIST] Model draft rejected ({type(exc).__name__}: {exc}); generic live send remains blocked.")
 
 
     assert "+92" not in body and "whatsapp" not in body.lower() and "wa.me" not in body.lower()
