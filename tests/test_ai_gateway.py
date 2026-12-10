@@ -13,9 +13,9 @@ def http_error(status, body=b'{"error":{"message":"model unavailable"}}'):
 
 class TestGeminiGatewayRecovery(unittest.TestCase):
     @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-1.5-flash"})
-    @patch("ai_gateway.urllib.request.urlopen", return_value=FakeResponse('{"files":{}}'))
+    @patch("ai_gateway.urllib.request.urlopen", return_value=FakeResponse('{"subject":"Subject","body":"Email body","tier":"Custom"}'))
     def test_uses_requested_gemini_15_flash_and_strict_system_json_mode(self, mocked):
-        self.assertEqual(ai_gateway.generate_text("test",system_prompt="JSON only"),'{"files":{}}')
+        self.assertEqual(json.loads(ai_gateway.generate_text("test",system_prompt="JSON only"))["subject"],"Subject")
         request=mocked.call_args.args[0]
         payload=json.loads(request.data.decode())
         self.assertTrue(request.full_url.endswith("/models/gemini-1.5-flash:generateContent"))
@@ -28,8 +28,8 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
     @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-1.5-flash","GEMINI_FALLBACK_MODELS":"gemini-3.8-flash"})
     @patch("ai_gateway.urllib.request.urlopen")
     def test_retired_primary_falls_back_to_current_flash_model(self,mocked):
-        mocked.side_effect=[http_error(404),FakeResponse("backup response")]
-        self.assertEqual(ai_gateway.generate_text("test",system_prompt="JSON only"),"backup response")
+        mocked.side_effect=[http_error(404),FakeResponse('{"subject":"Backup","body":"Valid body","tier":"Custom"}')]
+        self.assertEqual(json.loads(ai_gateway.generate_text("test",system_prompt="JSON only"))["subject"],"Backup")
         self.assertEqual(mocked.call_count,2)
         self.assertIn("/models/gemini-3.8-flash:generateContent",mocked.call_args.args[0].full_url)
 
@@ -39,5 +39,14 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"GEMINI_API_KEY is missing"):
             ai_gateway.generate_text("test",system_prompt="JSON only")
         mocked.assert_not_called()
+
+
+    @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-3.8-flash","GEMINI_FALLBACK_MODELS":"gemini-3.5-flash-lite"})
+    @patch("ai_gateway.urllib.request.urlopen")
+    def test_invalid_json_from_primary_retries_fallback(self, mocked):
+        mocked.side_effect=[FakeResponse("not json"), FakeResponse('{"subject":"Backup","body":"Valid body","tier":"Custom"}')]
+        result=ai_gateway.generate_text("test",system_prompt="JSON only")
+        self.assertEqual(json.loads(result)["subject"],"Backup")
+        self.assertEqual(mocked.call_count,2)
 
 if __name__ == "__main__": unittest.main()
