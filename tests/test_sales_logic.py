@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain
+from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain, merge_discovered_prospects
 
 
 class SalesIntentTests(unittest.TestCase):
@@ -40,6 +40,31 @@ class SalesIntentTests(unittest.TestCase):
             classify_inbound_intent("buyer@example.com", "Re:", "Please stop emailing me."),
             "OPT_OUT",
         )
+
+
+class LeadQualificationTests(unittest.TestCase):
+    def test_valid_mx_and_public_email_are_marked_qualified_in_crm(self):
+        lead = {
+            "email": "contact@example.com",
+            "domain": "example.com",
+            "email_mx_verified": True,
+            "public_email_evidence": True,
+        }
+        pool = merge_discovered_prospects([], [lead])
+        self.assertEqual(len(pool), 1)
+        self.assertEqual(pool[0]["qualification_status"], "QUALIFIED")
+        self.assertEqual(pool[0]["status"], "QUALIFIED")
+        self.assertFalse(pool[0]["outreach_ready"])
+
+    def test_unverified_email_evidence_is_not_marked_qualified(self):
+        lead = {
+            "email": "contact@example.com",
+            "domain": "example.com",
+            "email_mx_verified": True,
+            "public_email_evidence": False,
+        }
+        pool = merge_discovered_prospects([], [lead])
+        self.assertEqual(pool[0]["qualification_status"], "PENDING_EVIDENCE")
 
 
 class FrontendSecurityTests(unittest.TestCase):

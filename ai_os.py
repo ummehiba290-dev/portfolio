@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info
+from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -309,7 +309,12 @@ def merge_discovered_prospects(
             and domain not in existing_domains
             and item.get("email_mx_verified") is not False
         ):
-            item.setdefault("status", "PENDING")
+            technically_qualified = (
+                item.get("email_mx_verified") is True
+                and item.get("public_email_evidence") is True
+            )
+            item.setdefault("status", "QUALIFIED" if technically_qualified else "PENDING")
+            item["qualification_status"] = "QUALIFIED" if technically_qualified else "PENDING_EVIDENCE"
             item.setdefault("crm_queued_at", datetime.now(timezone.utc).isoformat())
             item.setdefault("is_eligible", False)
             item.setdefault("outreach_ready", False)
@@ -377,8 +382,13 @@ def restore_compliance_pending_leads(
             remaining_archive.append(archived)
             continue
         lead = copy.deepcopy(archived)
+        technically_qualified = (
+            lead.get("email_mx_verified") is True
+            and lead.get("public_email_evidence") is True
+        )
         lead.update({
-            "status": "PENDING_COMPLIANCE_REVIEW",
+            "status": "QUALIFIED" if technically_qualified else "PENDING_COMPLIANCE_REVIEW",
+            "qualification_status": "QUALIFIED" if technically_qualified else "PENDING_EVIDENCE",
             "is_eligible": False,
             "outreach_ready": False,
             "eligibility_reason": "Rechecking current country and recipient compliance requirements",
@@ -630,16 +640,30 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
         print(f"[FRESH DISCOVERY] UK/US verified corporate prospects added: {len(fresh_targets)}.")
 
-    # Revisit queued prospects even on cycles where no fresh search is scheduled.
-    # Do not treat discovery as consent: every contact still passes country,
-    # sender-identity, site-audit, suppression and send-mode gates below.
+    # Revisit all technically qualified MX + public-email prospects every cycle.
+    # TLD/query country hints help triage only; country compliance remains fail-closed.
+    # Normalize older CRM records before selecting the two highest-priority candidates.
+    for queued_lead in prospect_pool:
+        if isinstance(queued_lead, dict):
+            queued_lead["qualification_status"] = (
+                "QUALIFIED"
+                if queued_lead.get("email_mx_verified") is True
+                and queued_lead.get("public_email_evidence") is True
+                else "PENDING_EVIDENCE"
+            )
+    prospect_pool.sort(key=lambda item: (
+        0 if isinstance(item, dict) and item.get("qualification_status") == "QUALIFIED" else 1,
+        str(item.get("crm_queued_at", "")) if isinstance(item, dict) else "",
+    ))
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         if (
-            not email_addr
+            lead.get("email_mx_verified") is not True
+            or lead.get("public_email_evidence") is not True
+            or not email_addr
             or not domain
             or email_addr in existing_emails
             or email_addr in attempted_emails
@@ -652,10 +676,29 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[CYCLE CAP] Safe send cap reached ({cycle_cap}); remaining candidates stay queued.")
             break
         prospects_reviewed_this_cycle += 1
+        if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
+            lead["qualification_status"] = "QUALIFIED"
+            if not lead.get("country_verified"):
+                refreshed_country = refresh_public_country_evidence(domain)
+                if refreshed_country.get("country_verified"):
+                    lead.update({
+                        "country": refreshed_country["country"],
+                        "country_code": refreshed_country["country"],
+                        "country_name": refreshed_country["country_name"],
+                        "country_verified": True,
+                        "country_source": refreshed_country["country_source"],
+                        "country_evidence": refreshed_country.get("country_evidence", {}),
+                        "country_tld_hint": refreshed_country.get("country_tld_hint", lead.get("country_tld_hint", "")),
+                        "country_tld_hint_only": False,
+                    })
+                elif refreshed_country.get("country_tld_hint"):
+                    lead["country_tld_hint"] = refreshed_country["country_tld_hint"]
+                    lead["country_inference_source"] = "ccTLD_hint_only"
         compliant, compliance_reason = check_outreach_compliance(lead)
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
         lead["is_eligible"] = bool(compliant)
+        lead["qualification_status"] = "QUALIFIED"
         lead["eligibility_checked_at"] = checked_at
         lead["eligibility_reason"] = compliance_reason
         lead["eligibility_audit"] = {
@@ -706,6 +749,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
             continue
         lead["outreach_ready"] = True
+        lead["status"] = "READY_FOR_OUTREACH"
+        lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
         lead["outreach_readiness_reason"] = "Compliance, website, and personalized-draft checks passed"
         attempt = None
         if not commander.audit_mode:

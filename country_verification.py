@@ -81,6 +81,25 @@ def country_hint_from_domain(domain: str) -> str:
     return ""
 
 
+def country_hint_from_search_query(query: str) -> str:
+    """Return a market hint from an explicit search phrase; never verification."""
+    value = " ".join(str(query or "").casefold().replace(",", " ").split())
+    hints = (
+        (("united states", " usa ", " us businesses", " us companies"), "US"),
+        (("united kingdom", " uk businesses", " uk companies", " britain"), "GB"),
+        (("canada", "canadian"), "CA"),
+        (("australia", " australian businesses"), "AU"),
+        (("united arab emirates", " uae ", " dubai ", " abu dhabi "), "AE"),
+    )
+    padded = f" {value} "
+    for phrases, code in hints:
+        if any(phrase in padded for phrase in phrases):
+            return code
+    tokens = set(re.findall(r"[a-z0-9]+", value))
+    code_aliases = {"us": "US", "gb": "GB", "uk": "GB", "ca": "CA", "au": "AU", "ae": "AE"}
+    return next((code_aliases[token] for token in ("us", "gb", "uk", "ca", "au", "ae") if token in tokens), "")
+
+
 def public_postal_address_from_jsonld(page: str) -> str:
     """Extract a public Organization/LocalBusiness PostalAddress from JSON-LD."""
     scripts = re.findall(
@@ -172,16 +191,44 @@ def geocode_business_country(address: str) -> tuple[str, str]:
     return "", ""
 
 
-def verify_business_country(domain: str, public_address: str) -> dict:
-    """Return separate TLD hint and auditable structured address evidence."""
+def verify_business_country(domain: str, public_address: str, structured_country: str = "") -> dict:
+    """Use an explicit country in the site's public Schema.org address, then geocode as fallback.
+
+    ccTLD and search-query hints remain hints only and are never promoted to verified facts.
+    """
     hint = country_hint_from_domain(domain)
-    code, name = geocode_business_country(public_address)
-    evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
+    code, name, evidence, source = "", "", {}, ""
+    if public_address and structured_country:
+        raw = " ".join(str(structured_country).strip().casefold().replace("_", " ").split())
+        aliases = {
+            "us": "US", "usa": "US", "united states": "US", "united states of america": "US",
+            "gb": "GB", "uk": "GB", "united kingdom": "GB", "great britain": "GB",
+            "ca": "CA", "canada": "CA", "au": "AU", "australia": "AU",
+            "ae": "AE", "uae": "AE", "united arab emirates": "AE",
+            "de": "DE", "germany": "DE", "fr": "FR", "france": "FR",
+            "sg": "SG", "singapore": "SG", "sa": "SA", "saudi arabia": "SA",
+            "nz": "NZ", "new zealand": "NZ", "pk": "PK", "pakistan": "PK",
+        }
+        code = aliases.get(raw, "")
+        name = _COUNTRY_NAMES.get(code, "")
+        if code and name:
+            source = "schema_org_public_business_address"
+            evidence = {
+                "country": code,
+                "country_name": name,
+                "source": source,
+                "verified_at": datetime.now(timezone.utc).isoformat(),
+                "public_address": " ".join(str(public_address).split())[:500],
+            }
+    if not code:
+        code, name = geocode_business_country(public_address)
+        evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
+        source = "openstreetmap_nominatim_business_address" if code else ""
     return {
         "country": code,
         "country_name": name,
         "country_verified": bool(code),
-        "country_source": "openstreetmap_nominatim_business_address" if code else "",
+        "country_source": source,
         "country_tld_hint": hint,
         "country_tld_hint_only": bool(hint and not code),
         "country_evidence": dict(evidence) if code and isinstance(evidence, dict) else {},

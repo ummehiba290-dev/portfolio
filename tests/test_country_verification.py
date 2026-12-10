@@ -32,6 +32,11 @@ class TestCountryVerification(unittest.TestCase):
         self.assertEqual(cv.country_hint_from_domain("company.ca"), "CA")
         self.assertEqual(cv.country_hint_from_domain("company.ae"), "AE")
         self.assertEqual(cv.country_hint_from_domain("company.com"), "")
+        self.assertEqual(cv.country_hint_from_search_query("US small business website audit"), "US")
+        self.assertEqual(cv.country_hint_from_search_query("UK corporate technology firms"), "GB")
+        self.assertEqual(cv.country_hint_from_search_query("Canadian B2B companies"), "CA")
+        self.assertEqual(cv.country_hint_from_search_query("Australian software agencies"), "AU")
+        self.assertEqual(cv.country_hint_from_search_query("Dubai UAE business services"), "AE")
 
     def test_extracts_public_postal_address_from_jsonld(self):
         page = '''<script type="application/ld+json">
@@ -107,6 +112,29 @@ class TestCountryVerification(unittest.TestCase):
         allowed, reason = check_outreach_compliance(lead)
         self.assertFalse(allowed)
         self.assertIn("country", reason.lower())
+
+
+    @patch.object(cv, "safe_urlopen", side_effect=OSError("Nominatim offline"))
+    @patch.object(cv.time, "sleep")
+    def test_schema_org_public_business_address_fallback_is_verified(self, mocked_sleep, mocked):
+        result = cv.verify_business_country(
+            "example.co.uk",
+            "10 Main Road, London, SW1A 1AA, United Kingdom",
+            structured_country="United Kingdom",
+        )
+        self.assertEqual(result["country"], "GB")
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country_source"], "schema_org_public_business_address")
+        self.assertEqual(result["country_evidence"]["source"], "schema_org_public_business_address")
+        mocked.assert_not_called()
+        mocked_sleep.assert_not_called()
+
+    def test_tld_hint_alone_never_becomes_verified_country(self):
+        result = cv.verify_business_country("example.co.uk", "", structured_country="")
+        self.assertEqual(result["country"], "")
+        self.assertFalse(result["country_verified"])
+        self.assertEqual(result["country_tld_hint"], "GB")
+        self.assertTrue(result["country_tld_hint_only"])
 
     def test_country_lookup_cache_persists_between_workflow_runs(self):
         with tempfile.TemporaryDirectory() as directory:
