@@ -31,7 +31,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         })
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertFalse(result["ai_generated"])
-        self.assertNotIn("reply STOP", result["body"])
+        self.assertIn("reply STOP", result["body"])  # safe fallback contains the mandatory opt-out; it is not AI-approved for live sending
 
 
 if __name__ == "__main__":
