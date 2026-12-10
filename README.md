@@ -55,6 +55,9 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 ### Actions variable
 
 - `OUTREACH_APPROVED_COUNTRIES` — comma-separated markets reviewed and approved by the operator after checking the laws that apply to each recipient country. Do not add a country merely because its businesses appear in search results.
+- \`UK_B2B_LIA_POLICY_APPROVED\` — must remain \`false\` until the operator has reviewed and signed off the UK corporate B2B campaign LIA. The engine requires \`UK_B2B_LIA_REVIEWER\` and \`UK_B2B_LIA_REVIEWED_AT\` alongside it. The recorded template is only applied to verified corporate leads with explicit role-relevance evidence; it is not a blanket approval for every UK domain.
+- \`UK_B2B_LIA_REVIEWER\` and \`UK_B2B_LIA_REVIEWED_AT\` — operator identity and ISO-8601 review timestamp for the campaign-level LIA sign-off. Do not invent these values or set the approval flag before completing the assessment and updating privacy information.
+- Live commercial email dispatch appends the configured, verified business mailing address, commercial-message identification, and a reply-STOP opt-out footer at the SMTP boundary; it also adds a List-Unsubscribe mailto header. STOP replies are added to the suppression list.
 - `SERPAPI_MONTHLY_SEARCH_CAP` — optional monthly request budget; defaults to `240`. Only raise it if the SerpApi plan allows the higher volume.
 - `GEMINI_CLIENT_DATA_ALLOWED` — optional Actions variable; defaults to `false`. Client email contents stay out of Gemini and use a deterministic safe reply unless you explicitly accept the data-handling terms for sending client messages to Gemini and set this to `true`. `store: false` does not override provider-tier data-use terms; verify them before enabling.
 
