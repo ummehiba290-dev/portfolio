@@ -403,12 +403,12 @@ def run_agency_cycle() -> Dict[str, Any]:
             queries = query_catalog[search_cursor]
             crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
     try:
-        # Conservative warm-up: one first-contact per scheduled run, six attempts maximum per rolling 24 hours.
+        # Permit at most two first-contact attempts per cycle; the rolling reputation cap remains the global 24-hour ceiling.
         cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "2")), 2))
     except ValueError:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
-    # Poor bounce/opt-out rates freeze the sender at the six-attempt warm-up cap.
+    # Poor bounce/opt-out rates prevent reputation-based ramp-up; the rolling cap remains enforced below.
     ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
     daily_limit = int(ramp_status["daily_cap"])
