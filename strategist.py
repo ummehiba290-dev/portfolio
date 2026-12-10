@@ -106,7 +106,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             found_emails = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", ai_body, re.I)
             if any(address.lower() != canonical_email for address in found_emails):
                 raise ValueError("draft contains an unapproved email identity")
-            found_domains = re.findall(r"(?i)(?:https?://)?(?:www[.])?([a-z0-9-]+(?:[.][a-z0-9-]+)+)", ai_body)
+            domain_scan_text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", "", ai_body, flags=re.I)
+            found_domains = re.findall(r"(?i)(?:https?://)?(?:www[.])?([a-z0-9-]+(?:[.][a-z0-9-]+)+)", domain_scan_text)
             if any(host.lower().removeprefix("www.") not in allowed_domains for host in found_domains):
                 raise ValueError("draft contains an unapproved domain or URL")
             # Require evidence of lead-specific content. A valid JSON object alone
