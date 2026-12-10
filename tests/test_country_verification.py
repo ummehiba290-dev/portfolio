@@ -62,6 +62,29 @@ class TestCountryVerification(unittest.TestCase):
         self.assertTrue(result["country_tld_hint_only"])
 
 
+    def test_verified_structured_osm_country_code_is_accepted_without_homepage_text(self):
+        from compliance import check_outreach_compliance
+        lead = {
+            "country": "", "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim_structured_result",
+            "subscriber_type": "corporate", "legitimate_interest_assessed": True,
+        }
+        with patch.dict(os.environ, {
+            "OUTREACH_APPROVED_COUNTRIES": "US,GB,CA,AU,AE",
+            "BUSINESS_POSTAL_ADDRESS": "Verified Business Address",
+            "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+        }, clear=False):
+            allowed, reason = check_outreach_compliance(lead)
+        self.assertTrue(allowed, reason)
+
+    def test_unverified_country_code_is_not_trusted(self):
+        from compliance import check_outreach_compliance
+        lead = {"country_code": "GB", "country_verified": False,
+                "country_source": "openstreetmap_nominatim"}
+        allowed, reason = check_outreach_compliance(lead)
+        self.assertFalse(allowed)
+        self.assertIn("country", reason.lower())
+
     def test_country_lookup_cache_persists_between_workflow_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             cache_path = os.path.join(directory, "country_cache.json")
