@@ -149,7 +149,6 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertFalse(_is_country_verification_failure("UK recipient is not verified as a corporate subscriber"))
 
     @patch("ai_os.check_outreach_compliance", side_effect=[
-        (False, "business country lacks verified OpenStreetMap/Nominatim evidence"),
         (True, "market is allowlisted"),
     ])
     def test_queue_eligibility_ignores_archived_and_detects_compliant(self, mocked_check):
