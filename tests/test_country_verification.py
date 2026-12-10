@@ -154,5 +154,30 @@ class TestCountryVerification(unittest.TestCase):
                 cv._CACHE.clear()
 
 
+
+class TestStalledCrmCountryRefresh(unittest.TestCase):
+    @patch("scraper.verify_business_country", return_value={
+        "country": "GB", "country_name": "United Kingdom",
+        "country_verified": True,
+        "country_source": "openstreetmap_nominatim_business_address",
+        "country_evidence": {"country": "GB", "source": "openstreetmap_nominatim_business_address"},
+    })
+    @patch("scraper._country_and_subscriber_type_from_site", return_value=("", ""))
+    @patch("scraper._public_postal_address_from_site", return_value="")
+    def test_refresh_geocodes_saved_crm_address_without_structured_country(
+        self, _address_lookup, _country_lookup, mocked_verify
+    ):
+        import scraper
+        result = scraper.refresh_public_country_evidence(
+            "example.com", "10 Main Road, London, SW1A 1AA", ""
+        )
+        mocked_verify.assert_called_once_with(
+            "example.com", "10 Main Road, London, SW1A 1AA", structured_country=""
+        )
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country"], "GB")
+        self.assertEqual(result["public_business_address"], "10 Main Road, London, SW1A 1AA")
+
+
 if __name__ == "__main__":
     unittest.main()
