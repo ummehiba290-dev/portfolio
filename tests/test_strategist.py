@@ -20,6 +20,8 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
         self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
         self.assertIn("reply STOP", result["body"])
+        self.assertNotIn("\\n", result["body"])
+        self.assertIn("\nUmmehiba Enterprises | Software & Automation", result["body"])
 
     @patch.dict("os.environ", {"BUSINESS_POSTAL_ADDRESS": "Registered Office, London, SW1A 1AA"})
     @patch("strategist.generate_text")
@@ -32,6 +34,31 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertFalse(result["ai_generated"])
         self.assertIn("reply STOP", result["body"])  # safe fallback contains the mandatory opt-out; it is not AI-approved for live sending
+
+    @patch("strategist.generate_text")
+    def test_rejects_unapproved_brand_domains_and_emails(self, mocked):
+        mocked.return_value = json.dumps({
+            "subject": "Website question for example.com",
+            "body": "Hello Example team, example.com may need a new portal. Visit https://ummehiba.com or contact info@ummehiba.com.",
+            "tier": "Custom scope"
+        })
+        result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
+        self.assertFalse(result["ai_generated"])
+        self.assertNotIn("ummehiba.com", result["body"])
+        self.assertNotIn("info@ummehiba.com", result["body"])
+        self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
+
+    @patch("strategist.generate_text")
+    def test_allows_only_canonical_brand_identity_and_lead_domain(self, mocked):
+        mocked.return_value = json.dumps({
+            "subject": "Website question for example.com",
+            "body": "Hello Example team, I noticed example.com and wanted to ask about your website roadmap. Portfolio: https://ummehiba290-dev.github.io/portfolio/ Contact: ummehiba290@gmail.com",
+            "tier": "Custom scope"
+        })
+        result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
+        self.assertTrue(result["ai_generated"])
+        self.assertEqual(result["body"].count("ummehiba290@gmail.com"), 1)
+        self.assertEqual(result["body"].count("https://ummehiba290-dev.github.io/portfolio/"), 1)
 
 
 if __name__ == "__main__":
