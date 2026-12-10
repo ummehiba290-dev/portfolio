@@ -12,7 +12,7 @@ from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, process
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
-from boardroom import notify_boss_payment_intent
+from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 
 
 class TestUmmehibaAgencySystem(unittest.TestCase):
@@ -468,6 +468,22 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
 
         if os.path.exists(test_file):
             os.remove(test_file)
+
+    @patch("boardroom._post_discord", return_value=True)
+    def test_cycle_telemetry_uses_post_dispatch_quota_snapshot(self, mocked_post):
+        send_cycle_telemetry(
+            {"agency_status": "PRODUCTION", "total_mails_sent": 4,
+             "cold_emails_sent_this_cycle": 1, "reply_emails_sent_this_cycle": 0},
+            {"attempts_last_24h": 3, "daily_attempt_limit": 6,
+             "first_contact_cycle_limit": 2},
+            webhook_url="https://discord.example/webhook",
+        )
+        payload = mocked_post.call_args.args[1]
+        email_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "📧 Email Agent (Closer)")
+        self.assertIn("Total Mails Sent (verified CRM): **4**", email_field)
+        self.assertIn("3/6", email_field)
+        self.assertIn("remaining **3**", email_field)
+        self.assertIn("2 first-contact per run", email_field)
 
 
 if __name__ == "__main__":
