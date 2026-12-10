@@ -120,6 +120,19 @@ class EmailCommander:
             print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
             return False
 
+        postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
+        if not postal_address or os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
+            print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
+            return False
+
+        # Enforce commercial-email safeguards at the final transport boundary,
+        # regardless of what the AI-generated draft contains.
+        body_text = body_text.rstrip() + (
+            "\n\nThis is a commercial message from Ummehiba Enterprises.\n"
+            "Business mailing address: " + postal_address + "\n"
+            "To stop receiving marketing emails, reply STOP. We will suppress further outreach."
+        )
+
         try:
             msg = EmailMessage()
             msg["Subject"] = subject
@@ -127,6 +140,7 @@ class EmailCommander:
             msg["To"] = recipient
             msg["Message-ID"] = email.utils.make_msgid(domain="ummehiba.com")
             msg["X-Ummehiba-Campaign"] = "agency-first-contact-v1"
+            msg["List-Unsubscribe"] = f"<mailto:{self.user}?subject=STOP>"
             msg.set_content(body_text)
             if body_html:
                 msg.add_alternative(body_html, subtype="html")
