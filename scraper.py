@@ -280,6 +280,8 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "country_source": country_evidence["country_source"],
                     "country_tld_hint": country_evidence["country_tld_hint"],
                     "country_tld_hint_only": country_evidence["country_tld_hint_only"],
+                    "country_inference_source": "ccTLD_hint" if country_evidence["country_tld_hint_only"] else ("public_schema_org_address" if country_evidence["country_source"] == "schema_org_public_business_address" else ""),
+                    "structured_country": country,
                     "public_business_address": public_address,
                     "subscriber_type": subscriber_type,
                     "legitimate_interest_assessed": False,
@@ -303,3 +305,24 @@ class LeadScraper:
     @staticmethod
     def verify_lead_email(email: str, check_mx: bool = True):
         return verify_lead_email(email, check_mx)
+
+
+def refresh_public_country_evidence(domain: str) -> Dict[str, Any]:
+    """Refresh country evidence from the official site's public Schema.org address.
+
+    ccTLD hints are returned separately and never promoted to verified country facts.
+    """
+    host = str(domain or "").strip().lower()
+    if not host or any(ch in host for ch in "/\\@?#"):
+        return {}
+    base_url = "https://" + host
+    public_address = _public_postal_address_from_site(base_url)
+    structured_country, _subscriber_type = _country_and_subscriber_type_from_site(base_url)
+    if not public_address:
+        return {
+            "country": "", "country_name": "", "country_verified": False,
+            "country_source": "", "country_tld_hint": country_hint_from_domain(host),
+            "country_tld_hint_only": bool(country_hint_from_domain(host)),
+            "country_evidence": {},
+        }
+    return verify_business_country(host, public_address, structured_country=structured_country)
