@@ -12,6 +12,31 @@ ADDRESS_ENV = {
 
 
 class TestOutreachCompliance(unittest.TestCase):
+    @patch.dict(os.environ, {
+        "OUTREACH_APPROVED_COUNTRIES": "GB",
+        "BUSINESS_POSTAL_ADDRESS": "Verified Business Address",
+        "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+    }, clear=False)
+    def test_verified_osm_country_code_is_accepted(self):
+        lead = {
+            "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim",
+            "subscriber_type": "corporate", "legitimate_interest_assessed": True,
+        }
+        ok, reason = check_outreach_compliance(lead)
+        self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {
+        "OUTREACH_APPROVED_COUNTRIES": "GB",
+        "BUSINESS_POSTAL_ADDRESS": "Verified Business Address",
+        "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+    }, clear=False)
+    def test_bare_country_code_without_osm_verification_is_rejected(self):
+        ok, reason = check_outreach_compliance({"country_code": "GB"})
+        self.assertFalse(ok)
+        self.assertIn("country", reason.lower())
+
+
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
         ok, reason = check_outreach_compliance({"country": "United States"})
