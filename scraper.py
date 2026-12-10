@@ -119,7 +119,7 @@ def _is_role_relevant_business_mailbox(address: str) -> bool:
     relevant_mailboxes = {
         "it", "technology", "tech", "digital", "web", "webmaster",
         "security", "cybersecurity", "infosec", "operations", "business",
-        "marketing", "ecommerce", " ecommerce".strip(),
+        "marketing", "ecommerce", "ecommerce",
     }
     return local in relevant_mailboxes
 
