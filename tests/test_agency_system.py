@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import _is_country_verification_failure, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import _is_country_verification_failure, archive_unqualified_lead, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
@@ -142,6 +142,17 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         remaining = remove_prospect_from_pool(retained, "sales@alpha.example", "alpha.example")
         self.assertEqual(remaining, [])
 
+    def test_any_compliance_failure_is_archived_and_removed_immediately(self):
+        lead = {"email": "contact@example.org", "domain": "example.org", "status": "PENDING"}
+        crm = {"archived_unqualified": []}
+        queue = [lead, {"email": "next@example.org", "domain": "next.example.org"}]
+        remaining = archive_unqualified_lead(lead, queue, crm, "UK LIA not approved")
+        self.assertEqual(lead["status"], "ARCHIVED_UNQUALIFIED")
+        self.assertEqual(len(crm["archived_unqualified"]), 1)
+        self.assertEqual([x["email"] for x in remaining], ["next@example.org"])
+        archive_unqualified_lead(lead, remaining, crm, "repeat")
+        self.assertEqual(len(crm["archived_unqualified"]), 1)
+
     def test_country_verification_failure_classifier_is_narrow(self):
         self.assertTrue(_is_country_verification_failure("business country lacks verified OpenStreetMap/Nominatim evidence"))
         self.assertTrue(_is_country_verification_failure("business country could not be verified"))
@@ -254,6 +265,8 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         stats = process_inbound_replies(FakeCommander(), crm)
         self.assertEqual(stats["bounces_processed"], 1)
         self.assertEqual(crm["leads"][0]["status"], "BOUNCED")
+        self.assertEqual(crm["outreach_attempts"][0]["bounce_original_message_id"], "<campaign-1@ummehiba.com>")
+        self.assertTrue(crm["outreach_attempts"][0]["bounce_received_at"])
         self.assertIn("contact@sample.org", crm["suppression_list"])
         self.assertNotIn("stale@old-domain.org", crm["suppression_list"])
 

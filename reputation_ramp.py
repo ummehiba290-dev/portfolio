@@ -28,6 +28,54 @@ def _parse_timestamp(value):
         return None
 
 
+def _is_verified_campaign_bounce(item, now=None):
+    """Count only a DSN tied to the exact sent campaign Message-ID and a recent send."""
+    if not isinstance(item, dict) or item.get("status") != "BOUNCED":
+        return False
+    message_id = str(item.get("message_id", "")).strip()
+    if not message_id or str(item.get("bounce_original_message_id", "")).strip() != message_id:
+        return False
+    sent_at, bounced_at, received_at = (
+        _parse_timestamp(item.get(key)) for key in ("sent_at", "bounced_at", "bounce_received_at")
+    )
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
+    if not sent_at or not bounced_at or not received_at:
+        return False
+    if sent_at > now + timedelta(minutes=5) or bounced_at > now + timedelta(minutes=5):
+        return False
+    if now - sent_at > timedelta(hours=24):
+        return False
+    if received_at < sent_at - timedelta(minutes=5) or received_at - sent_at > timedelta(hours=24):
+        return False
+    return abs((bounced_at - received_at).total_seconds()) <= 300
+
+
+def reconcile_ghost_bounces(outreach_attempts, leads, now=None):
+    """Reset historical BOUNCED flags that lack exact, recent campaign DSN evidence."""
+    now = now or datetime.now(timezone.utc)
+    reset, valid_emails = 0, set()
+    for attempt in outreach_attempts or []:
+        if not isinstance(attempt, dict) or attempt.get("status") != "BOUNCED":
+            continue
+        if _is_verified_campaign_bounce(attempt, now):
+            valid_emails.add(str(attempt.get("email", "")).strip().lower())
+            continue
+        attempt["status"] = "SENT"
+        for key in ("bounced_at", "bounce_original_message_id", "bounce_received_at"):
+            attempt.pop(key, None)
+        attempt["bounce_reconciled_at"] = now.isoformat()
+        reset += 1
+    for lead in leads or []:
+        if isinstance(lead, dict) and lead.get("status") == "BOUNCED":
+            if str(lead.get("email", "")).strip().lower() not in valid_emails:
+                lead["status"] = "PITCHED"
+                lead["bounce_status_reconciled_at"] = now.isoformat()
+    return reset
+
+
 def evaluate_email_ramp(outreach_attempts, leads, now=None):
     """Return cap, stage and observed quality metrics from the last 30 days."""
     now = now or datetime.now(timezone.utc)
@@ -43,8 +91,8 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
         if attempted_at and cutoff <= attempted_at <= now.astimezone(timezone.utc):
             recent.append(item)
 
-    sent = [item for item in recent if item.get("status") in {"SENT", "BOUNCED"}]
-    bounced = sum(1 for item in sent if item.get("status") == "BOUNCED")
+    sent = [item for item in recent if item.get("status") == "SENT" or _is_verified_campaign_bounce(item, now)]
+    bounced = sum(1 for item in sent if _is_verified_campaign_bounce(item, now))
     opted_out = sum(1 for lead in (leads or []) if isinstance(lead, dict)
                     and lead.get("status") == "OPTED_OUT"
                     and (_parse_timestamp(lead.get("last_updated")) or cutoff) >= cutoff)

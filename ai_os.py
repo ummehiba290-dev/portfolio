@@ -12,7 +12,7 @@ from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
 from platform_hunter import discover_platform_opportunities
-from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h
+from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 
 
 class IntentResult(str):
@@ -240,6 +240,8 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
                     bounced_lead["last_updated"] = now.isoformat()
                 matching_attempt["status"] = "BOUNCED"
                 matching_attempt["bounced_at"] = now.isoformat()
+                matching_attempt["bounce_original_message_id"] = original_message_id
+                matching_attempt["bounce_received_at"] = received_at.isoformat() if received_raw else now.isoformat()
                 bounce_count += 1
             else:
                 print("[BOUNCE IGNORED] DSN did not match a recent sent campaign Message-ID.")
@@ -308,6 +310,24 @@ def merge_discovered_prospects(
             pool.append(item)
             known.add(key)
     return pool
+
+
+def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, reason: str, checked_at: Optional[str] = None) -> list:
+    """Permanently move a compliance-failing prospect out of the active queue."""
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    email_addr = str(lead.get("email", "")).strip().lower()
+    domain = str(lead.get("domain", "")).strip().lower()
+    reason = str(reason or "Compliance gate failed")
+    lead.update({"status": "ARCHIVED_UNQUALIFIED", "archived_at": checked_at,
+                 "archive_reason": reason, "is_eligible": False,
+                 "outreach_ready": False, "outreach_readiness_reason": reason})
+    archive = crm_state.setdefault("archived_unqualified", [])
+    if not any(isinstance(x, dict) and str(x.get("email", "")).strip().lower() == email_addr
+               and str(x.get("domain", "")).strip().lower() == domain for x in archive):
+        archive.append(lead)
+    return [x for x in (prospect_pool or []) if not (
+        str(x.get("email", "")).strip().lower() == email_addr
+        and str(x.get("domain", "")).strip().lower() == domain)]
 
 
 def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str) -> list:
@@ -476,6 +496,9 @@ def run_agency_cycle() -> Dict[str, Any]:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
     # Poor bounce/opt-out rates prevent reputation-based ramp-up; the rolling cap remains enforced below.
+    ghost_bounces_reset = reconcile_ghost_bounces(outreach_attempts, crm_state.get("leads", []))
+    if ghost_bounces_reset:
+        print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
     ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
     daily_limit = int(ramp_status["daily_cap"])
@@ -490,6 +513,14 @@ def run_agency_cycle() -> Dict[str, Any]:
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
+    archived_keys = {
+        (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
+        for x in crm_state.get("archived_unqualified", []) if isinstance(x, dict)
+    }
+    leads_discovered = [x for x in leads_discovered if
+        (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower()) not in archived_keys]
+    prospect_pool = [x for x in prospect_pool if
+        (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower()) not in archived_keys]
     prospect_pool = merge_discovered_prospects(
         prospect_pool, leads_discovered, existing_emails, existing_domains, suppressed
     )
@@ -504,8 +535,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         attempted_emails, attempted_domains, suppressed
     ) and search_budget_remaining > 0 and search_key_present:
         fallback_query = (
-            "UK United States incorporated corporation company official website "
-            "business contact page corporate website redesign software automation"
+            "United Kingdom UK and United States US incorporated corporate businesses "
+            "official company websites professional services software automation public business contact page"
         )
         fresh_targets = discover_verified_leads(query=fallback_query, limit=8)
         fresh_targets = [
@@ -513,6 +544,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             if lead.get("country_verified") is True
             and str(lead.get("country_code", "")).upper() in {"GB", "US"}
             and str(lead.get("subscriber_type", "")).casefold() == "corporate"
+            and (str(lead.get("email", "")).strip().lower(),
+                 str(lead.get("domain", "")).strip().lower()) not in archived_keys
         ]
         leads_discovered.extend(fresh_targets)
         prospect_pool = merge_discovered_prospects(
@@ -571,23 +604,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         if not compliant:
             compliance_skips_this_cycle += 1
             compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
-            if _is_country_verification_failure(compliance_reason):
-                failures = int(lead.get("country_verification_failures", 0) or 0) + 1
-                lead["country_verification_failures"] = failures
-                lead["last_country_verification_failure_at"] = checked_at
-                if failures >= 2:
-                    lead["status"] = "ARCHIVED_UNQUALIFIED"
-                    lead["archived_at"] = checked_at
-                    lead["archive_reason"] = "Country verification failed in two separate eligibility evaluations"
-                    crm_state.setdefault("archived_unqualified", []).append(lead)
-                    prospect_pool = [
-                        queued for queued in prospect_pool
-                        if not (str(queued.get("email", "")).strip().lower() == email_addr
-                                and str(queued.get("domain", "")).strip().lower() == domain)
-                    ]
-                    crm_state["prospect_pool"] = prospect_pool
-                    print(f"[LEAD ARCHIVED] Country verification failed twice; removed from active queue: {domain}")
-            print(f"[LEAD SKIPPED] Compliance gate: {compliance_reason}.")
+            prospect_pool = archive_unqualified_lead(lead, prospect_pool, crm_state, compliance_reason, checked_at)
+            crm_state["prospect_pool"] = prospect_pool
+            archived_keys.add((email_addr, domain))
+            print(f"[LEAD ARCHIVED] Compliance failed; removed from active queue: {domain} ({compliance_reason}).")
             continue
         # Eligibility means the configured compliance gate passed; it is not a
         # legal opinion or a substitute for country-specific human review.
@@ -683,6 +703,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["total_mails_sent"] = sum(1 for item in outreach_attempts if isinstance(item, dict) and item.get("status") == "SENT") + metrics["total_reply_emails_sent"]
     metrics["inbound_replies_this_cycle"] = inbound_stats["replies_processed"]
     metrics["bounces_this_cycle"] = inbound_stats["bounces_processed"]
+    metrics["ghost_bounces_reset_this_cycle"] = ghost_bounces_reset
 
     guard.save_crm_state(crm_state)
     public_metrics = guard.export_public_metrics(crm_state)
