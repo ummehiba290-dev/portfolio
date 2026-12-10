@@ -106,6 +106,8 @@ class EmailCommander:
         if not isinstance(body_text, str) or not body_text.strip():
             print("[EMAIL ERROR] Empty email body; message blocked.")
             return False
+        # Normalize legacy escaped line breaks at the final transport boundary.
+        body_text = body_text.replace("\\\\n", "\\n")
 
         if not self.user or not self.password:
             print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
