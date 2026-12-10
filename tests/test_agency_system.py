@@ -607,6 +607,9 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("3/15", email_field)
         self.assertIn("remaining **12**", email_field)
         self.assertIn("2 first-contact per run", email_field)
+        hunter_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "🔍 Hunter Agent")
+        self.assertIn("Pending prospects preserved in encrypted CRM: **5**", hunter_field)
+        self.assertIn("Held for compliance review (not discarded): **2**", hunter_field)
 
     def test_email_commander_blocks_noncanonical_sender_identity(self):
         cmd = EmailCommander(audit_mode=False, user="info@ummehiba.com", password="test")
