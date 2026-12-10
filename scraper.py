@@ -262,7 +262,11 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "source_title": item.get("title", domain),
                     "email_source_url": email_source["source_url"],
                     "email_source_type": email_source["source_type"],
+                    "public_email_evidence": bool(email_source.get("source_url")),
                     "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
+                    "email_mx_verified": True,
+                    "email_verification_method": "syntax_and_dns_mx",
+                    "mailbox_existence_confirmed": False,
                     "contact_role_relevance": bool(
                         email_source["source_type"] == "public_contact_page"
                         and _is_role_relevant_business_mailbox(address)

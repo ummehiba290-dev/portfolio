@@ -1,19 +1,16 @@
 """Conservative, evidence-based daily email caps for the agency sender.
 
 The policy uses rolling 30-day SMTP outcomes already recorded in the encrypted CRM.
-It never raises volume on the basis of calendar time alone. Gmail Postmaster/complaint
-telemetry is not currently integrated, so this module deliberately caps automatic
-ramp-up at a hard ceiling of 15 first-contact attempts per rolling 24 hours.
+The normal rolling 24-hour cap is 15 first-contact attempts. If observed bounce or
+opt-out rates exceed the safety thresholds, the sender automatically falls back to
+a 6-attempt protective cap. Gmail Postmaster/complaint telemetry is not integrated.
 """
 from datetime import datetime, timezone, timedelta
 
-BASE_DAILY_CAP = 6
+BASE_DAILY_CAP = 15
+PROTECTIVE_DAILY_CAP = 6
 MAX_AUTOMATIC_DAILY_CAP = 15
-RAMP_TIERS = (
-    (150, 15),
-    (75, 15),
-    (30, 10),
-)
+RAMP_TIERS = ()
 
 
 def _parse_timestamp(value):
@@ -100,16 +97,11 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
     bounce_rate = bounced / sent_count if sent_count else 0.0
     opt_out_rate = opted_out / sent_count if sent_count else 0.0
 
-    cap = BASE_DAILY_CAP
-    stage = "warmup_6"
-    # Any evidence of poor deliverability freezes the sender at the base cap.
+    # Start at the requested 15/day cap. Keep a lower protective cap only when
+    # observed deliverability crosses the existing bounce/opt-out thresholds.
     quality_ok = bounce_rate <= 0.02 and opt_out_rate <= 0.01
-    if quality_ok:
-        for minimum_sent, tier_cap in RAMP_TIERS:
-            if sent_count >= minimum_sent:
-                cap = tier_cap
-                stage = f"ramp_{tier_cap}"
-                break
+    cap = BASE_DAILY_CAP if quality_ok else PROTECTIVE_DAILY_CAP
+    stage = "standard_15" if quality_ok else "deliverability_guard_6"
 
     return {
         "daily_cap": min(cap, MAX_AUTOMATIC_DAILY_CAP),
@@ -121,7 +113,7 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
         "opt_out_rate": round(opt_out_rate, 4),
         "quality_ok": quality_ok,
         "automatic_ceiling": MAX_AUTOMATIC_DAILY_CAP,
-        "note": "50/day remains gated until authenticated complaint/reputation telemetry is integrated.",
+        "note": "15/day normal cap; automatic protective fallback to 6/day when bounce rate exceeds 2% or opt-out rate exceeds 1%.",
     }
 
 

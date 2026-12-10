@@ -1,6 +1,7 @@
 import os
 import re
 import hashlib
+import copy
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
@@ -306,7 +307,12 @@ def merge_discovered_prospects(
             and email_addr not in existing_emails
             and email_addr not in suppressed
             and domain not in existing_domains
+            and item.get("email_mx_verified") is not False
         ):
+            item.setdefault("status", "PENDING")
+            item.setdefault("crm_queued_at", datetime.now(timezone.utc).isoformat())
+            item.setdefault("is_eligible", False)
+            item.setdefault("outreach_ready", False)
             pool.append(item)
             known.add(key)
     return pool
@@ -328,6 +334,66 @@ def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, r
     return [x for x in (prospect_pool or []) if not (
         str(x.get("email", "")).strip().lower() == email_addr
         and str(x.get("domain", "")).strip().lower() == domain)]
+
+
+def restore_compliance_pending_leads(
+    crm_state: dict,
+    prospect_pool: list,
+    existing_emails: Optional[set] = None,
+    existing_domains: Optional[set] = None,
+    attempted_emails: Optional[set] = None,
+    attempted_domains: Optional[set] = None,
+    suppressed: Optional[set] = None,
+) -> tuple:
+    """Move prior compliance-held discoveries back to pending; never bypass the send gate."""
+    blocked_emails = {
+        str(value).strip().lower()
+        for group in (existing_emails, attempted_emails, suppressed)
+        for value in (group or set())
+    }
+    blocked_domains = {
+        str(value).strip().lower()
+        for group in (existing_domains, attempted_domains)
+        for value in (group or set())
+    }
+    pool = [item for item in (prospect_pool or []) if isinstance(item, dict)]
+    known = {
+        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
+        for item in pool
+    }
+    remaining_archive = []
+    restored = 0
+    for archived in crm_state.get("archived_unqualified", []) or []:
+        if not isinstance(archived, dict) or archived.get("status") != "ARCHIVED_UNQUALIFIED":
+            remaining_archive.append(archived)
+            continue
+        email_addr = str(archived.get("email", "")).strip().lower()
+        domain = str(archived.get("domain", "")).strip().lower()
+        key = (email_addr, domain)
+        if (
+            not email_addr or not domain or key in known
+            or email_addr in blocked_emails or domain in blocked_domains
+        ):
+            remaining_archive.append(archived)
+            continue
+        lead = copy.deepcopy(archived)
+        lead.update({
+            "status": "PENDING_COMPLIANCE_REVIEW",
+            "is_eligible": False,
+            "outreach_ready": False,
+            "eligibility_reason": "Rechecking current country and recipient compliance requirements",
+            "requeued_from_compliance_archive_at": datetime.now(timezone.utc).isoformat(),
+        })
+        pool.append(lead)
+        known.add(key)
+        restored += 1
+    crm_state["archived_unqualified"] = remaining_archive
+    if restored:
+        crm_state.setdefault("compliance_requeue_history", []).append({
+            "restored": restored,
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
+    return pool, restored
 
 
 def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str) -> list:
@@ -513,6 +579,12 @@ def run_agency_cycle() -> Dict[str, Any]:
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
+    prospect_pool, compliance_restored = restore_compliance_pending_leads(
+        crm_state, prospect_pool, existing_emails, existing_domains,
+        attempted_emails, attempted_domains, suppressed
+    )
+    if compliance_restored:
+        print(f"[CRM QUEUE] Restored {compliance_restored} previously compliance-held lead(s) to pending review.")
     archived_keys = {
         (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
         for x in crm_state.get("archived_unqualified", []) if isinstance(x, dict)
@@ -604,20 +676,29 @@ def run_agency_cycle() -> Dict[str, Any]:
         if not compliant:
             compliance_skips_this_cycle += 1
             compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
-            prospect_pool = archive_unqualified_lead(lead, prospect_pool, crm_state, compliance_reason, checked_at)
+            lead["status"] = "PENDING_COMPLIANCE_REVIEW"
+            lead["compliance_hold_reason"] = compliance_reason
+            lead["compliance_hold_at"] = checked_at
+            lead["is_eligible"] = False
+            lead["outreach_ready"] = False
+            lead["outreach_readiness_reason"] = compliance_reason
             crm_state["prospect_pool"] = prospect_pool
-            archived_keys.add((email_addr, domain))
-            print(f"[LEAD ARCHIVED] Compliance failed; removed from active queue: {domain} ({compliance_reason}).")
+            print(f"[LEAD HELD] Kept in encrypted CRM pending queue; no email sent: {domain} ({compliance_reason}).")
             continue
         # Eligibility means the configured compliance gate passed; it is not a
         # legal opinion or a substitute for country-specific human review.
         audit_res = audit_website(domain)
         lead["website_audit_checked_at"] = datetime.now(timezone.utc).isoformat()
         lead["website_reachable"] = bool(audit_res.get("reachable"))
-        if not audit_res.get("reachable"):
-            lead["outreach_readiness_reason"] = "Website not reachable for a reliable audit"
-            print(f"[LEAD SKIPPED] Website not reachable for a reliable audit: {domain}")
+        lead["audit_quality_issues"] = list(audit_res.get("audit_quality_issues") or [])
+        lead["audit_summary"] = str(audit_res.get("audit_summary", ""))[:500]
+        if not audit_res.get("outreach_qualifies", audit_res.get("reachable")):
+            lead["status"] = "PENDING_AUDIT_RETRY"
+            lead["outreach_readiness_reason"] = "Website is temporarily unreachable; retry on a later cycle"
+            print(f"[LEAD HELD] Website unreachable; kept pending for audit retry: {domain}")
             continue
+        if lead["audit_quality_issues"]:
+            print(f"[AUDIT FINDINGS] {domain}: {', '.join(lead['audit_quality_issues'])}; retained as an outreach opportunity.")
         pitch = generate_pitch(lead, audit_res)
         lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
         if not commander.audit_mode and not pitch.get("ai_generated"):
@@ -684,6 +765,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["active_pipeline_value"] = sum(float(lead.get("quoted_amount", 0) or 0) for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
     metrics["leads_discovered_this_cycle"] = len(newly_discovered_domains)
     metrics["pending_prospects_for_review"] = len(prospect_pool)
+    metrics["pending_compliance_review"] = sum(
+        1 for item in prospect_pool
+        if isinstance(item, dict) and item.get("status") == "PENDING_COMPLIANCE_REVIEW"
+    )
     metrics["platform_opportunities_discovered_this_cycle"] = len(new_platform_opportunities)
     metrics["platform_opportunities_total"] = len(crm_state.get("platform_opportunities", []))
     metrics["serpapi_searches_this_month"] = reported_serpapi_usage
@@ -728,6 +813,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         "email_ramp_bounce_rate": ramp_status["bounce_rate"],
         "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
         "prospects_reviewed_this_cycle": prospects_reviewed_this_cycle,
+        "pending_compliance_review": metrics["pending_compliance_review"],
+        "compliance_restored_this_cycle": compliance_restored,
         "compliance_skips_this_cycle": compliance_skips_this_cycle,
         "compliance_skip_reasons": compliance_skip_reasons,
         "run_url": (

@@ -19,7 +19,7 @@ A controlled B2B lead-research and outreach workflow for Ummehiba Enterprises.
 - The scheduled workflow remains in audit mode unless the repository secret `ENABLE_AUTONOMOUS_OUTREACH` is explicitly set to `true`.
 - SerpApi usage is capped at 240 searches per month by default; lead searches run every other cycle and platform search runs once on the first cycle, then every sixth cycle. The account's remaining quota is checked through SerpApi's no-credit Account API, and the engine cap is stored in encrypted CRM state.
 - Audit mode never sends first-contact emails or records simulated messages as real sends.
-- Production sends are limited to one first-contact email per cycle and six attempts in a rolling 24-hour period.
+- Production sends are limited to up to two first-contact emails per cycle and 15 attempts in a rolling 24-hour period. If observed bounce rate exceeds 2% or opt-out rate exceeds 1%, the sender falls back to a protective six-attempt cap.
 - Duplicate email/domain attempts, bounces, and opt-outs are suppressed.
 - Website crawling rejects non-public IP addresses, local hosts, unsafe ports, and unsafe redirects.
 - Email recipient and subject headers are validated to prevent header injection.
@@ -64,9 +64,9 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 ## Important limitations
 
 - Upwork discovery uses SerpApi's Upwork Jobs API; the other platform sources use public Google-indexed results, not direct platform APIs. The engine does not access private/login-only content or submit proposals/DMs automatically. Each opportunity must be reviewed and actioned manually on its platform.
-- MX validation confirms that a domain advertises mail exchange; it does not prove a specific mailbox exists or that the recipient consented to marketing.
-- Country detection depends on public structured data and may be missing. Such leads are skipped for live outreach.
-- The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit.
+- MX validation confirms that a domain advertises mail exchange; it does not prove a specific mailbox exists or that the recipient consented to marketing. Verified public contacts are queued immediately and retained when compliance review is pending.
+- Country detection depends on public structured data and may be missing. Public-contact/MX-verified leads remain in the encrypted pending CRM queue for re-evaluation, but are not sent until every applicable country, recipient, consent/LIA, sender-identity and suppression gate passes.
+- The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit. Slow TTFB, missing HSTS, mobile viewport or JSON-LD are recorded as sales opportunities, not lead-rejection criteria; the website must still be reachable.
 - A successful GitHub Actions run confirms the workflow completed; it does not mean an email was sent, a client replied, or a deal was won. Only verified CRM send records count as sends.
 
 ## Repository history security note
