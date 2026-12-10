@@ -259,7 +259,13 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "public_business_address": public_address,
                     "subscriber_type": subscriber_type,
                     "legitimate_interest_assessed": False,
-                    "consent_evidence": ""
+                    "consent_evidence": "",
+                    "contact_source_evidence": "PUBLIC_WEBSITE_CONTACT" if email_source["source_type"] == "public_contact_page" else "PUBLIC_WEBSITE",
+                    "is_verified_b2b": bool(
+                        subscriber_type == "corporate"
+                        and country_evidence["country_verified"]
+                        and email_source["source_type"] == "public_contact_page"
+                    )
                 })
                 break
     return results[:limit]
