@@ -141,6 +141,21 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
     }
 
 
+def _is_country_verification_failure(reason: str) -> bool:
+    text = str(reason or "").casefold()
+    return "country lacks verified" in text or "country could not be verified" in text
+
+
+def queue_has_eligible_compliant_candidate(prospect_pool: list) -> bool:
+    """Check whether any unattempted queue item currently passes the compliance gate."""
+    for lead in prospect_pool or []:
+        if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
+            continue
+        if check_outreach_compliance(lead)[0]:
+            return True
+    return False
+
+
 def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[str, Any]:
     raw_replies = commander.fetch_inbound_replies()
     processed_ids = set(crm_data.setdefault("processed_reply_ids", []))
@@ -159,23 +174,54 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
 
         if item.get("is_bounce"):
             recipient = str(item.get("bounced_recipient", "")).strip().lower()
-            if recipient and "@" in recipient and not any(ch in recipient for ch in "\r\n <>"):
-                # Suppress every positively identified hard-bounce recipient,
-                # even if the corresponding lead is no longer in the active CRM.
+            original_message_id = str(item.get("original_message_id", "")).strip()
+            now = datetime.now(timezone.utc)
+            matching_attempt = None
+            if original_message_id and recipient and "@" in recipient and not any(ch in recipient for ch in "\r\n <>"):
+                for attempt in crm_data.get("outreach_attempts", []):
+                    if not isinstance(attempt, dict):
+                        continue
+                    if str(attempt.get("email", "")).strip().lower() != recipient:
+                        continue
+                    if str(attempt.get("message_id", "")).strip() != original_message_id:
+                        continue
+                    if str(attempt.get("status", "")).upper() != "SENT":
+                        continue
+                    try:
+                        sent_at = datetime.fromisoformat(str(attempt.get("sent_at", "")).replace("Z", "+00:00"))
+                        if sent_at.tzinfo is None:
+                            sent_at = sent_at.replace(tzinfo=timezone.utc)
+                    except (TypeError, ValueError):
+                        continue
+                    if now - sent_at > timedelta(hours=24) or sent_at > now + timedelta(minutes=5):
+                        continue
+                    received_raw = str(item.get("received_at", "")).strip()
+                    if received_raw:
+                        try:
+                            received_at = datetime.fromisoformat(received_raw.replace("Z", "+00:00"))
+                            if received_at.tzinfo is None:
+                                received_at = received_at.replace(tzinfo=timezone.utc)
+                        except ValueError:
+                            continue
+                        if received_at < sent_at - timedelta(minutes=5) or received_at - sent_at > timedelta(hours=24):
+                            continue
+                    matching_attempt = attempt
+                    break
+            # Ignore legacy daemons and unrelated DSNs: a bounce must correlate
+            # to this sender's own campaign Message-ID and a SENT attempt <24h old.
+            if matching_attempt:
                 suppression = crm_data.setdefault("suppression_list", [])
                 if recipient not in {str(value).lower() for value in suppression}:
                     suppression.append(recipient)
                 bounced_lead = leads_by_email.get(recipient)
                 if bounced_lead:
                     bounced_lead["status"] = "BOUNCED"
-                    bounced_lead["last_updated"] = datetime.now(timezone.utc).isoformat()
-                # Tie confirmed hard bounces back to the original attempt so
-                # reputation-based ramp-up can freeze or step down safely.
-                for attempt in crm_data.get("outreach_attempts", []):
-                    if isinstance(attempt, dict) and str(attempt.get("email", "")).strip().lower() == recipient:
-                        attempt["status"] = "BOUNCED"
-                        attempt["bounced_at"] = datetime.now(timezone.utc).isoformat()
+                    bounced_lead["last_updated"] = now.isoformat()
+                matching_attempt["status"] = "BOUNCED"
+                matching_attempt["bounced_at"] = now.isoformat()
                 bounce_count += 1
+            else:
+                print("[BOUNCE IGNORED] DSN did not match a recent sent campaign Message-ID.")
             processed_ids.add(stable_id)
             continue
 
@@ -428,11 +474,38 @@ def run_agency_cycle() -> Dict[str, Any]:
     )
     crm_state["prospect_pool"] = prospect_pool
 
+    # If every queued item fails the current compliance gate, spend at most one
+    # remaining verified SerpApi search on a fresh UK/US corporate discovery.
+    # Each returned domain still needs public-address country evidence from the
+    # existing Nominatim verifier; country codes are never inferred from TLDs.
+    if not queue_has_eligible_compliant_candidate(prospect_pool) and search_budget_remaining > 0 and search_key_present:
+        fallback_query = (
+            "UK United States incorporated corporation company official website "
+            "business contact page corporate website redesign software automation"
+        )
+        fresh_targets = discover_verified_leads(query=fallback_query, limit=8)
+        fresh_targets = [
+            lead for lead in fresh_targets
+            if lead.get("country_verified") is True
+            and str(lead.get("country_code", "")).upper() in {"GB", "US"}
+            and str(lead.get("subscriber_type", "")).casefold() == "corporate"
+        ]
+        leads_discovered.extend(fresh_targets)
+        prospect_pool = merge_discovered_prospects(
+            prospect_pool, fresh_targets, existing_emails, existing_domains, suppressed
+        )
+        crm_state["prospect_pool"] = prospect_pool
+        monthly_used += 1
+        search_budget_remaining -= 1
+        reported_serpapi_usage += 1
+        crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
+        print(f"[FRESH DISCOVERY] UK/US verified corporate prospects added: {len(fresh_targets)}.")
+
     # Revisit queued prospects even on cycles where no fresh search is scheduled.
     # Do not treat discovery as consent: every contact still passes country,
     # sender-identity, site-audit, suppression and send-mode gates below.
     for lead in list(prospect_pool):
-        if not isinstance(lead, dict):
+        if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
@@ -474,6 +547,22 @@ def run_agency_cycle() -> Dict[str, Any]:
         if not compliant:
             compliance_skips_this_cycle += 1
             compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
+            if _is_country_verification_failure(compliance_reason):
+                failures = int(lead.get("country_verification_failures", 0) or 0) + 1
+                lead["country_verification_failures"] = failures
+                lead["last_country_verification_failure_at"] = checked_at
+                if failures >= 2:
+                    lead["status"] = "ARCHIVED_UNQUALIFIED"
+                    lead["archived_at"] = checked_at
+                    lead["archive_reason"] = "Country verification failed in two separate eligibility evaluations"
+                    crm_state.setdefault("archived_unqualified", []).append(lead)
+                    prospect_pool = [
+                        queued for queued in prospect_pool
+                        if not (str(queued.get("email", "")).strip().lower() == email_addr
+                                and str(queued.get("domain", "")).strip().lower() == domain)
+                    ]
+                    crm_state["prospect_pool"] = prospect_pool
+                    print(f"[LEAD ARCHIVED] Country verification failed twice; removed from active queue: {domain}")
             print(f"[LEAD SKIPPED] Compliance gate: {compliance_reason}.")
             continue
         # Eligibility means the configured compliance gate passed; it is not a
@@ -501,6 +590,7 @@ def run_agency_cycle() -> Dict[str, Any]:
                 "source_url": lead.get("source_url", ""),
                 "status": "ATTEMPTING",
                 "attempted_at": datetime.now(timezone.utc).isoformat(),
+                "message_id": "",
             }
             outreach_attempts.append(attempt)
             send_attempts_this_cycle += 1
@@ -513,6 +603,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Audit simulations are never recorded as real sends or real leads.
         if success and not commander.audit_mode:
             sent_at = datetime.now(timezone.utc).isoformat()
+            attempt["message_id"] = str(getattr(commander, "last_message_id", "") or "")
             attempt["status"] = "SENT"
             attempt["sent_at"] = sent_at
             lead["status"] = "PITCHED"
