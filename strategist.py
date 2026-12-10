@@ -72,7 +72,11 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "Keep the email under 130 words.\n\n"
         f"Business name: {biz_name}\nWebsite: {domain}\nMeasured findings: {findings}"
     )
-    generated = generate_text(prompt, system_prompt=STRICT_JSON_SYSTEM_PROMPT)
+    try:
+        generated = generate_text(prompt, system_prompt=STRICT_JSON_SYSTEM_PROMPT)
+    except Exception as exc:
+        generated = None
+        print(f"[AI STRATEGIST] Gemini generation failed ({type(exc).__name__}: {exc}); using safe template.")
     if generated:
         try:
             cleaned = generated.strip()
@@ -167,7 +171,11 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
             f"Client message (quoted):\n{client_message[:3000]}"
         )
         if os.getenv("GEMINI_CLIENT_DATA_ALLOWED", "").strip().lower() == "true":
-            generated_reply = generate_text(prompt, system_prompt=STRICT_JSON_SYSTEM_PROMPT)
+            try:
+                generated_reply = generate_text(prompt, system_prompt=STRICT_JSON_SYSTEM_PROMPT)
+            except Exception as exc:
+                generated_reply = None
+                print(f"[AI DEAL CLOSER] Gemini generation failed ({type(exc).__name__}: {exc}); using safe reply.")
         else:
             generated_reply = None
             print("[PRIVACY] Client email content was not sent to Gemini; using the deterministic safe reply.")
