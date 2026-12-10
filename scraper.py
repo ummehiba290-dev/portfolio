@@ -251,6 +251,7 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
                     "city": "",
                     "country": country_evidence["country"],
+                    "country_code": country_evidence["country"],
                     "country_name": country_evidence["country_name"],
                     "country_verified": country_evidence["country_verified"],
                     "country_source": country_evidence["country_source"],

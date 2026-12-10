@@ -417,6 +417,9 @@ def run_agency_cycle() -> Dict[str, Any]:
 
     pitched_this_cycle = 0
     send_attempts_this_cycle = 0
+    prospects_reviewed_this_cycle = 0
+    compliance_skips_this_cycle = 0
+    compliance_skip_reasons = {}
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
@@ -446,8 +449,11 @@ def run_agency_cycle() -> Dict[str, Any]:
         if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
             print(f"[CYCLE CAP] Safe send cap reached ({cycle_cap}); remaining candidates stay queued.")
             break
+        prospects_reviewed_this_cycle += 1
         compliant, compliance_reason = check_outreach_compliance(lead)
         if not compliant:
+            compliance_skips_this_cycle += 1
+            compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
             print(f"[LEAD SKIPPED] Compliance gate: {compliance_reason}.")
             continue
         audit_res = audit_website(domain)
@@ -523,7 +529,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["email_ramp_stage"] = ramp_status["stage"]
     metrics["email_ramp_quality_ok"] = ramp_status["quality_ok"]
     metrics["cold_emails_sent_this_cycle"] = pitched_this_cycle
-    metrics["prospects_reviewed_this_cycle"] = processed_this_cycle
+    metrics["prospects_reviewed_this_cycle"] = prospects_reviewed_this_cycle
+    metrics["compliance_skips_this_cycle"] = compliance_skips_this_cycle
+    metrics["compliance_skip_reasons"] = compliance_skip_reasons
     metrics["reply_emails_sent_this_cycle"] = inbound_stats["auto_replies_sent"]
     metrics["emails_sent_this_cycle"] = pitched_this_cycle + inbound_stats["auto_replies_sent"]
     metrics["emails_attempted_total"] = len(outreach_attempts)
@@ -553,6 +561,9 @@ def run_agency_cycle() -> Dict[str, Any]:
         "email_ramp_sent_30d": ramp_status["sent_30d"],
         "email_ramp_bounce_rate": ramp_status["bounce_rate"],
         "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
+        "prospects_reviewed_this_cycle": prospects_reviewed_this_cycle,
+        "compliance_skips_this_cycle": compliance_skips_this_cycle,
+        "compliance_skip_reasons": compliance_skip_reasons,
         "run_url": (
             f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
             f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
