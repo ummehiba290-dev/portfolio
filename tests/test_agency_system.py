@@ -34,7 +34,11 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertEqual(result["action"], "ANSWER_INQUIRY")
 
     @patch.dict(os.environ, {"GEMINI_CLIENT_DATA_ALLOWED": "true"})
-    @patch("strategist.generate_text", return_value="Hello from Ummehiba Enterprises. Portfolio: https://ummehiba290-dev.github.io/portfolio/")
+    @patch("strategist.generate_text", return_value=json.dumps({
+        "subject": "Re: Your enquiry",
+        "body": "Hello from Ummehiba Enterprises. Portfolio: https://ummehiba290-dev.github.io/portfolio/",
+        "tier": "Discovery",
+    }))
     def test_client_email_ai_processing_requires_explicit_opt_in(self, mocked_generate):
         result = generate_deal_closer_reply(
             "We need a website and client portal. What do you recommend?",
@@ -42,6 +46,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             "GENERAL_INQUIRY",
         )
         mocked_generate.assert_called_once()
+        self.assertIn('"tier":"string"', mocked_generate.call_args.kwargs["system_prompt"])
         self.assertIn("Ummehiba", result["reply_body"])
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Registered Office, City, ZIP"})
@@ -53,6 +58,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
                     "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
                     "This email is a business solicitation/advertisement.",
+            "tier": "Custom scope-based quotation",
         })
         result = generate_pitch(
             {"business_name": "Example Business", "domain": "example.com"},
@@ -61,6 +67,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         prompt = mocked_generate.call_args.args[0]
         self.assertNotIn("Registered Office, City, ZIP", prompt)
         self.assertIn("Registered Office, City, ZIP", result["body"])
+        self.assertIn('"tier":"string"', mocked_generate.call_args.kwargs["system_prompt"])
         self.assertTrue(result["ai_generated"])
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Registered Office, City, ZIP"})
