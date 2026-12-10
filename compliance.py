@@ -36,15 +36,22 @@ def _verified_osm_country(lead: dict) -> str:
         or ""
     ).casefold()
     verified = lead.get("country_verified") is True or evidence.get("verified") is True
-    if not verified or not any(token in source for token in ("openstreetmap", "nominatim", "osm")):
-        return ""
     code = (
         lead.get("country_code")
         or evidence.get("country_code")
         or evidence.get("country")
-        or lead.get("country")
         or ""
     )
+    # A full country name extracted from explicit public structured business
+    # address data remains compatible with legacy records. ISO codes require
+    # the stronger, auditable OSM/Nominatim provenance check.
+    if not code and lead.get("country"):
+        value = str(lead.get("country")).strip()
+        if len(value) != 2:
+            return normalise_country(value)
+        code = value
+    if not verified or not any(token in source for token in ("openstreetmap", "nominatim", "osm")):
+        return ""
     return normalise_country(code)
 
 
