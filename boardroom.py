@@ -73,7 +73,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     run_cold = int(metrics.get("cold_emails_sent_this_cycle", 0) or 0)
     run_replies = int(metrics.get("reply_emails_sent_this_cycle", 0) or 0)
     used = int(details.get("attempts_last_24h", 0) or 0)
-    limit = int(details.get("daily_attempt_limit", 6) or 6)
+    limit = int(details.get("daily_attempt_limit", 15) or 15)
     remaining = max(0, limit - used)
     cycle_limit = int(details.get("first_contact_cycle_limit", 1) or 0)
     platform_items = details.get("platform_opportunities", []) or []
@@ -105,6 +105,8 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
             f"• Unique business domains with a public contact email found and valid MX: **{int(details.get('hunted_total', 0) or 0)}** (mailbox existence is not confirmed)\n"
             f"• Newly found this run: **{int(metrics.get('leads_discovered_this_cycle', 0) or 0)}**\n"
             f"• Pending prospects preserved in encrypted CRM: **{int(metrics.get('pending_prospects_for_review', 0) or 0)}**\n"
+            f"• Held for compliance review (not discarded): **{int(metrics.get('pending_compliance_review', 0) or 0)}**\n"
+            "• MX validates the domain mail route, not mailbox existence\n"
             "• WhatsApp direct pipeline: **Not connected / no verified WhatsApp source**"
         ), "inline": False},
         {"name": "🧠 Strategist", "value": (
