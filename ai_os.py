@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info
+from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -668,6 +668,24 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[CYCLE CAP] Safe send cap reached ({cycle_cap}); remaining candidates stay queued.")
             break
         prospects_reviewed_this_cycle += 1
+        if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
+            lead["qualification_status"] = "QUALIFIED"
+            if not lead.get("country_verified"):
+                refreshed_country = refresh_public_country_evidence(domain)
+                if refreshed_country.get("country_verified"):
+                    lead.update({
+                        "country": refreshed_country["country"],
+                        "country_code": refreshed_country["country"],
+                        "country_name": refreshed_country["country_name"],
+                        "country_verified": True,
+                        "country_source": refreshed_country["country_source"],
+                        "country_evidence": refreshed_country.get("country_evidence", {}),
+                        "country_tld_hint": refreshed_country.get("country_tld_hint", lead.get("country_tld_hint", "")),
+                        "country_tld_hint_only": False,
+                    })
+                elif refreshed_country.get("country_tld_hint"):
+                    lead["country_tld_hint"] = refreshed_country["country_tld_hint"]
+                    lead["country_inference_source"] = "ccTLD_hint_only"
         compliant, compliance_reason = check_outreach_compliance(lead)
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
