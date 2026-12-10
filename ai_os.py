@@ -451,9 +451,26 @@ def run_agency_cycle() -> Dict[str, Any]:
             break
         prospects_reviewed_this_cycle += 1
         compliant, compliance_reason = check_outreach_compliance(lead)
+        checked_at = datetime.now(timezone.utc).isoformat()
+        country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
         lead["is_eligible"] = bool(compliant)
-        lead["eligibility_checked_at"] = datetime.now(timezone.utc).isoformat()
+        lead["eligibility_checked_at"] = checked_at
         lead["eligibility_reason"] = compliance_reason
+        lead["eligibility_audit"] = {
+            "checked_at": checked_at,
+            "compliance_passed": bool(compliant),
+            "compliance_reason": compliance_reason,
+            "country": lead.get("country") or lead.get("country_code", ""),
+            "country_verified": bool(lead.get("country_verified")),
+            "country_source": lead.get("country_source", ""),
+            "country_evidence": country_evidence,
+            "subscriber_type": lead.get("subscriber_type", ""),
+            "lia_status": (lead.get("legitimate_interests_assessment") or {}).get("status", "")
+                if isinstance(lead.get("legitimate_interests_assessment"), dict) else "",
+            "consent_evidence_recorded": bool(lead.get("consent_evidence")),
+        }
+        lead["outreach_ready"] = False
+        lead["outreach_readiness_reason"] = compliance_reason if not compliant else "Awaiting website and AI draft checks"
         if not compliant:
             compliance_skips_this_cycle += 1
             compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
@@ -462,13 +479,20 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Eligibility means the configured compliance gate passed; it is not a
         # legal opinion or a substitute for country-specific human review.
         audit_res = audit_website(domain)
+        lead["website_audit_checked_at"] = datetime.now(timezone.utc).isoformat()
+        lead["website_reachable"] = bool(audit_res.get("reachable"))
         if not audit_res.get("reachable"):
+            lead["outreach_readiness_reason"] = "Website not reachable for a reliable audit"
             print(f"[LEAD SKIPPED] Website not reachable for a reliable audit: {domain}")
             continue
         pitch = generate_pitch(lead, audit_res)
+        lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
         if not commander.audit_mode and not pitch.get("ai_generated"):
+            lead["outreach_readiness_reason"] = "AI personalization unavailable or failed validation; generic email prohibited"
             print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
             continue
+        lead["outreach_ready"] = True
+        lead["outreach_readiness_reason"] = "Compliance, website, and personalized-draft checks passed"
         attempt = None
         if not commander.audit_mode:
             attempt = {

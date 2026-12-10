@@ -54,7 +54,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
     def test_postal_address_is_appended_locally_not_sent_to_gemini(self, mocked_generate):
         mocked_generate.return_value = json.dumps({
             "subject": "A quick website question",
-            "body": "Hello, Ummehiba Enterprises noticed a website performance opportunity. "
+            "body": "Hello Example Business team, we reviewed example.com and identified a question about your website roadmap. "
                     "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
                     "This email is a business solicitation/advertisement.",
