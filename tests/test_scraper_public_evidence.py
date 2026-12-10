@@ -7,6 +7,18 @@ import scraper
 
 
 class TestScraperPublicEvidence(unittest.TestCase):
+    def test_role_relevance_only_for_functional_business_mailboxes(self):
+        for address in ("it@example.co.uk", "webmaster@example.co.uk",
+                        "security@example.co.uk", "digital-team@example.co.uk",
+                        "ecommerce@example.co.uk"):
+            with self.subTest(address=address):
+                self.assertTrue(scraper._is_role_relevant_business_mailbox(address))
+        for address in ("info@example.co.uk", "hello@example.co.uk",
+                        "jane.doe@example.co.uk", "owner@example.co.uk"):
+            with self.subTest(address=address):
+                self.assertFalse(scraper._is_role_relevant_business_mailbox(address))
+
+
     @patch.object(scraper, "_fetch_text")
     def test_marks_contact_page_email_as_public_contact_evidence(self, fetch):
         def response(url, timeout=5):

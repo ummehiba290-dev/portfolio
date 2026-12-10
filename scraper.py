@@ -110,6 +110,20 @@ def _email_sources_from_site(base_url: str) -> list:
             for address, url in sorted(found.items())]
 
 
+def _is_role_relevant_business_mailbox(address: str) -> bool:
+    """Recognise public functional inboxes relevant to technical/business outreach."""
+    if not isinstance(address, str) or "@" not in address:
+        return False
+    local = address.rsplit("@", 1)[0].split("+", 1)[0].casefold()
+    local = re.sub(r"[._-]+", "", local)
+    relevant_mailboxes = {
+        "it", "technology", "tech", "digital", "web", "webmaster",
+        "security", "cybersecurity", "infosec", "digitalteam", "operations", "business",
+        "marketing", "ecommerce", "ecommerce",
+    }
+    return local in relevant_mailboxes
+
+
 def _emails_from_site(base_url: str) -> list:
     """Backward-compatible list of public email addresses."""
     return [item["email"] for item in _email_sources_from_site(base_url)]
@@ -249,6 +263,10 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "email_source_url": email_source["source_url"],
                     "email_source_type": email_source["source_type"],
                     "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
+                    "contact_role_relevance": bool(
+                        email_source["source_type"] == "public_contact_page"
+                        and _is_role_relevant_business_mailbox(address)
+                    ),
                     "city": "",
                     "country": country_evidence["country"],
                     "country_code": country_evidence["country"],
