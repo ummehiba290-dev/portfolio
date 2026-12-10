@@ -7,7 +7,7 @@ import json
 from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
-from country_verification import country_hint_from_domain, public_postal_address_from_jsonld, verify_business_country
+from country_verification import country_hint_from_domain, country_hint_from_search_query, public_postal_address_from_jsonld, verify_business_country
 
 FREE_EMAIL_DOMAINS = {
     "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "outlook.com",
@@ -279,8 +279,14 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     "country_verified": country_evidence["country_verified"],
                     "country_source": country_evidence["country_source"],
                     "country_tld_hint": country_evidence["country_tld_hint"],
+                    "country_search_hint": country_hint_from_search_query(search_query),
                     "country_tld_hint_only": country_evidence["country_tld_hint_only"],
-                    "country_inference_source": "ccTLD_hint" if country_evidence["country_tld_hint_only"] else ("public_schema_org_address" if country_evidence["country_source"] == "schema_org_public_business_address" else ""),
+                    "country_inference_source": (
+                        "public_schema_org_address" if country_evidence["country_source"] == "schema_org_public_business_address"
+                        else "ccTLD_hint" if country_evidence["country_tld_hint_only"]
+                        else "search_query_hint" if country_hint_from_search_query(search_query)
+                        else ""
+                    ),
                     "structured_country": country,
                     "public_business_address": public_address,
                     "subscriber_type": subscriber_type,
@@ -318,11 +324,14 @@ def refresh_public_country_evidence(domain: str) -> Dict[str, Any]:
     base_url = "https://" + host
     public_address = _public_postal_address_from_site(base_url)
     structured_country, _subscriber_type = _country_and_subscriber_type_from_site(base_url)
-    if not public_address:
+    hint = country_hint_from_domain(host)
+    if not public_address or not structured_country:
+        # Existing CRM records are refreshed cheaply; do not fan out dozens of
+        # slow geocoder requests in a single eight-minute production cycle.
         return {
             "country": "", "country_name": "", "country_verified": False,
-            "country_source": "", "country_tld_hint": country_hint_from_domain(host),
-            "country_tld_hint_only": bool(country_hint_from_domain(host)),
+            "country_source": "", "country_tld_hint": hint,
+            "country_tld_hint_only": bool(hint),
             "country_evidence": {},
         }
     return verify_business_country(host, public_address, structured_country=structured_country)
