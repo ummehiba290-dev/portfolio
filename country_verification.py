@@ -81,6 +81,23 @@ def country_hint_from_domain(domain: str) -> str:
     return ""
 
 
+def country_hint_from_search_query(query: str) -> str:
+    """Return a market hint from an explicit search phrase; never verification."""
+    value = " ".join(str(query or "").casefold().replace(",", " ").split())
+    hints = (
+        (("united states", " usa ", " us businesses", " us companies"), "US"),
+        (("united kingdom", " uk businesses", " uk companies", " britain"), "GB"),
+        (("canada", " canadian businesses"), "CA"),
+        (("australia", " australian businesses"), "AU"),
+        (("united arab emirates", " uae ", " dubai ", " abu dhabi "), "AE"),
+    )
+    padded = f" {value} "
+    for phrases, code in hints:
+        if any(phrase in padded for phrase in phrases):
+            return code
+    return ""
+
+
 def public_postal_address_from_jsonld(page: str) -> str:
     """Extract a public Organization/LocalBusiness PostalAddress from JSON-LD."""
     scripts = re.findall(
