@@ -322,7 +322,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
                 {"email": "confidential_ceo@megacorp.com", "domain": "megacorp.com", "status": "PITCHED", "tier": "$549"},
                 {"email": "secret_owner@apexclinic.co.uk", "domain": "apexclinic.co.uk", "status": "REPLIED", "tier": "$349"}
             ],
-            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290, "pending_prospects_for_review": 12}
+            "metrics": {"total_leads_analyzed": 142, "proposals_sent": 89, "deals_locked": 4, "active_pipeline_value": 3290, "pending_prospects_for_review": 12, "total_mails_sent": 7}
         }
         test_file = "test_public_metrics.json"
         metrics = guard.export_public_metrics(raw_crm, output_path=test_file)
@@ -332,6 +332,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("deals_locked", metrics)
         self.assertIn("active_pipeline_value", metrics)
         self.assertEqual(metrics["pending_prospects_for_review"], 12)
+        self.assertEqual(metrics["total_mails_sent"], 7)
 
         metrics_str = json.dumps(metrics)
         self.assertNotIn("confidential_ceo@megacorp.com", metrics_str)
@@ -484,6 +485,12 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("3/6", email_field)
         self.assertIn("remaining **3**", email_field)
         self.assertIn("2 first-contact per run", email_field)
+
+    def test_email_commander_blocks_noncanonical_sender_identity(self):
+        cmd = EmailCommander(audit_mode=False, user="info@ummehiba.com", password="test")
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
+            mocked_smtp.assert_not_called()
 
 
 if __name__ == "__main__":
