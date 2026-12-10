@@ -62,12 +62,19 @@ class TestCountryVerification(unittest.TestCase):
         self.assertTrue(result["country_tld_hint_only"])
 
 
-    def test_verified_structured_osm_country_code_is_accepted_without_homepage_text(self):
+    def test_verified_osm_country_code_passes_country_check_but_requires_documented_lia(self):
         from compliance import check_outreach_compliance
         lead = {
             "country": "", "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim_structured_result",
-            "subscriber_type": "corporate", "legitimate_interest_assessed": True,
+            "subscriber_type": "corporate",
+            "legitimate_interests_assessment": {
+                "status": "approved", "purpose": "Relevant B2B website audit",
+                "necessity": "No less intrusive practical route identified",
+                "balancing_test": "Rights, expectations and safeguards reviewed",
+                "reviewed_by": "Compliance reviewer",
+                "reviewed_at": "2026-12-09T10:00:00Z",
+            },
         }
         with patch.dict(os.environ, {
             "OUTREACH_APPROVED_COUNTRIES": "US,GB,CA,AU,AE",
