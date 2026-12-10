@@ -1,5 +1,6 @@
 """No-send production readiness checks. This script never dispatches email."""
 import os
+import json
 import sys
 import urllib.error
 import urllib.parse
@@ -10,6 +11,12 @@ from commander import EmailCommander
 from crypto_guard import CryptoGuard
 from scraper import get_serpapi_account_info
 from compliance import normalise_country, policy_supported_country_names
+
+PREFLIGHT_JSON_SYSTEM_PROMPT = (
+    "Return exactly one valid JSON object and no markdown or surrounding text. "
+    'The required schema is {"subject":"string","body":"string","tier":"string"}. '
+    "All three values must be strings and all three keys are required."
+)
 
 
 failures = []
@@ -86,9 +93,24 @@ def main() -> int:
         detail = "SerpApi account authentication or plan information unavailable" if serpapi_key else "SERPAPI_API_KEY secret is missing"
         report("Search provider", False, detail)
 
-    ai_response = generate_text("Return exactly UMMEHIBA_PREFLIGHT_OK and nothing else.", timeout=20)
-    ai_ok = bool(ai_response and "UMMEHIBA_PREFLIGHT_OK" in ai_response)
-    report("Gemini AI", ai_ok, "model returned the test response" if ai_ok else "no valid model response; live AI-personalised outreach must remain blocked")
+    try:
+        ai_response = generate_text(
+            "Set the body value to exactly UMMEHIBA_PREFLIGHT_OK. Set subject to Gemini preflight and tier to preflight.",
+            timeout=20,
+            system_prompt=PREFLIGHT_JSON_SYSTEM_PROMPT,
+        )
+        parsed_ai = json.loads(ai_response) if ai_response else {}
+        ai_ok = (
+            isinstance(parsed_ai, dict)
+            and set(parsed_ai) == {"subject", "body", "tier"}
+            and all(isinstance(parsed_ai.get(key), str) for key in ("subject", "body", "tier"))
+            and parsed_ai.get("body") == "UMMEHIBA_PREFLIGHT_OK"
+        )
+        ai_detail = "valid JSON schema and marker verified" if ai_ok else "Gemini response failed required JSON schema/marker validation"
+    except Exception as exc:
+        ai_ok = False
+        ai_detail = f"Gemini JSON preflight failed ({type(exc).__name__}: {exc})"
+    report("Gemini AI", ai_ok, ai_detail if ai_ok else ai_detail + "; live AI-personalised outreach must remain blocked")
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
     address_verified = os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() == "true"

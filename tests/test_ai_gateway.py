@@ -19,7 +19,8 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
         request=mocked.call_args.args[0]
         payload=json.loads(request.data.decode())
         self.assertTrue(request.full_url.endswith("/models/gemini-1.5-flash:generateContent"))
-        self.assertNotIn("responseMimeType", payload["generationConfig"])
+        self.assertEqual(payload["generationConfig"]["responseMimeType"], "application/json")
+        self.assertEqual(payload["generationConfig"]["responseSchema"]["required"], ["subject", "body", "tier"])
         self.assertEqual(payload["system_instruction"]["parts"][0]["text"],"JSON only")
         self.assertEqual(payload["generationConfig"]["temperature"],0.2)
         self.assertEqual(payload["generationConfig"]["maxOutputTokens"],8192)
