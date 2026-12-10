@@ -604,8 +604,8 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         payload = mocked_post.call_args.args[1]
         email_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "📧 Email Agent (Closer)")
         self.assertIn("Total Mails Sent (verified CRM): **4**", email_field)
-        self.assertIn("3/6", email_field)
-        self.assertIn("remaining **3**", email_field)
+        self.assertIn("3/15", email_field)
+        self.assertIn("remaining **12**", email_field)
         self.assertIn("2 first-contact per run", email_field)
 
     def test_email_commander_blocks_noncanonical_sender_identity(self):
