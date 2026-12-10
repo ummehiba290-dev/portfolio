@@ -416,7 +416,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     cycle_cap = min(cycle_cap, daily_remaining)
 
     pitched_this_cycle = 0
-    processed_this_cycle = 0
+    send_attempts_this_cycle = 0
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
@@ -443,7 +443,8 @@ def run_agency_cycle() -> Dict[str, Any]:
             or domain in attempted_domains
         ):
             continue
-        if processed_this_cycle >= cycle_cap:
+        if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
+            print(f"[CYCLE CAP] Safe send cap reached ({cycle_cap}); remaining candidates stay queued.")
             break
         compliant, compliance_reason = check_outreach_compliance(lead)
         if not compliant:
@@ -454,7 +455,6 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[LEAD SKIPPED] Website not reachable for a reliable audit: {domain}")
             continue
         pitch = generate_pitch(lead, audit_res)
-        processed_this_cycle += 1
         if not commander.audit_mode and not pitch.get("ai_generated"):
             print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
             continue
@@ -468,6 +468,7 @@ def run_agency_cycle() -> Dict[str, Any]:
                 "attempted_at": datetime.now(timezone.utc).isoformat(),
             }
             outreach_attempts.append(attempt)
+            send_attempts_this_cycle += 1
             attempted_emails.add(email_addr)
             attempted_domains.add(domain)
             # Save before sending so retries/crashes cannot silently duplicate outreach.
