@@ -9,6 +9,11 @@ class TestProductionPreflight(unittest.TestCase):
     def test_preflight_entrypoint_is_available(self):
         self.assertTrue(callable(preflight.main))
 
+    def test_gemini_preflight_uses_strict_three_field_json_schema(self):
+        self.assertIn('"subject":"string"', preflight.PREFLIGHT_JSON_SYSTEM_PROMPT)
+        self.assertIn('"body":"string"', preflight.PREFLIGHT_JSON_SYSTEM_PROMPT)
+        self.assertIn('"tier":"string"', preflight.PREFLIGHT_JSON_SYSTEM_PROMPT)
+
     def test_country_list_is_normalized_and_deduplicated(self):
         self.assertEqual(
             preflight.parse_approved_countries(" United States, uk;United States "),
