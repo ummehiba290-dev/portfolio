@@ -351,6 +351,8 @@ def discover_verified_leads(query: str = "small businesses needing web developme
             country_evidence = verify_business_country(
                 domain, public_address,
                 structured_country=country if structured_address else "",
+                public_phone=html_contact.get("phone", ""),
+                public_footer=bool(html_contact.get("source_url") and not structured_address),
             ) if public_address else {
                 "country": "", "country_name": "", "country_verified": False,
                 "country_source": "", "country_tld_hint": country_hint_from_domain(domain),
@@ -461,7 +463,11 @@ def refresh_public_country_evidence(
         }
     # Use explicit public structured country when available; otherwise geocode
     # the full public business address through Nominatim.
-    result = verify_business_country(host, public_address, structured_country=structured_country)
+    result = verify_business_country(
+        host, public_address, structured_country=structured_country,
+        public_phone=html_contact.get("phone", ""),
+        public_footer=bool(html_contact.get("source_url") and not structured_address),
+    )
     result["public_business_address"] = public_address[:500]
     result["public_business_phone"] = html_contact.get("phone", "")
     result["public_business_address_source_url"] = html_contact.get("source_url", "")
