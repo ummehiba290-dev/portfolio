@@ -532,33 +532,28 @@ def run_agency_cycle() -> Dict[str, Any]:
     query_override = os.getenv("LEAD_SEARCH_QUERIES", "").strip()
     queries = ""
     if run_lead_search:
+        query_catalog = [
+            "local small and medium businesses United States official company website web development digital transformation -directory -marketplace -portal",
+            "local small and medium businesses United Kingdom official company website web development digital transformation -directory -marketplace -portal",
+            "local small and medium businesses Canada official company website web development digital transformation -directory -marketplace -portal",
+            "local small and medium businesses Australia official company website web development digital transformation -directory -marketplace -portal",
+            "local small and medium businesses United Arab Emirates official company website web development digital transformation -directory -marketplace -portal",
+        ]
         if query_override:
-            # Even a manual override is restricted to one paid search request per run.
-            queries = query_override.split("||")[0].strip()
+            requested = query_override.split("||")[0].strip()
+            from country_verification import country_hint_from_search_query
+            requested_market = country_hint_from_search_query(requested)
+            if requested_market in {"US", "GB", "CA", "AU", "AE"}:
+                queries = f"{requested} local SMB official business website -directory -marketplace -portal"
+            else:
+                print("[HUNTER GEO] Manual query rejected: specify an approved market (US/GB/CA/AU/AE); using approved rotation.")
+                try:
+                    search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
+                except (TypeError, ValueError):
+                    search_cursor = 0
+                queries = query_catalog[search_cursor]
+                crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
         else:
-            # Rotate one market/sector query per eligible run to stay within the
-            # monthly provider budget while still covering global markets over time.
-            query_catalog = [
-                "small business website redesign United States", "professional services web development United Kingdom",
-                "clinic website performance Australia", "B2B automation agency Canada",
-                "ecommerce platform development United Arab Emirates", "business website redesign Japan",
-                "law firm client portal development Germany", "accounting firm automation Netherlands",
-                "hotel booking website development Singapore", "property management software Saudi Arabia",
-                "manufacturing ERP integration India", "logistics software development New Zealand",
-                "education platform development Ireland", "healthcare website accessibility France",
-                "finance business portal development Switzerland", "construction company CRM automation South Africa",
-                "retail ecommerce redesign Sweden", "SaaS product development Norway",
-                "recruitment agency automation Spain", "consulting firm website development Italy",
-                "wholesale B2B portal development Malaysia", "travel company booking automation Thailand",
-                "insurance broker client portal Poland", "real estate website development Qatar",
-                "automotive dealer CRM integration Mexico", "nonprofit website modernization Brazil",
-                "professional training platform Indonesia", "industrial supplier ecommerce Turkey",
-                "business process automation Philippines", "enterprise web application development South Korea",
-                "small business website redesign Portugal", "digital agency overflow development Belgium",
-                "clinic appointment automation Austria", "B2B SaaS integration Denmark",
-                "custom software development Finland", "web application modernization Czech Republic",
-                "business website redesign Greece", "ecommerce development Vietnam"
-            ]
             try:
                 search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
             except (TypeError, ValueError):
@@ -617,8 +612,9 @@ def run_agency_cycle() -> Dict[str, Any]:
         attempted_emails, attempted_domains, suppressed
     ) and search_budget_remaining > 0 and search_key_present:
         fallback_query = (
-            "United Kingdom UK and United States US incorporated corporate businesses "
-            "official company websites professional services software automation public business contact page"
+            "local small and medium businesses United Kingdom official company website "
+            "or United States official company website professional services software automation "
+            "-directory -marketplace -portal"
         )
         fresh_targets = discover_verified_leads(query=fallback_query, limit=8)
         fresh_targets = [
@@ -692,6 +688,10 @@ def run_agency_cycle() -> Dict[str, Any]:
                 country_refreshes_this_cycle += 1
                 if refreshed_country.get("public_business_address"):
                     lead["public_business_address"] = refreshed_country["public_business_address"]
+                if refreshed_country.get("public_business_phone"):
+                    lead["public_business_phone"] = refreshed_country["public_business_phone"]
+                if refreshed_country.get("public_business_address_source_url"):
+                    lead["public_business_address_source_url"] = refreshed_country["public_business_address_source_url"]
                 if refreshed_country.get("structured_country"):
                     lead["structured_country"] = refreshed_country["structured_country"]
                 if refreshed_country.get("country_verified"):
@@ -721,7 +721,17 @@ def run_agency_cycle() -> Dict[str, Any]:
                     lead["country_tld_hint_only"] = True
                     lead["country_verified"] = False
                     print(f"[COUNTRY HINT] CRM tagged {inferred_hint} from {lead['market_country_hint_source']}; verification/compliance still required.")
-        compliant, compliance_reason = check_outreach_compliance(lead)
+        verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
+        verified_country = {
+            "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
+            "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB",
+            "CANADA": "CA", "AUSTRALIA": "AU",
+            "UNITED ARAB EMIRATES": "AE", "UAE": "AE",
+        }.get(verified_country, verified_country)
+        if verified_country not in {"US", "GB", "CA", "AU", "AE"}:
+            compliant, compliance_reason = False, "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
+        else:
+            compliant, compliance_reason = check_outreach_compliance(lead)
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
         lead["is_eligible"] = bool(compliant)

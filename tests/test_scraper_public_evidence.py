@@ -33,6 +33,56 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertTrue(sources[0]["source_url"].endswith("/contact"))
 
     @patch.object(scraper, "_fetch_text")
+    def test_extracts_plain_html_footer_address_and_phone(self, fetch):
+        fetch.side_effect = lambda url, timeout=5: (
+            '<footer class="site-footer"><p>+1 (415) 555-0134</p><p>123 Market Street, San Francisco, CA 94105</p></footer>'
+            if url.rstrip("/") == "https://plainbiz.com" else ""
+        )
+        evidence = scraper._public_contact_evidence_from_site("https://plainbiz.com")
+        self.assertIn("123 Market Street", evidence["address"])
+        self.assertIn("San Francisco", evidence["address"])
+        self.assertTrue(evidence["phone"].startswith("+1"))
+
+    @patch.object(scraper, "_country_and_subscriber_type_from_site", return_value=("United States", "corporate"))
+    @patch.object(scraper, "_public_postal_address_from_site", return_value="")
+    @patch.object(scraper, "_public_contact_evidence_from_site", return_value={
+        "address": "123 Market Street, San Francisco, CA 94105",
+        "phone": "+1 415 555 0134",
+        "source_url": "https://plainbiz.com/contact",
+    })
+    @patch.object(scraper, "verify_business_country", return_value={
+        "country": "US", "country_name": "United States", "country_verified": True,
+        "country_source": "openstreetmap_nominatim_business_address",
+        "country_tld_hint": "", "country_tld_hint_only": False, "country_evidence": {},
+    })
+    def test_refresh_html_address_uses_nominatim_not_structured_country(
+        self, verify, contact, jsonld, metadata
+    ):
+        result = scraper.refresh_public_country_evidence("plainbiz.com")
+        verify.assert_called_once_with(
+            "plainbiz.com",
+            "123 Market Street, San Francisco, CA 94105",
+            structured_country="",
+        )
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["public_business_phone"], "+1 415 555 0134")
+
+    def test_contact_page_body_address_is_parsed_without_footer_markup(self):
+        evidence = scraper._extract_plain_html_contact_evidence(
+            "<main><h1>Contact</h1><p>123 Market Street, San Francisco, CA 94105</p>"
+            "<p>Phone: +1 415 555 0134</p></main>",
+            include_body=True,
+        )
+        self.assertIn("123 Market Street", evidence["address"])
+        self.assertTrue(evidence["phone"].startswith("+1"))
+
+    def test_excludes_directories_and_portals(self):
+        for domain in ("tradeindia.com", "f6s.com", "educba.com", "directory-example.com"):
+            with self.subTest(domain=domain):
+                self.assertTrue(scraper._is_excluded_directory_result(domain))
+        self.assertFalse(scraper._is_excluded_directory_result("acmeconsulting.com", "Acme Consulting"))
+
+    @patch.object(scraper, "_fetch_text")
     def test_homepage_email_is_not_mislabeled_as_contact_page_evidence(self, fetch):
         def response(url, timeout=5):
             if url.rstrip("/") == "https://testbusiness.com":
