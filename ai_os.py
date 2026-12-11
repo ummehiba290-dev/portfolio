@@ -688,6 +688,10 @@ def run_agency_cycle() -> Dict[str, Any]:
                 country_refreshes_this_cycle += 1
                 if refreshed_country.get("public_business_address"):
                     lead["public_business_address"] = refreshed_country["public_business_address"]
+                if refreshed_country.get("public_business_phone"):
+                    lead["public_business_phone"] = refreshed_country["public_business_phone"]
+                if refreshed_country.get("public_business_address_source_url"):
+                    lead["public_business_address_source_url"] = refreshed_country["public_business_address_source_url"]
                 if refreshed_country.get("structured_country"):
                     lead["structured_country"] = refreshed_country["structured_country"]
                 if refreshed_country.get("country_verified"):
@@ -718,6 +722,12 @@ def run_agency_cycle() -> Dict[str, Any]:
                     lead["country_verified"] = False
                     print(f"[COUNTRY HINT] CRM tagged {inferred_hint} from {lead['market_country_hint_source']}; verification/compliance still required.")
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
+        verified_country = {
+            "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
+            "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB",
+            "CANADA": "CA", "AUSTRALIA": "AU",
+            "UNITED ARAB EMIRATES": "AE", "UAE": "AE",
+        }.get(verified_country, verified_country)
         if verified_country not in {"US", "GB", "CA", "AU", "AE"}:
             compliant, compliance_reason = False, "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
         else:
