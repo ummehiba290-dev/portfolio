@@ -102,7 +102,7 @@ class NominatimPoiRegressionTests(unittest.TestCase):
             self.assertEqual(discover_osm_b2b_leads(limit=2), [])
         request = mocked.call_args.args[0]
         params = parse_qs(urlparse(request.full_url).query)
-        self.assertIn("dentist", params["q"][0])
+        self.assertIn("amenity=dentist", params["q"][0])
         self.assertIn("Austin", params["q"][0])
         self.assertEqual(params["countrycodes"], ["us"])
         self.assertNotIn("Cookie", request.headers)
