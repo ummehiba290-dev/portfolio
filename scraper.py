@@ -400,6 +400,9 @@ def discover_verified_leads(
                 seen_emails.add(address)
                 results.append({
                     "business_name": item.get("title", domain).split(" - ")[0][:120],
+                    "legal_name": item.get("legal_name", ""),
+                    "business_category": item.get("category", "") or subscriber_type,
+                    "category": item.get("category", "") or subscriber_type,
                     "domain": domain,
                     "email": address,
                     "source_url": link,
@@ -563,7 +566,9 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 continue
             seen_emails.add(email_addr)
             results.append({
-                "business_name": name[:120], "domain": domain, "email": email_addr,
+                "business_name": name[:120], "source_title": name,
+                "business_category": category or subscriber_type, "category": category or subscriber_type,
+                "domain": domain, "email": email_addr,
                 "source_url": base_url, "source_title": name,
                 "email_source_url": email_source["source_url"],
                 "email_source_type": email_source["source_type"],
