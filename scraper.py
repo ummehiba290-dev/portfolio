@@ -159,7 +159,7 @@ def _looks_like_us_commercial_entity(name: str, category: str = "", schema_type:
     """Recognise common US legal entities and commercial professional practices."""
     text = " ".join(str(value or "") for value in (name, category, schema_type)).casefold()
     return bool(re.search(
-        r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc|dental|dentist|medical|physician|clinic|healthcare|contractors?|contracting|roofing|hvac|electric|electrical|plumbing|law|law firm|attorney|professionalservice|medicalbusiness|localbusiness)\b",
+        r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc|dental|dentist|medical|physician|clinic|healthcare|contractors?|contracting|roofing|roofer|hvac|electric|electrician|electrical|plumbing|plumber|lawyer|law|law firm|attorney|professionalservice|medicalbusiness|localbusiness)\b",
         text,
     ))
 
