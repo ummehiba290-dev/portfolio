@@ -63,6 +63,7 @@ class TestScraperPublicEvidence(unittest.TestCase):
             "plainbiz.com",
             "123 Market Street, San Francisco, CA 94105",
             structured_country="",
+            public_phone="+1 415 555 0134", public_footer=True,
         )
         self.assertTrue(result["country_verified"])
         self.assertEqual(result["public_business_phone"], "+1 415 555 0134")
