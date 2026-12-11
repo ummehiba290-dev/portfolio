@@ -140,7 +140,7 @@ class TestCountryVerification(unittest.TestCase):
         )
         self.assertEqual(result["country"], "US")
         self.assertTrue(result["country_verified"])
-        self.assertEqual(result["country_source"], "verified_public_footer_address_phone")
+        self.assertEqual(result["country_source"], "verified_us_state_zip_phone")
 
     @patch.object(cv, "safe_urlopen", side_effect=OSError("Nominatim rate limited"))
     @patch.object(cv.time, "sleep")
