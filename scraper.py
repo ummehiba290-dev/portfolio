@@ -21,7 +21,7 @@ FIREWALLED_DOMAINS = {
     "linklaters.com", "allenandover.com", "lw.com", "skadden.com", "bakerbotts.com"
 }
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
-MAX_SEARCH_QUERIES = 1
+MAX_SEARCH_QUERIES = 3
 MAX_DOMAIN_CANDIDATES = 12
 EXCLUDED_DIRECTORY_DOMAINS = {"tradeindia.com","f6s.com","educba.com","yelp.com","yellowpages.com","crunchbase.com","clutch.co","goodfirms.co","designrush.com","upcity.com","sortlist.com","g2.com","capterra.com","trustpilot.com","glassdoor.com","indeed.com","linkedin.com","facebook.com","instagram.com","wikipedia.org","zoominfo.com","apollo.io","kompass.com","thomasnet.com","hotfrog.com"}
 EXCLUDED_RESULT_TERMS = ("directory","directories","marketplace","listing","listings","business portal","company database","job board","jobs portal","training portal","course directory","review site")
@@ -307,9 +307,13 @@ def get_serpapi_account_info() -> Dict[str, Any]:
         print(f"[SERPAPI ACCOUNT] Account check failed ({type(exc).__name__}); search discovery will pause safely.")
         return {}
 
-def discover_verified_leads(query: str = "small businesses needing web development", limit: int = 10) -> List[Dict[str, Any]]:
-    """Discover real public business websites through SerpAPI; never returns fabricated/demo leads."""
-    api_key = os.getenv("SERPAPI_API_KEY", "").strip()
+def discover_verified_leads(
+    query: str = "small businesses needing web development",
+    limit: int = 10,
+    use_serpapi: bool = True,
+) -> List[Dict[str, Any]]:
+    """Discover real public business websites; use SerpAPI only when its quota was reserved."""
+    api_key = os.getenv("SERPAPI_API_KEY", "").strip() if use_serpapi else ""
     if not api_key:
         print("[LEAD DISCOVERY] SERPAPI_API_KEY missing; using keyless DuckDuckGo HTML fallback.")
     try:
