@@ -798,16 +798,15 @@ def run_agency_cycle() -> Dict[str, Any]:
                 _apply_country_refresh_result(lead, refreshed_country)
                 verification_outcome = str(refreshed_country.get("verification_outcome", ""))
                 if record_country_verification_attempt(lead, verification_outcome):
-                        prospect_pool = archive_unqualified_lead(
-                            lead, prospect_pool, crm_state,
-                            "Country verification failed after 2 definitive attempts; archived by verification TTL."
-                        )
-                        lead["country_verification_expired"] = True
-                        lead["qualification_status"] = "ARCHIVED_UNQUALIFIED"
-                        print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
-                        crm_state["prospect_pool"] = prospect_pool
-                        continue
-TTL transient block
+                    prospect_pool = archive_unqualified_lead(
+                        lead, prospect_pool, crm_state,
+                        "Country verification failed after 2 definitive attempts; archived by verification TTL."
+                    )
+                    lead["country_verification_expired"] = True
+                    lead["qualification_status"] = "ARCHIVED_UNQUALIFIED"
+                    print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
+                    crm_state["prospect_pool"] = prospect_pool
+                    continue
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
         verified_country = {
             "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
