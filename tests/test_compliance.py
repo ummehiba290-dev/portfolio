@@ -50,7 +50,6 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
-    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_us_commercial_categories_do_not_require_corporate_subscriber_type(self):
         cases = [
@@ -91,6 +90,7 @@ class TestOutreachCompliance(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertIn("state+ZIP", reason)
 
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
     def test_blocks_without_postal_address(self):
         ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
