@@ -379,6 +379,47 @@ def merge_discovered_prospects(
     return pool
 
 
+def restore_cycle_archived_prospects(
+    crm_state: dict,
+    prospect_pool: list,
+    existing_emails: Optional[set] = None,
+    existing_domains: Optional[set] = None,
+    suppressed: Optional[set] = None,
+) -> tuple:
+    """Restore only leads auto-archived because a prior cycle ended; re-run all gates."""
+    existing_emails = {str(x).strip().lower() for x in (existing_emails or set())}
+    existing_domains = {str(x).strip().lower() for x in (existing_domains or set())}
+    suppressed = {str(x).strip().lower() for x in (suppressed or set())}
+    pool = [x for x in (prospect_pool or []) if isinstance(x, dict)]
+    known = {
+        (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
+        for x in pool
+    }
+    restored = 0
+    for archived in crm_state.get("archived_unqualified", []):
+        if not isinstance(archived, dict) or archived.get("run_cycle_archived") is not True or archived.get("rediscovery_allowed") is not True:
+            continue
+        email_addr = str(archived.get("email", "")).strip().lower()
+        domain = str(archived.get("domain", "")).strip().lower()
+        key = (email_addr, domain)
+        if (not email_addr or not domain or key in known or email_addr in existing_emails
+                or email_addr in suppressed or domain in existing_domains):
+            continue
+        lead = copy.deepcopy(archived)
+        for field in ("archived_at", "archive_reason", "run_cycle_archived"):
+            lead.pop(field, None)
+        lead["status"] = "PENDING_COUNTRY_VERIFICATION" if lead.get("country_verified") is not True else "PENDING_COMPLIANCE_REVIEW"
+        lead["qualification_status"] = "QUALIFIED" if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True else "PENDING_EVIDENCE"
+        lead["is_eligible"] = False
+        lead["outreach_ready"] = False
+        lead["dispatch_status"] = "NOT_DISPATCHABLE"
+        lead["rediscovery_allowed"] = True
+        pool.append(lead)
+        known.add(key)
+        restored += 1
+    return pool, restored
+
+
 def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, reason: str, checked_at: Optional[str] = None) -> list:
     """Permanently move a compliance-failing prospect out of the active queue."""
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
@@ -616,43 +657,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     if not isinstance(prospect_pool, list):
         prospect_pool = []
         crm_state["prospect_pool"] = prospect_pool
-    # One-time operator-authorized reset of the legacy stalled compliance queue.
-    # Records remain in the encrypted archive with evidence/reason; this is not
-    # an eligibility override and archived entries are never auto-restored.
-    if not crm_state.get("held_queue_reset_20261212"):
-        reset_at = datetime.now(timezone.utc).isoformat()
-        reset_archive = crm_state.setdefault("archived_unqualified", [])
-        reset_keys = {
-            (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
-            for x in reset_archive if isinstance(x, dict)
-        }
-        held_count = 0
-        kept_pool = []
-        for held in prospect_pool:
-            if isinstance(held, dict) and str(held.get("status", "")).upper() in {
-                "PENDING_COMPLIANCE_REVIEW", "PENDING_COUNTRY_VERIFICATION", "PENDING_EVIDENCE"
-            }:
-                held.update({
-                    "status": "ARCHIVED_UNQUALIFIED",
-                    "qualification_status": "ARCHIVED_UNQUALIFIED",
-                    "archived_at": reset_at,
-                    "archive_reason": "Operator-authorized one-time stalled-queue reset; retained for audit, not compliance-approved.",
-                    "queue_reset_archived": True,
-                    "is_eligible": False,
-                    "outreach_ready": False,
-                    "dispatch_status": "NOT_DISPATCHABLE",
-                })
-                key = (str(held.get("email", "")).strip().lower(), str(held.get("domain", "")).strip().lower())
-                if key not in reset_keys:
-                    reset_archive.append(held)
-                    reset_keys.add(key)
-                held_count += 1
-            else:
-                kept_pool.append(held)
-        prospect_pool = kept_pool
-        crm_state["prospect_pool"] = prospect_pool
-        crm_state["held_queue_reset_20261212"] = True
-        print(f"[CRM QUEUE RESET] Archived {held_count} legacy held records with audit reason; fresh discovery remains enabled.")
+    # Held leads remain in the encrypted pending queue; no blanket reset or approval.
     # Persist an attempt ledger before SMTP dispatch: a crash after send must not
     # cause the same prospect to receive another first-contact email next cycle.
     outreach_attempts = crm_state.setdefault("outreach_attempts", [])
@@ -753,6 +758,14 @@ def run_agency_cycle() -> Dict[str, Any]:
     )
     if compliance_restored:
         print(f"[CRM QUEUE] Restored {compliance_restored} previously compliance-held lead(s) to pending review.")
+    # Recover leads that an older cycle incorrectly auto-archived without dispatch.
+    # They re-enter pending review only; every country, corporate, consent/LIA,
+    # website, personalization and send gate is evaluated again.
+    prospect_pool, restored_cycle_archives = restore_cycle_archived_prospects(
+        crm_state, prospect_pool, existing_emails, existing_domains, suppressed
+    )
+    if restored_cycle_archives:
+        print(f"[CRM QUEUE RESTORE] Reinstated {restored_cycle_archives} previously auto-archived undispatched lead(s) for fresh verification.")
     archived_keys = {
         (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
         for x in crm_state.get("archived_unqualified", [])
@@ -981,38 +994,18 @@ def run_agency_cycle() -> Dict[str, Any]:
         elif success:
             print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
 
-    # Auto-purge all unsent prospects from the active queue at the end of this
-    # cycle. Preserve the full evidence and reason in the archive, but allow a
-    # future discovery result to re-enter and be re-verified from scratch.
-    purged_this_cycle = 0
-    purge_at = datetime.now(timezone.utc).isoformat()
-    for queued in list(prospect_pool):
-        if not isinstance(queued, dict):
-            continue
-        email_key = str(queued.get("email", "")).strip().lower()
-        domain_key = str(queued.get("domain", "")).strip().lower()
-        queued.update({
-            "status": "ARCHIVED_UNQUALIFIED",
-            "qualification_status": "ARCHIVED_UNQUALIFIED",
-            "archived_at": purge_at,
-            "archive_reason": "Not dispatched in this run; removed from active queue and may be rediscovered for fresh verification.",
-            "run_cycle_archived": True,
-            "rediscovery_allowed": True,
-            "is_eligible": False,
-            "outreach_ready": False,
-            "dispatch_status": "NOT_DISPATCHABLE",
-        })
-        archive = crm_state.setdefault("archived_unqualified", [])
-        if not any(isinstance(item, dict)
-                   and str(item.get("email", "")).strip().lower() == email_key
-                   and str(item.get("domain", "")).strip().lower() == domain_key
-                   and item.get("run_cycle_archived") for item in archive):
-            archive.append(queued)
-        purged_this_cycle += 1
-    prospect_pool = []
+    # Keep every undispatched prospect in the encrypted queue. A cycle ending,
+    # missing country evidence, a temporary lookup failure, or a failed AI draft
+    # is not grounds for deletion. Only explicit TTL/stale/opt-out/archive rules
+    # may remove a lead; all retained leads must pass every gate again next run.
+    prospect_pool = [
+        item for item in prospect_pool
+        if isinstance(item, dict) and str(item.get("status", "")).upper() != "ARCHIVED_UNQUALIFIED"
+    ]
     crm_state["prospect_pool"] = prospect_pool
-    if purged_this_cycle:
-        print(f"[CRM AUTO-PURGE] Removed {purged_this_cycle} undispatched lead(s) from active queue; rediscovery remains enabled.")
+    retained_pending = len(prospect_pool)
+    if retained_pending:
+        print(f"[CRM QUEUE RETAIN] Preserved {retained_pending} undispatched prospect(s) for next-cycle verification.")
 
     metrics = crm_state.setdefault("metrics", {})
     leads = crm_state.get("leads", [])
