@@ -23,6 +23,7 @@ TLD_COUNTRY_HINTS = {
 CACHE_FILE = os.getenv("OSM_COUNTRY_CACHE_FILE", "country_cache.json")
 _CACHE = {}
 _LAST_REQUEST_AT = None
+_LAST_GEOCODE_OUTCOME = "not_attempted"
 MIN_REQUEST_INTERVAL_SECONDS = 15.1
 REQUEST_TIMEOUT_SECONDS = 12
 MAX_LOOKUP_ATTEMPTS = 2
@@ -181,9 +182,11 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
 
 def geocode_business_country(address: str) -> tuple[str, str]:
     """Return verified ISO country/name; retry transient errors and cache only facts."""
-    global _LAST_REQUEST_AT
+    global _LAST_REQUEST_AT, _LAST_GEOCODE_OUTCOME
+    _LAST_GEOCODE_OUTCOME = "not_attempted"
     query = " ".join(str(address or "").split())
     if len(query) < 8:
+        _LAST_GEOCODE_OUTCOME = "no_public_address"
         return "", ""
     cache_key = query.casefold()
     cached = _CACHE.get(cache_key)
@@ -209,6 +212,7 @@ def geocode_business_country(address: str) -> tuple[str, str]:
             code = str(details.get("country_code") or "").strip().upper()
             name = str(details.get("country") or "").strip()
             if code in _COUNTRY_NAMES and name:
+                _LAST_GEOCODE_OUTCOME = "verified"
                 evidence = {
                     "country": code,
                     "country_name": name,
@@ -221,16 +225,19 @@ def geocode_business_country(address: str) -> tuple[str, str]:
                 return code, name
             # A valid empty response is not proof; retry next cycle rather than
             # persisting a negative result that could conceal a transient miss.
+            _LAST_GEOCODE_OUTCOME = "definitive_failure"
             print("[COUNTRY VERIFY] Nominatim returned no verifiable country; lead remains pending.")
             return "", ""
         except urllib.error.HTTPError as exc:
             retryable = exc.code in _RETRYABLE_HTTP
             print(f"[COUNTRY VERIFY] Nominatim HTTP {exc.code} (attempt {attempt + 1}/{MAX_LOOKUP_ATTEMPTS}).")
             if not retryable or attempt + 1 >= MAX_LOOKUP_ATTEMPTS:
+                _LAST_GEOCODE_OUTCOME = "transient_error" if retryable else "definitive_failure"
                 return "", ""
         except (TimeoutError, urllib.error.URLError, OSError, ValueError) as exc:
             print(f"[COUNTRY VERIFY] Nominatim transient failure ({type(exc).__name__}, attempt {attempt + 1}/{MAX_LOOKUP_ATTEMPTS}).")
             if attempt + 1 >= MAX_LOOKUP_ATTEMPTS:
+                _LAST_GEOCODE_OUTCOME = "transient_error"
                 return "", ""
     return "", ""
 
@@ -283,6 +290,7 @@ def verify_business_country(domain: str, public_address: str, structured_country
     return {
         "country": code,
         "country_name": name,
+        "verification_outcome": "verified" if code else (_LAST_GEOCODE_OUTCOME if public_address else "no_public_address"),
         "country_verified": bool(code),
         "country_source": source,
         "country_tld_hint": hint,
