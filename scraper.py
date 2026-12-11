@@ -4,6 +4,7 @@ import re
 import urllib.parse
 import urllib.request
 import json
+from html.parser import HTMLParser
 from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
@@ -21,6 +22,8 @@ FIREWALLED_DOMAINS = {
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 MAX_SEARCH_QUERIES = 1
 MAX_DOMAIN_CANDIDATES = 12
+EXCLUDED_DIRECTORY_DOMAINS = {"tradeindia.com","f6s.com","educba.com","yelp.com","yellowpages.com","crunchbase.com","clutch.co","goodfirms.co","designrush.com","upcity.com","sortlist.com","g2.com","capterra.com","trustpilot.com","glassdoor.com","indeed.com","linkedin.com","facebook.com","instagram.com","wikipedia.org","zoominfo.com","apollo.io","kompass.com","thomasnet.com","hotfrog.com"}
+EXCLUDED_RESULT_TERMS = ("directory","directories","marketplace","listing","listings","business portal","company database","job board","jobs portal","training portal","course directory","review site")
 
 
 def is_business_email_for_domain(email: str, website_domain: str) -> bool:
@@ -200,6 +203,77 @@ def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
     return (countries[0] if countries else ""), subscriber_type
 
 
+
+class _ContactTextParser(HTMLParser):
+    """Collect visible text from address elements and footer/contact containers."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._active = []
+        self._depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        self._depth += 1
+        attrs = {str(k).lower(): str(v or "").lower() for k, v in attrs}
+        marker = " ".join((attrs.get("class", ""), attrs.get("id", "")))
+        if tag.lower() in {"address", "footer"} or any(x in marker for x in ("address","contact","footer","location")):
+            self._active.append(self._depth)
+
+    def handle_endtag(self, tag):
+        self._active = [depth for depth in self._active if depth < self._depth]
+        self._depth = max(0, self._depth - 1)
+
+    def handle_data(self, data):
+        if self._active and data and data.strip():
+            self.parts.append(" ".join(data.split()))
+
+
+def _extract_plain_html_contact_evidence(page: str) -> dict:
+    """Extract a conservative postal-address candidate and public phone from HTML footer/contact text."""
+    parser = _ContactTextParser()
+    try:
+        parser.feed(str(page or ""))
+    except Exception:
+        return {"address": "", "phone": ""}
+    text = html.unescape(" ".join(parser.parts))
+    text = re.sub(r"\s+", " ", text).strip()
+    phone_match = re.search(r"(?<!\w)(?:\+\d{1,3}[\s().-]*)?(?:\(?\d{2,5}\)?[\s().-]*){2,5}\d{2,5}(?!\w)", text)
+    phone = phone_match.group(0).strip(" .,-")[:60] if phone_match else ""
+    street_pattern = re.compile(
+        r"\b\d{1,6}\s+[A-Z0-9][A-Z0-9 .,'’/#-]{2,70}\b"
+        r"(?:street|st\.?|road|rd\.?|avenue|ave\.?|boulevard|blvd\.?|lane|ln\.?|drive|dr\.?|way|court|ct\.?|close|crescent|high street|parkway|pkwy|place|pl\.?|square|suite|unit)\b",
+        re.I,
+    )
+    candidate = ""
+    match = street_pattern.search(text)
+    if match:
+        candidate = text[max(0, match.start()-10):match.end()+110]
+    return {"address": candidate[:500] if len(candidate) >= 12 else "", "phone": phone}
+
+
+def _public_contact_evidence_from_site(base_url: str) -> dict:
+    """Read public contact/footer address and phone from homepage and common contact pages."""
+    for url in [base_url, *[urllib.parse.urljoin(base_url, path) for path in ("/contact","/contact-us","/about","/about-us")]]:
+        try:
+            evidence = _extract_plain_html_contact_evidence(_fetch_text(url, timeout=5))
+            if evidence.get("address") or evidence.get("phone"):
+                evidence["source_url"] = url
+                return evidence
+        except Exception:
+            continue
+    return {"address":"","phone":"","source_url":""}
+
+
+def _is_excluded_directory_result(domain: str, title: str = "", snippet: str = "") -> bool:
+    host = str(domain or "").lower().removeprefix("www.").rstrip(".")
+    if any(host == item or host.endswith("." + item) for item in EXCLUDED_DIRECTORY_DOMAINS):
+        return True
+    if any(token in host for token in ("directory","directories","marketplace","listing","jobboard")):
+        return True
+    combined = f"{title} {snippet}".casefold()
+    return any(term in combined for term in EXCLUDED_RESULT_TERMS)
+
+
 def get_serpapi_account_info() -> Dict[str, Any]:
     """Read plan and remaining-search metadata; this account endpoint uses no search credits."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
@@ -257,13 +331,23 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                 break
             link = item.get("link", "")
             domain = extract_actual_domain(link)
-            if not domain or domain in seen_domains or any(domain == x or domain.endswith("." + x) for x in ("google.com", "bing.com", "facebook.com", "instagram.com", "linkedin.com", "yelp.com", "wikipedia.org")):
+            title = str(item.get("title", "") or "")
+            snippet = str(item.get("snippet", "") or "")
+            if (not domain or domain in seen_domains
+                    or _is_excluded_directory_result(domain, title, snippet)
+                    or any(domain == x or domain.endswith("." + x) for x in ("google.com", "bing.com"))):
                 continue
             seen_domains.add(domain)
             base_url = "https://" + domain
-            public_address = _public_postal_address_from_site(base_url)
+            structured_address = _public_postal_address_from_site(base_url)
+            html_contact = _public_contact_evidence_from_site(base_url)
+            public_address = structured_address or html_contact.get("address", "")
             country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
-            country_evidence = verify_business_country(domain, public_address, structured_country=country) if public_address else {
+            # Plain HTML footer/contact addresses must be verified by Nominatim.
+            country_evidence = verify_business_country(
+                domain, public_address,
+                structured_country=country if structured_address else "",
+            ) if public_address else {
                 "country": "", "country_name": "", "country_verified": False,
                 "country_source": "", "country_tld_hint": country_hint_from_domain(domain),
                 "country_tld_hint_only": bool(country_hint_from_domain(domain)),
@@ -310,6 +394,8 @@ def discover_verified_leads(query: str = "small businesses needing web developme
                     ),
                     "structured_country": country,
                     "public_business_address": public_address,
+                    "public_business_phone": html_contact.get("phone", ""),
+                    "public_business_address_source_url": html_contact.get("source_url", "") if not structured_address else "",
                     "subscriber_type": subscriber_type,
                     "legitimate_interest_assessed": False,
                     "consent_evidence": "",
@@ -349,9 +435,14 @@ def refresh_public_country_evidence(
     if not host or any(ch in host for ch in "/\\\\@?#"):
         return {}
     base_url = "https://" + host
-    public_address = _public_postal_address_from_site(base_url) or " ".join(str(known_public_address or "").split())
+    structured_address = _public_postal_address_from_site(base_url)
+    html_contact = _public_contact_evidence_from_site(base_url)
+    public_address = structured_address or html_contact.get("address", "") or " ".join(str(known_public_address or "").split())
     structured_country, _subscriber_type = _country_and_subscriber_type_from_site(base_url)
-    structured_country = structured_country or str(known_structured_country or "").strip()
+    if not structured_address:
+        structured_country = ""
+    else:
+        structured_country = structured_country or str(known_structured_country or "").strip()
     hint = country_hint_from_domain(host)
     if not public_address:
         return {
@@ -360,11 +451,15 @@ def refresh_public_country_evidence(
             "country_tld_hint_only": bool(hint),
             "country_evidence": {},
             "public_business_address": "",
+            "public_business_phone": html_contact.get("phone", ""),
+            "public_business_address_source_url": html_contact.get("source_url", ""),
             "structured_country": structured_country,
         }
     # Use explicit public structured country when available; otherwise geocode
     # the full public business address through Nominatim.
     result = verify_business_country(host, public_address, structured_country=structured_country)
     result["public_business_address"] = public_address[:500]
+    result["public_business_phone"] = html_contact.get("phone", "")
+    result["public_business_address_source_url"] = html_contact.get("source_url", "")
     result["structured_country"] = structured_country
     return result
