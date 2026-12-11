@@ -33,6 +33,23 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertTrue(sources[0]["source_url"].endswith("/contact"))
 
     @patch.object(scraper, "_fetch_text")
+    def test_extracts_plain_html_footer_address_and_phone(self, fetch):
+        fetch.side_effect = lambda url, timeout=5: (
+            '<footer class="site-footer"><p>+1 (415) 555-0134</p><p>123 Market Street, San Francisco, CA 94105</p></footer>'
+            if url.rstrip("/") == "https://plainbiz.com" else ""
+        )
+        evidence = scraper._public_contact_evidence_from_site("https://plainbiz.com")
+        self.assertIn("123 Market Street", evidence["address"])
+        self.assertIn("San Francisco", evidence["address"])
+        self.assertTrue(evidence["phone"].startswith("+1"))
+
+    def test_excludes_directories_and_portals(self):
+        for domain in ("tradeindia.com", "f6s.com", "educba.com", "directory-example.com"):
+            with self.subTest(domain=domain):
+                self.assertTrue(scraper._is_excluded_directory_result(domain))
+        self.assertFalse(scraper._is_excluded_directory_result("acmeconsulting.com", "Acme Consulting"))
+
+    @patch.object(scraper, "_fetch_text")
     def test_homepage_email_is_not_mislabeled_as_contact_page_evidence(self, fetch):
         def response(url, timeout=5):
             if url.rstrip("/") == "https://testbusiness.com":
