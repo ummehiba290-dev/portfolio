@@ -179,7 +179,7 @@ jobs:
             fi
           fi
           if [ -z "${SERPAPI_API_KEY:-}" ]; then
-            echo "::notice::No search API configured. Existing CRM and inbound email processing will continue; new lead discovery is paused and no leads will be fabricated."
+            echo "::notice::SERPAPI_API_KEY is not configured. Keyless DuckDuckGo HTML discovery will be attempted; all normal lead verification and compliance gates remain active."
           fi
           python ai_os.py
 
