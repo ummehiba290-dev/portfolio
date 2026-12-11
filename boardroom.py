@@ -82,7 +82,9 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
         for item in platform_items[:4]
     ]
     platform_text = "\n".join(platform_lines) if platform_lines else "• No new public platform opportunities found this run."
+    supervisor_text = str(details.get("supervisor_actions", "No automatic repairs required; pipeline checks completed."))[:1000]
     fields = [
+        {"name": "🛠️ Supervisor / Auto-Healing", "value": supervisor_text, "inline": False},
         {"name": "📅 Date", "value": f"**{date_label}**", "inline": True},
         {"name": "⚙️ Run / Status", "value": f"#{run_number} • {status}", "inline": True},
         {"name": "📧 Email Agent (Closer)", "value": (
