@@ -98,6 +98,18 @@ def record_preapproved_uk_b2b_lia(lead: dict, checked_at: str = "") -> bool:
     return True
 
 
+
+def _has_verified_public_business_contact(lead: dict) -> bool:
+    """Require a syntactically valid public business email and verified MX evidence."""
+    email = str(lead.get("email", "")).strip()
+    if len(email) > 254 or email.count("@") != 1 or any(ch.isspace() for ch in email):
+        return False
+    local, domain = email.rsplit("@", 1)
+    if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
+        return False
+    return lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True
+
+
 def _has_approved_lia(lead: dict) -> bool:
     """Require a completed, reviewable LIA; a boolean alone is not an assessment."""
     lia = lead.get("legitimate_interests_assessment")
@@ -145,6 +157,9 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
         return False, "a business postal address is not configured"
     if os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
         return False, "business postal address has not been explicitly verified for legal use"
+
+    if country in {"united states", "united kingdom"} and not _has_verified_public_business_contact(lead):
+        return False, "US/UK B2B outreach requires a valid public business email with verified MX and public-contact evidence"
 
     consent_required = {
         "canada", "pakistan", "australia", "united arab emirates",
