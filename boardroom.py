@@ -62,7 +62,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     sent = details.get("recent_outreach", [])
     if sent:
         lines = [
-            f"• {str(item.get('business_name') or item.get('domain') or 'Business')[:70]} → {str(item.get('email') or '')[:100]}"
+            f"• {str(item.get('business_name') or item.get('domain') or 'Business')[:70]} → {str(item.get('email') or '')[:100]} | Message-ID: {str(item.get('message_id') or 'not recorded')[:180]}"
             for item in sent[:8]
         ]
         outreach_text = "\n".join(lines)

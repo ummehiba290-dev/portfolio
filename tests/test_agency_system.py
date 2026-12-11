@@ -640,5 +640,28 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             mocked_smtp.assert_not_called()
 
 
+
+    @patch("boardroom._post_discord", return_value=True)
+    def test_cycle_telemetry_reports_actual_smtp_message_ids(self, mocked_post):
+        from boardroom import send_cycle_telemetry
+        send_cycle_telemetry(
+            {"agency_status": "PRODUCTION", "cold_emails_sent_this_cycle": 1,
+             "reply_emails_sent_this_cycle": 0},
+            {"recent_outreach": [{
+                "business_name": "Example Business",
+                "domain": "example.com",
+                "email": "contact@example.com",
+                "message_id": "<smtp-123@example.com>",
+            }]},
+            webhook_url="https://discord.example/webhook",
+        )
+        payload = mocked_post.call_args.args[1]
+        outreach = next(
+            field["value"] for field in payload["embeds"][0]["fields"]
+            if field["name"] == "✉️ Recent Outreach Sent (actual successful sends)"
+        )
+        self.assertIn("<smtp-123@example.com>", outreach)
+
+
 if __name__ == "__main__":
     unittest.main()

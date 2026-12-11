@@ -130,25 +130,35 @@ def _emails_from_site(base_url: str) -> list:
 
 
 def _public_postal_address_from_site(base_url: str) -> str:
-    try:
-        page = html.unescape(_fetch_text(base_url, timeout=5))
-        return public_postal_address_from_jsonld(page)
-    except Exception:
-        return ""
+    """Read a public structured business address from common official-site pages."""
+    candidates = [
+        base_url,
+        urllib.parse.urljoin(base_url, "/contact"),
+        urllib.parse.urljoin(base_url, "/contact-us"),
+        urllib.parse.urljoin(base_url, "/about"),
+        urllib.parse.urljoin(base_url, "/about-us"),
+    ]
+    for url in candidates:
+        try:
+            page = html.unescape(_fetch_text(url, timeout=5))
+            address = public_postal_address_from_jsonld(page)
+            if address:
+                return address
+        except Exception:
+            continue
+    return ""
 
 
 
 def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
-    """Read explicit organization country/type from public Schema.org JSON-LD only."""
-    try:
-        page = html.unescape(_fetch_text(base_url, timeout=5))
-    except Exception:
-        return "", ""
-    scripts = re.findall(
-        r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
-        page,
-        flags=re.I | re.S,
-    )
+    """Read explicit organization country/type from public Schema.org JSON-LD pages."""
+    candidates = [
+        base_url,
+        urllib.parse.urljoin(base_url, "/contact"),
+        urllib.parse.urljoin(base_url, "/contact-us"),
+        urllib.parse.urljoin(base_url, "/about"),
+        urllib.parse.urljoin(base_url, "/about-us"),
+    ]
     countries = []
     subscriber_type = ""
 
@@ -170,13 +180,24 @@ def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
             for child in value:
                 walk(child)
 
-    for script in scripts:
+    for url in candidates:
         try:
-            walk(json.loads(script))
-        except (ValueError, TypeError):
+            page = html.unescape(_fetch_text(url, timeout=5))
+        except Exception:
             continue
-    country = countries[0] if countries else ""
-    return country, subscriber_type
+        scripts = re.findall(
+            r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
+            page,
+            flags=re.I | re.S,
+        )
+        for script in scripts:
+            try:
+                walk(json.loads(script))
+            except (ValueError, TypeError):
+                continue
+        if countries and subscriber_type:
+            break
+    return (countries[0] if countries else ""), subscriber_type
 
 
 def get_serpapi_account_info() -> Dict[str, Any]:
@@ -313,25 +334,37 @@ class LeadScraper:
         return verify_lead_email(email, check_mx)
 
 
-def refresh_public_country_evidence(domain: str) -> Dict[str, Any]:
-    """Refresh country evidence from the official site's public Schema.org address.
+def refresh_public_country_evidence(
+    domain: str,
+    known_public_address: str = "",
+    known_structured_country: str = "",
+) -> Dict[str, Any]:
+    """Refresh country evidence from public official-site metadata and/or Nominatim.
 
-    ccTLD hints are returned separately and never promoted to verified country facts.
+    A real public postal address is required. A structured country is accepted only
+    when it accompanies that address; otherwise the address is geocoded by Nominatim.
+    Search-query and ccTLD hints are never promoted to verified facts.
     """
     host = str(domain or "").strip().lower()
-    if not host or any(ch in host for ch in "/\\@?#"):
+    if not host or any(ch in host for ch in "/\\\\@?#"):
         return {}
     base_url = "https://" + host
-    public_address = _public_postal_address_from_site(base_url)
+    public_address = _public_postal_address_from_site(base_url) or " ".join(str(known_public_address or "").split())
     structured_country, _subscriber_type = _country_and_subscriber_type_from_site(base_url)
+    structured_country = structured_country or str(known_structured_country or "").strip()
     hint = country_hint_from_domain(host)
-    if not public_address or not structured_country:
-        # Existing CRM records are refreshed cheaply; do not fan out dozens of
-        # slow geocoder requests in a single eight-minute production cycle.
+    if not public_address:
         return {
             "country": "", "country_name": "", "country_verified": False,
             "country_source": "", "country_tld_hint": hint,
             "country_tld_hint_only": bool(hint),
             "country_evidence": {},
+            "public_business_address": "",
+            "structured_country": structured_country,
         }
-    return verify_business_country(host, public_address, structured_country=structured_country)
+    # Use explicit public structured country when available; otherwise geocode
+    # the full public business address through Nominatim.
+    result = verify_business_country(host, public_address, structured_country=structured_country)
+    result["public_business_address"] = public_address[:500]
+    result["structured_country"] = structured_country
+    return result
