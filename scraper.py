@@ -432,135 +432,59 @@ def discover_verified_leads(
 
 
 def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
-    """Discover OSM businesses by country area; verify public website email and MX independently."""
-    try:
-        limit = max(1, min(int(limit), 20))
-    except (TypeError, ValueError):
-        limit = 10
+    """Discover mapped business POIs with the rate-limited Nominatim Search API.
 
-    endpoints = []
-    configured = os.getenv("OSM_OVERPASS_ENDPOINT", "").strip()
-    if configured:
-        endpoints.append(configured)
-    endpoints.extend([
-        "https://overpass-api.de/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter",
-        "https://overpass.private.coffee/api/interpreter",
-    ])
-    endpoints = list(dict.fromkeys(endpoints))
-    countries = [
-        ("US", "United States"), ("GB", "United Kingdom"),
-        ("CA", "Canada"), ("AU", "Australia"),
-        ("AE", "United Arab Emirates"),
-    ]
-    office_values = "^(company|lawyer|estate_agent|it)$"
-    healthcare_values = "^(clinic|doctor|dentist)$"
-    results, seen_domains, seen_emails = [], set(), set()
-    request_failures = 0
-
-    for code, country_name in countries:
-        if len(results) >= limit:
-            break
-        # Search businesses inside the OSM country boundary. Do not depend on
-        # the uncommon addr:country tag being present on each individual POI.
-        query = (
-            f'[out:json][timeout:25];area["ISO3166-1"="{code}"][admin_level=2]->.market;'
-            '('
-            f'nwr["office"~"{office_values}",i](area.market);'
-            f'nwr["healthcare"~"{healthcare_values}",i](area.market);'
-            ');out center tags;'
-        )
-        payload = None
-        for endpoint in endpoints:
-            request = urllib.request.Request(
-                endpoint + "?" + urllib.parse.urlencode({"data": query}),
-                headers={
-                    "User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)",
-                    "Accept": "application/json",
-                },
-            )
-            try:
-                with safe_urlopen(request, timeout=45) as response:
-                    payload = json.loads(response.read(3_000_000).decode("utf-8", errors="ignore"))
-                break
-            except Exception as exc:
-                request_failures += 1
-                print(f"[OSM DISCOVERY] Provider {urllib.parse.urlparse(endpoint).netloc} unavailable ({type(exc).__name__}); trying fallback.")
-        if payload is None:
-            continue
-
-        for element in payload.get("elements", []):
-            if len(results) >= limit:
-                break
-            tags = element.get("tags") if isinstance(element.get("tags"), dict) else {}
-            street = " ".join(x for x in (
-                str(tags.get("addr:housenumber", "")).strip(),
-                str(tags.get("addr:street", "")).strip()
-            ) if x)
-            city = str(tags.get("addr:city", "")).strip()
-            region = str(tags.get("addr:state", "")).strip()
-            postcode = str(tags.get("addr:postcode", "")).strip()
-            if not street or not (city or postcode):
-                continue
-            locality = ", ".join(x for x in (city, region, postcode) if x)
-            address = ", ".join(x for x in (street, locality, country_name) if x)
-            website = str(tags.get("website") or tags.get("contact:website") or "").strip()
-            domain = extract_actual_domain(website)
-            if (not address or not website or not domain or domain in seen_domains
-                    or _is_excluded_directory_result(domain, str(tags.get("name", "")), "")):
-                continue
-            seen_domains.add(domain)
-            base_url = website if website.startswith(("http://", "https://")) else "https://" + website
-            try:
-                parsed = urllib.parse.urlparse(base_url)
-                if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-                    continue
-            except Exception:
-                continue
-            _structured_country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
-            evidence = {
-                "country": code, "country_name": country_name,
-                "source": "openstreetmap_overpass_country_area_and_business_address",
-                "verified_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-                "osm_type": str(element.get("type", "")),
-                "osm_id": str(element.get("id", "")),
-                "public_address": address[:500],
-            }
+    Nominatim confirms only the mapped place/address. The official website's public
+    company email, DNS MX, corporate subscriber type and all outreach gates remain
+    independently required. Overpass is deliberately not used.
+    """
+    import time
+    from datetime import datetime, timezone
+    try: limit=max(1,min(int(limit),20))
+    except (TypeError,ValueError): limit=10
+    countries=[("US","United States"),("GB","United Kingdom"),("CA","Canada"),("AU","Australia"),("AE","United Arab Emirates")]
+    results=[]; seen_domains=set(); seen_emails=set(); last_request=0.0
+    for code,country_name in countries:
+        if len(results)>=limit: break
+        params=urllib.parse.urlencode({"q":"office","countrycodes":code.lower(),"format":"jsonv2","addressdetails":1,"extratags":1,"namedetails":1,"limit":min(20,max(5,limit*2))})
+        url="https://nominatim.openstreetmap.org/search?"+params
+        request=urllib.request.Request(url,headers={"User-Agent":"UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)","Accept":"application/json"})
+        wait=1.05-(time.monotonic()-last_request)
+        if last_request and wait>0: time.sleep(wait)
+        try:
+            with safe_urlopen(request,timeout=20) as response: payload=json.loads(response.read(2_000_000).decode("utf-8",errors="replace"))
+        except Exception as exc:
+            last_request=time.monotonic(); print(f"[NOMINATIM DISCOVERY] {code} Search API failed ({type(exc).__name__}); rotating market."); continue
+        last_request=time.monotonic()
+        if not isinstance(payload,list): print(f"[NOMINATIM DISCOVERY] {code} unexpected response shape."); continue
+        for place in payload:
+            if len(results)>=limit or not isinstance(place,dict): break
+            addr=place.get("address") if isinstance(place.get("address"),dict) else {}
+            tags=place.get("extratags") if isinstance(place.get("extratags"),dict) else {}
+            names=place.get("namedetails") if isinstance(place.get("namedetails"),dict) else {}
+            name=str(names.get("name") or place.get("name") or "").strip()
+            road=str(addr.get("road") or addr.get("pedestrian") or "").strip()
+            house=str(addr.get("house_number") or "").strip()
+            city=str(addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality") or "").strip()
+            region=str(addr.get("state") or addr.get("region") or "").strip()
+            postcode=str(addr.get("postcode") or "").strip()
+            if str(addr.get("country_code") or "").upper()!=code or not road or not city: continue
+            address=", ".join(x for x in (" ".join(x for x in (house,road) if x),city,region,postcode,country_name) if x)
+            website=str(tags.get("website") or tags.get("contact:website") or "").strip()
+            domain=extract_actual_domain(website)
+            if not name or not address or not website or not domain or domain in seen_domains or _is_excluded_directory_result(domain,name,""): continue
+            base_url=website if website.startswith(("http://","https://")) else "https://"+website
+            parsed=urllib.parse.urlparse(base_url)
+            if parsed.scheme not in {"http","https"} or not parsed.netloc: continue
+            seen_domains.add(domain); _structured_country,subscriber_type=_country_and_subscriber_type_from_site(base_url)
+            evidence={"country":code,"country_name":country_name,"source":"openstreetmap_nominatim_search_api_public_business_address","verified_at":datetime.now(timezone.utc).isoformat(),"osm_type":str(place.get("osm_type","")),"osm_id":str(place.get("osm_id","")),"public_address":address[:500]}
             for email_source in _email_sources_from_site(base_url):
-                email_addr = email_source["email"]
-                if (email_addr in seen_emails or not is_business_email_for_domain(email_addr, domain)
-                        or not is_valid_email_and_mx(email_addr, check_dns=True)):
-                    continue
+                email_addr=email_source["email"]
+                if email_addr in seen_emails or not is_business_email_for_domain(email_addr,domain) or not is_valid_email_and_mx(email_addr,check_dns=True): continue
                 seen_emails.add(email_addr)
-                results.append({
-                    "business_name": str(tags.get("name") or domain)[:120],
-                    "domain": domain, "email": email_addr,
-                    "source_url": base_url, "source_title": str(tags.get("name") or domain),
-                    "email_source_url": email_source["source_url"],
-                    "email_source_type": email_source["source_type"],
-                    "public_email_evidence": True,
-                    "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
-                    "email_mx_verified": True,
-                    "email_verification_method": "syntax_and_dns_mx",
-                    "mailbox_existence_confirmed": False,
-                    "contact_role_relevance": bool(email_source["source_type"] == "public_contact_page" and _is_role_relevant_business_mailbox(email_addr)),
-                    "country": code, "country_code": code, "country_name": country_name,
-                    "country_verified": True, "country_source": evidence["source"],
-                    "country_evidence": evidence, "country_tld_hint": country_hint_from_domain(domain),
-                    "country_tld_hint_only": False, "structured_country": code,
-                    "public_business_address": address[:500],
-                    "public_business_address_source_url": "https://www.openstreetmap.org/" + str(element.get("type", "node")) + "/" + str(element.get("id", "")),
-                    "subscriber_type": subscriber_type,
-                    "consent_evidence": {},
-                    "contact_source_evidence": "PUBLIC_WEBSITE_CONTACT" if email_source["source_type"] == "public_contact_page" else "PUBLIC_WEBSITE",
-                    "discovery_source": "openstreetmap_overpass",
-                    "is_verified_b2b": bool(subscriber_type == "corporate" and email_source["source_type"] == "public_contact_page"),
-                })
+                results.append({"business_name":name[:120],"domain":domain,"email":email_addr,"source_url":base_url,"source_title":name,"email_source_url":email_source["source_url"],"email_source_type":email_source["source_type"],"public_email_evidence":True,"public_contact_page_evidence":email_source["source_type"]=="public_contact_page","email_mx_verified":True,"email_verification_method":"syntax_and_dns_mx","mailbox_existence_confirmed":False,"contact_role_relevance":bool(email_source["source_type"]=="public_contact_page" and _is_role_relevant_business_mailbox(email_addr)),"country":code,"country_code":code,"country_name":country_name,"country_verified":True,"country_source":evidence["source"],"country_evidence":evidence,"country_tld_hint":country_hint_from_domain(domain),"country_tld_hint_only":False,"structured_country":code,"public_business_address":address[:500],"public_business_address_source_url":"https://www.openstreetmap.org/"+str(place.get("osm_type","node"))+"/"+str(place.get("osm_id","")),"subscriber_type":subscriber_type,"consent_evidence":{},"contact_source_evidence":"PUBLIC_WEBSITE_CONTACT" if email_source["source_type"]=="public_contact_page" else "PUBLIC_WEBSITE","discovery_source":"openstreetmap_nominatim_search_api","is_verified_b2b":bool(subscriber_type=="corporate" and email_source["source_type"]=="public_contact_page")})
                 break
-
-    if not results and request_failures:
-        print(f"[OSM DISCOVERY] All Overpass fallbacks unavailable; provider failures: {request_failures}.")
-    print(f"[OSM DISCOVERY] Website-published MX-verified contacts found: {len(results)}.")
+    print(f"[NOMINATIM DISCOVERY] Public website contacts with valid MX: {len(results)}; Overpass not used.")
     return results[:limit]
 
 def refresh_public_country_evidence(
