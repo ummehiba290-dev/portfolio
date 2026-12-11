@@ -27,6 +27,6 @@ class PipelineWatchdogTests(unittest.TestCase):
     def test_recovery_deduplicates_and_is_bounded(self):
         events=[]
         result=recover_until_compliant(["q1","q2","q3"],lambda q:[{"domain":"same.com","email":"a@same.com"}],lambda x:True,2,2,events,"Hunter")
-        self.assertEqual(len(result),1); self.assertIn("2/2",events[-1])
+        self.assertEqual(len(result),1); self.assertIn("2 query attempt(s)",events[-1])
 
 if __name__=="__main__": unittest.main()
