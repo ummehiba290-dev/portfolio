@@ -163,7 +163,7 @@ def _is_us_corporate_business(lead: dict) -> bool:
         schema = " ".join(str(item) for item in schema)
     schema = str(schema).casefold()
     legal_entity = re.search(r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc)\b", name)
-    practice = re.search(r"\b(?:dental|dentist|medical|physician|clinic|healthcare|contractor|contracting|roofing|hvac|electric|electrical|plumbing|law firm|attorney|professional practice)\b", name + " " + category)
+    practice = re.search(r"\b(?:dental|dentist|medical|physician|clinic|healthcare|contractors?|contracting|roofing|hvac|electric|electrical|plumbing|law|law firm|attorney|professional practice)\b", name + " " + category)
     schema_business = any(token in schema for token in ("corporation", "organization", "localbusiness", "professionalservice", "medicalbusiness", "dentist", "lawfirm"))
     address = str(lead.get("public_business_address") or "")
     phone = str(lead.get("public_business_phone") or "")
