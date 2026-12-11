@@ -14,6 +14,7 @@ from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
+from pipeline_watchdog import discover_with_fallback, summarize_repairs
 
 
 class IntentResult(str):
@@ -517,6 +518,7 @@ def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str)
 
 def run_agency_cycle() -> Dict[str, Any]:
     cycle_started_at = datetime.now(timezone.utc).isoformat()
+    supervisor_events = []
     print("=" * 60)
     print("UMMEHIBA ENTERPRISES — AUTONOMOUS SALES CYCLE")
     print("=" * 60)
@@ -706,12 +708,21 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    leads_discovered = discover_verified_leads(
-        query=queries, limit=10, use_serpapi=lead_search_use_serpapi
-    ) if run_lead_search and queries else []
-    # OSM Overpass provides a separate, low-volume discovery source; every contact
-    # is still required to have an official-site-published business email + DNS MX.
-    osm_discoveries = discover_osm_b2b_leads(limit=10)
+    # Supervisor wraps both discovery providers. A zero-result or exception
+    # triggers keyless DDG in the same cycle; downstream evidence/compliance gates
+    # remain unchanged and no search result is itself dispatch authorization.
+    leads_discovered = discover_with_fallback(
+        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=lead_search_use_serpapi)
+        if run_lead_search and queries else [],
+        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=False)
+        if run_lead_search and queries else [],
+        supervisor_events, "Hunter/SerpAPI"
+    )
+    osm_discoveries = discover_with_fallback(
+        lambda: discover_osm_b2b_leads(limit=10),
+        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=False) if queries else [],
+        supervisor_events, "OSM"
+    )
     leads_discovered.extend(osm_discoveries)
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
@@ -742,13 +753,13 @@ def run_agency_cycle() -> Dict[str, Any]:
     if not queue_has_eligible_compliant_candidate(
         prospect_pool, existing_emails, existing_domains,
         attempted_emails, attempted_domains, suppressed
-    ) and search_budget_remaining > 0 and search_key_present:
+    ):
         fallback_query = (
             "local small and medium businesses official company websites in the United States "
             "or United Kingdom or Canada or Australia or United Arab Emirates; professional services, "
             "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
         )
-        fresh_targets = discover_verified_leads(query=fallback_query, limit=10)
+        fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
         fresh_targets = [
             lead for lead in fresh_targets
             if lead.get("country_verified") is True
@@ -763,11 +774,7 @@ def run_agency_cycle() -> Dict[str, Any]:
             prospect_pool, fresh_targets, existing_emails, existing_domains, suppressed
         )
         crm_state["prospect_pool"] = prospect_pool
-        monthly_used += 1
-        search_budget_remaining -= 1
-        reported_serpapi_usage += 1
-        crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
-        print(f"[FRESH DISCOVERY] Approved-market Nominatim-verified corporate prospects added: {len(fresh_targets)}.")
+        print(f"[FRESH DISCOVERY] Keyless approved-market refill completed; verified corporate prospects added: {len(fresh_targets)}.")
 
     # Revisit technically qualified MX + public-email prospects every cycle.
     # Bound address lookups to respect Nominatim's public-service rate limits.
@@ -1074,6 +1081,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         "compliance_restored_this_cycle": compliance_restored,
         "compliance_skips_this_cycle": compliance_skips_this_cycle,
         "compliance_skip_reasons": compliance_skip_reasons,
+        "supervisor_actions": summarize_repairs(supervisor_events, archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]),
         "run_url": (
             f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
             f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
