@@ -2,6 +2,7 @@ import os
 import json
 import io
 import urllib.error
+import urllib.parse
 import unittest
 from unittest.mock import patch
 from cryptography.fernet import Fernet
