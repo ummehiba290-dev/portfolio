@@ -250,7 +250,7 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_us_requires_verified_mx_and_public_contact_evidence(self):
-        lead = {"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "public_email_evidence": True}
+        lead = {"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "public_email_evidence": True}
         ok, reason = check_outreach_compliance(lead)
         self.assertFalse(ok)
         self.assertIn("verified MX", reason)
