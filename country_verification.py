@@ -135,6 +135,50 @@ def public_postal_address_from_jsonld(page: str) -> str:
     return found[0][:500] if found else ""
 
 
+
+_US_STATE_CODES = {
+    "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
+    "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+    "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
+    "VA","WA","WV","WI","WY","DC",
+}
+
+
+def infer_country_from_verified_public_footer(address: str, phone: str = "") -> tuple[str, str]:
+    """Infer only when independent, country-specific public footer signals agree."""
+    address_text = " ".join(str(address or "").split())
+    phone_text = " ".join(str(phone or "").split())
+    folded = address_text.casefold()
+
+    explicit = {
+        "united states": ("US", "United States"),
+        "united states of america": ("US", "United States"),
+        "usa": ("US", "United States"),
+        "united kingdom": ("GB", "United Kingdom"),
+        "great britain": ("GB", "United Kingdom"),
+        "uk": ("GB", "United Kingdom"),
+    }
+    for marker, result in explicit.items():
+        if re.search(rf"(?<![a-z]){re.escape(marker)}(?![a-z])", folded):
+            return result
+
+    # +44 alone is not enough: require a UK postcode in the same public address.
+    uk_postcode = re.search(
+        r"\\b(?:GIR\\s?0AA|(?:[A-Z]{1,2}\\d[A-Z\\d]?\\s?\\d[ABD-HJLNP-UW-Z]{2}))\\b",
+        address_text, re.I,
+    )
+    if phone_text.startswith("+44") and uk_postcode:
+        return "GB", "United Kingdom"
+
+    # +1 is shared by several countries; require a recognised US state + ZIP too.
+    state_zip = re.search(
+        r"\\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\\s+\\d{5}(?:-\\d{4})?\\b",
+        address_text, re.I,
+    )
+    if phone_text.startswith("+1") and state_zip:
+        return "US", "United States"
+    return "", ""
+
 def geocode_business_country(address: str) -> tuple[str, str]:
     """Return verified ISO country/name; retry transient errors and cache only facts."""
     global _LAST_REQUEST_AT
@@ -191,7 +235,7 @@ def geocode_business_country(address: str) -> tuple[str, str]:
     return "", ""
 
 
-def verify_business_country(domain: str, public_address: str, structured_country: str = "") -> dict:
+def verify_business_country(domain: str, public_address: str, structured_country: str = "", public_phone: str = "", public_footer: bool = False) -> dict:
     """Use an explicit country in the site's public Schema.org address, then geocode as fallback.
 
     ccTLD and search-query hints remain hints only and are never promoted to verified facts.
@@ -224,6 +268,18 @@ def verify_business_country(domain: str, public_address: str, structured_country
         code, name = geocode_business_country(public_address)
         evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
         source = "openstreetmap_nominatim_business_address" if code else ""
+    if not code and public_footer:
+        code, name = infer_country_from_verified_public_footer(public_address, public_phone)
+        if code:
+            source = "verified_public_footer_address_phone"
+            evidence = {
+                "country": code,
+                "country_name": name,
+                "source": source,
+                "verified_at": datetime.now(timezone.utc).isoformat(),
+                "public_address": " ".join(str(public_address).split())[:500],
+                "public_phone": " ".join(str(public_phone).split())[:60],
+            }
     return {
         "country": code,
         "country_name": name,
