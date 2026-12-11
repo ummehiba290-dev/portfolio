@@ -164,7 +164,7 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
 
     # +44 alone is not enough: require a UK postcode in the same public address.
     uk_postcode = re.search(
-        r"\\b(?:GIR\\s?0AA|(?:[A-Z]{1,2}\\d[A-Z\\d]?\\s?\\d[ABD-HJLNP-UW-Z]{2}))\\b",
+        r"\b(?:GIR\s?0AA|(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[ABD-HJLNP-UW-Z]{2}))\b",
         address_text, re.I,
     )
     if phone_text.startswith("+44") and uk_postcode:
@@ -172,7 +172,7 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
 
     # +1 is shared by several countries; require a recognised US state + ZIP too.
     state_zip = re.search(
-        r"\\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\\s+\\d{5}(?:-\\d{4})?\\b",
+        r"\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\s+\d{5}(?:-\d{4})?\b",
         address_text, re.I,
     )
     if phone_text.startswith("+1") and state_zip:
