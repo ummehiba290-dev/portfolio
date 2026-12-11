@@ -715,13 +715,13 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
                     "type": "node", "id": 123,
                     "tags": {
                         "name": "Northstar Legal", "office": "lawyer",
-                        "addr:country": "GB", "addr:housenumber": "10",
-                        "addr:street": "High Street", "addr:city": "London",
-                        "addr:postcode": "SW1A 1AA", "website": "https://northstar.example"
+                        "addr:housenumber": "10", "addr:street": "High Street",
+                        "addr:city": "Austin", "addr:postcode": "78701",
+                        "website": "https://northstar.example"
                     }
                 }]}).encode()
         with patch("scraper.safe_urlopen", return_value=FakeResponse()) as mocked_open, \
-             patch("scraper._country_and_subscriber_type_from_site", return_value=("GB", "corporate")), \
+             patch("scraper._country_and_subscriber_type_from_site", return_value=("US", "corporate")), \
              patch("scraper._email_sources_from_site", return_value=[{
                  "email": "contact@northstar.example", "source_url": "https://northstar.example/contact",
                  "source_type": "public_contact_page"
@@ -732,16 +732,16 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         lead = found[0]
         self.assertTrue(lead["country_verified"])
-        self.assertEqual(lead["country_code"], "GB")
+        self.assertEqual(lead["country_code"], "US")
         self.assertIn("10 High Street", lead["public_business_address"])
-        self.assertEqual(lead["country_source"], "openstreetmap_osm_business_address")
+        self.assertEqual(lead["country_source"], "openstreetmap_overpass_country_area_and_business_address")
         self.assertTrue(lead["email_mx_verified"])
         self.assertFalse(lead["mailbox_existence_confirmed"])
         request_url = mocked_open.call_args.args[0].full_url
         decoded = urllib.parse.parse_qs(urllib.parse.urlparse(request_url).query)["data"][0]
-        self.assertIn('["addr:country"~', decoded)
-        self.assertNotIn('[~"addr:country"', decoded)
+        self.assertIn('area["ISO3166-1"="US"][admin_level=2]', decoded)
         self.assertIn('nwr["office"', decoded)
+        self.assertIn('(area.market)', decoded)
 
     def test_osm_discovery_rejects_city_only_address(self):
         class FakeResponse:
@@ -752,8 +752,7 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
                     "type": "node", "id": 124,
                     "tags": {
                         "name": "Incomplete Business", "office": "company",
-                        "addr:country": "US", "addr:city": "Austin",
-                        "website": "https://incomplete.example"
+                        "addr:city": "Austin", "website": "https://incomplete.example"
                     }
                 }]}).encode()
         with patch("scraper.safe_urlopen", return_value=FakeResponse()), \
