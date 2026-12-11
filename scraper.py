@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
+from discovery_fallback import duckduckgo_search_payload
 from country_verification import country_hint_from_domain, country_hint_from_search_query, public_postal_address_from_jsonld, verify_business_country
 
 FREE_EMAIL_DOMAINS = {
@@ -310,8 +311,7 @@ def discover_verified_leads(query: str = "small businesses needing web developme
     """Discover real public business websites through SerpAPI; never returns fabricated/demo leads."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
     if not api_key:
-        print("[LEAD DISCOVERY] SERPAPI_API_KEY missing; no leads fabricated or returned.")
-        return []
+        print("[LEAD DISCOVERY] SERPAPI_API_KEY missing; using keyless DuckDuckGo HTML fallback.")
     try:
         limit = max(1, min(int(limit), 10))
     except (TypeError, ValueError):
@@ -322,14 +322,25 @@ def discover_verified_leads(query: str = "small businesses needing web developme
     for search_query in queries:
         if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
             break
-        params = urllib.parse.urlencode({"engine": "google", "q": search_query, "api_key": api_key, "num": 20})
-        request = urllib.request.Request(f"{SEARCH_ENDPOINT}?{params}", headers={"User-Agent": "UmmehibaLeadResearch/1.0"})
-        try:
-            with safe_urlopen(request, timeout=15) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
-            print(f"[LEAD DISCOVERY ERROR] Search provider request failed ({type(exc).__name__}); request URL and provider response are redacted.")
-            continue
+        payload = {}
+        if api_key:
+            params = urllib.parse.urlencode({"engine": "google", "q": search_query, "api_key": api_key, "num": 20})
+            request = urllib.request.Request(f"{SEARCH_ENDPOINT}?{params}", headers={"User-Agent": "UmmehibaLeadResearch/1.0"})
+            for attempt_no in range(1, 4):
+                try:
+                    with safe_urlopen(request, timeout=15) as response:
+                        payload = json.loads(response.read().decode("utf-8"))
+                    break
+                except Exception as exc:
+                    print(f"[LEAD DISCOVERY ERROR] SerpAPI attempt {attempt_no}/3 failed ({type(exc).__name__}); details redacted.")
+                    if attempt_no < 3:
+                        import time
+                        time.sleep(attempt_no)
+            if not payload.get("organic_results"):
+                print("[LEAD DISCOVERY] SerpAPI unavailable or empty; falling back to keyless DuckDuckGo HTML.")
+                payload = duckduckgo_search_payload(search_query)
+        else:
+            payload = duckduckgo_search_payload(search_query)
         for item in payload.get("organic_results", []):
             if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
                 break
