@@ -705,6 +705,17 @@ class QueueTelemetryRegressionTests(unittest.TestCase):
         self.assertIn("Ready for dispatch after all gates: **2**", hunter)
         self.assertIn("Archived stale/non-target leads this run: **5** (total **8**)", hunter)
 
+class SerpApiRetryRegressionTests(unittest.TestCase):
+    def test_transient_search_timeout_retries_then_returns_real_provider_payload(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return b'{"organic_results": []}'
+        with patch("scraper.safe_urlopen", side_effect=[TimeoutError("temporary"), FakeResponse()]) as mocked, \
+             patch("scraper.time.sleep"):
+            self.assertEqual(discover_verified_leads(query="US local businesses", limit=2), [])
+        self.assertEqual(mocked.call_count, 2)
+
 class OSMDiscoveryRegressionTests(unittest.TestCase):
     def test_overpass_query_uses_valid_country_tag_filter_and_address_requirements(self):
         class FakeResponse:
