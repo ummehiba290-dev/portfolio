@@ -4,6 +4,7 @@ import re
 import urllib.parse
 import urllib.request
 import json
+import time
 from html.parser import HTMLParser
 from typing import List, Dict, Any
 
@@ -324,11 +325,27 @@ def discover_verified_leads(query: str = "small businesses needing web developme
             break
         params = urllib.parse.urlencode({"engine": "google", "q": search_query, "api_key": api_key, "num": 20})
         request = urllib.request.Request(f"{SEARCH_ENDPOINT}?{params}", headers={"User-Agent": "UmmehibaLeadResearch/1.0"})
-        try:
-            with safe_urlopen(request, timeout=15) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
-            print(f"[LEAD DISCOVERY ERROR] Search provider request failed ({type(exc).__name__}); request URL and provider response are redacted.")
+        payload = None
+        for attempt in range(3):
+            try:
+                with safe_urlopen(request, timeout=25) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                break
+            except Exception as exc:
+                status_code = getattr(exc, "code", None)
+                retryable = (
+                    isinstance(exc, (TimeoutError, ConnectionError))
+                    or type(exc).__name__ in {"URLError", "Timeout"}
+                    or status_code in {408, 425, 429, 500, 502, 503, 504}
+                )
+                if retryable and attempt < 2:
+                    delay = attempt + 1
+                    print(f"[LEAD DISCOVERY] Temporary search-provider failure ({type(exc).__name__}); retry {attempt + 1}/2 after {delay}s.")
+                    time.sleep(delay)
+                    continue
+                print(f"[LEAD DISCOVERY ERROR] Search provider request failed ({type(exc).__name__}); request URL and provider response are redacted.")
+                break
+        if payload is None:
             continue
         for item in payload.get("organic_results", []):
             if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
