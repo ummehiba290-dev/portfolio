@@ -1,5 +1,6 @@
 """Fail-closed country and sender-identity checks for commercial outreach."""
 import os
+import re
 
 
 def normalise_country(value: str) -> str:
@@ -50,7 +51,7 @@ def _verified_osm_country(lead: dict) -> str:
         if len(value) != 2:
             return normalise_country(value)
         code = value
-    accepted_sources = ("openstreetmap", "nominatim", "osm", "schema_org_public_business_address", "verified_public_footer_address_phone")
+    accepted_sources = ("openstreetmap", "nominatim", "osm", "schema_org_public_business_address", "verified_public_footer_address_phone", "verified_us_state_zip_phone")
     if not verified or not any(token in source for token in accepted_sources):
         return ""
     return normalise_country(code)
@@ -108,6 +109,29 @@ def _has_verified_public_business_contact(lead: dict) -> bool:
     if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
         return False
     return lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True
+
+
+
+def _is_us_corporate_business(lead: dict) -> bool:
+    """Internal B2B classification; not a legal CAN-SPAM subscriber category."""
+    name = str(lead.get("business_name") or lead.get("legal_name") or "").casefold()
+    category = str(lead.get("business_category") or lead.get("category") or "").casefold()
+    schema = lead.get("schema_org_types") or lead.get("schema_org_type") or ""
+    if isinstance(schema, (list, tuple, set)):
+        schema = " ".join(str(item) for item in schema)
+    schema = str(schema).casefold()
+    legal_entity = re.search(r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc)\b", name)
+    practice = re.search(r"\b(?:dental|dentist|medical|physician|clinic|healthcare|contractor|contracting|roofing|hvac|electric|electrical|plumbing|law firm|attorney|professional practice)\b", name + " " + category)
+    schema_business = any(token in schema for token in ("corporation", "organization", "localbusiness", "professionalservice", "medicalbusiness", "dentist", "lawfirm"))
+    address = str(lead.get("public_business_address") or "")
+    phone = str(lead.get("public_business_phone") or "")
+    digits = re.sub(r"\D", "", phone)
+    us_phone = phone.strip().startswith("+1") or (len(digits) == 11 and digits.startswith("1"))
+    us_state_zip = bool(re.search(r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\s+\d{5}(?:-\d{4})?\b", address, re.I))
+    return bool((legal_entity or practice or schema_business) and us_state_zip and us_phone
+                and lead.get("public_email_evidence") is True
+                and lead.get("email_mx_verified") is True)
+
 
 
 def _has_approved_lia(lead: dict) -> bool:
@@ -176,10 +200,13 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
             return False, "UK documented campaign LIA is not operator-approved or lead role-relevance evidence is missing"
 
     if country == "united states":
-        if str(lead.get("subscriber_type", "")).casefold() != "corporate":
-            return False, "US outreach requires a verified corporate subscriber"
+        # US CAN-SPAM has no separate corporate-subscriber test. Apply an
+        # internal B2B classifier using public business identity/address/phone,
+        # a published company-domain email and MX; MX is not mailbox proof.
+        if not _is_us_corporate_business(lead):
+            return False, "US B2B identity needs a recognized business/practice, public state+ZIP address, +1 phone, public email and verified MX"
         if not postal_address or os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
-            return False, "US CAN-SPAM mailing address must be configured and explicitly verified"
+            return False, "US CAN-SPAM sender mailing address must be configured and explicitly verified"
 
     if country == "france":
         if str(lead.get("subscriber_type", "")).casefold() not in {"corporate", "professional"}:
