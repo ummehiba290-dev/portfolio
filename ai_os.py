@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence
+from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -341,6 +341,38 @@ def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, r
         and str(x.get("domain", "")).strip().lower() == domain)]
 
 
+def archive_stale_non_target_leads(prospect_pool: list, crm_state: dict, checked_at: Optional[str] = None) -> tuple:
+    """Archive known directories and clearly non-approved country-code TLDs."""
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    allowed_tlds = {"us", "uk", "ca", "au", "ae"}
+    archive = crm_state.setdefault("archived_unqualified", [])
+    archived_keys = {(str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower()) for x in archive if isinstance(x, dict)}
+    kept, archived_count, reasons = [], 0, {}
+    for lead in prospect_pool or []:
+        if not isinstance(lead, dict):
+            continue
+        domain = str(lead.get("domain", "")).strip().lower().rstrip(".")
+        email_addr = str(lead.get("email", "")).strip().lower()
+        tld = domain.rsplit(".", 1)[-1] if domain else ""
+        reason = ""
+        if domain and _is_excluded_directory_result(domain, str(lead.get("business_name", "")), str(lead.get("search_snippet", ""))):
+            reason = "Known directory, marketplace, or portal domain"
+        elif len(tld) == 2 and tld.isalpha() and tld not in allowed_tlds:
+            reason = f"Non-approved country-code TLD .{tld}"
+        if not reason:
+            kept.append(lead)
+            continue
+        lead.update({"status":"ARCHIVED_UNQUALIFIED", "qualification_status":"ARCHIVED_UNQUALIFIED", "archived_at":checked_at, "archive_reason":reason, "is_eligible":False, "outreach_ready":False, "dispatch_status":"NOT_DISPATCHABLE", "outreach_readiness_reason":reason})
+        key = (email_addr, domain)
+        if key not in archived_keys:
+            archive.append(lead)
+            archived_keys.add(key)
+        archived_count += 1
+        reasons[reason] = reasons.get(reason, 0) + 1
+        print(f"[CRM ARCHIVE] {domain}: {reason}; removed from active pending queue.")
+    crm_state["archived_unqualified"] = archive
+    return kept, {"archived_this_cycle": archived_count, "archive_reasons": reasons}
+
 def restore_compliance_pending_leads(
     crm_state: dict,
     prospect_pool: list,
@@ -375,9 +407,15 @@ def restore_compliance_pending_leads(
         email_addr = str(archived.get("email", "")).strip().lower()
         domain = str(archived.get("domain", "")).strip().lower()
         key = (email_addr, domain)
+        tld = domain.rsplit(".", 1)[-1] if domain else ""
+        is_permanently_non_target = bool(domain) and (
+            _is_excluded_directory_result(domain, str(archived.get("business_name", "")), str(archived.get("search_snippet", "")))
+            or (len(tld) == 2 and tld.isalpha() and tld not in {"us", "uk", "ca", "au", "ae"})
+        )
         if (
             not email_addr or not domain or key in known
             or email_addr in blocked_emails or domain in blocked_domains
+            or is_permanently_non_target
         ):
             remaining_archive.append(archived)
             continue
@@ -601,29 +639,30 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospect_pool = merge_discovered_prospects(
         prospect_pool, leads_discovered, existing_emails, existing_domains, suppressed
     )
+    prospect_pool, archive_stats = archive_stale_non_target_leads(prospect_pool, crm_state)
     crm_state["prospect_pool"] = prospect_pool
+    if archive_stats["archived_this_cycle"]:
+        print(f"[CRM ARCHIVE] Archived {archive_stats['archived_this_cycle']} stale/non-target lead(s): {archive_stats['archive_reasons']}")
 
-    # If every queued item fails the current compliance gate, spend at most one
-    # remaining verified SerpApi search on a fresh UK/US corporate discovery.
-    # Each returned domain still needs public-address country evidence from the
-    # existing Nominatim verifier; country codes are never inferred from TLDs.
+    # Refill the queue from all five approved markets when no current candidate passes compliance.
     if not queue_has_eligible_compliant_candidate(
         prospect_pool, existing_emails, existing_domains,
         attempted_emails, attempted_domains, suppressed
     ) and search_budget_remaining > 0 and search_key_present:
         fallback_query = (
-            "local small and medium businesses United Kingdom official company website "
-            "or United States official company website professional services software automation "
-            "-directory -marketplace -portal"
+            "local small and medium businesses official company websites in the United States "
+            "or United Kingdom or Canada or Australia or United Arab Emirates; professional services, "
+            "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
         )
-        fresh_targets = discover_verified_leads(query=fallback_query, limit=8)
+        fresh_targets = discover_verified_leads(query=fallback_query, limit=10)
         fresh_targets = [
             lead for lead in fresh_targets
             if lead.get("country_verified") is True
-            and str(lead.get("country_code", "")).upper() in {"GB", "US"}
+            and str(lead.get("country_code", "")).upper() in {"US", "GB", "CA", "AU", "AE"}
             and str(lead.get("subscriber_type", "")).casefold() == "corporate"
             and (str(lead.get("email", "")).strip().lower(),
                  str(lead.get("domain", "")).strip().lower()) not in archived_keys
+            and not _is_excluded_directory_result(str(lead.get("domain", "")), str(lead.get("business_name", "")), str(lead.get("search_snippet", "")))
         ]
         leads_discovered.extend(fresh_targets)
         prospect_pool = merge_discovered_prospects(
@@ -634,7 +673,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         search_budget_remaining -= 1
         reported_serpapi_usage += 1
         crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
-        print(f"[FRESH DISCOVERY] UK/US verified corporate prospects added: {len(fresh_targets)}.")
+        print(f"[FRESH DISCOVERY] Approved-market Nominatim-verified corporate prospects added: {len(fresh_targets)}.")
 
     # Revisit technically qualified MX + public-email prospects every cycle.
     # Bound address lookups to respect Nominatim's public-service rate limits.
@@ -654,8 +693,18 @@ def run_agency_cycle() -> Dict[str, Any]:
             )
     prospect_pool.sort(key=lambda item: (
         0 if isinstance(item, dict) and item.get("qualification_status") == "QUALIFIED" else 1,
+        0 if isinstance(item, dict) and item.get("country_verified") is True else 1,
         str(item.get("crm_queued_at", "")) if isinstance(item, dict) else "",
     ))
+    # Rotate the bounded Nominatim refresh window so transient failures do not pin the same records.
+    if prospect_pool:
+        try:
+            refresh_cursor = int(crm_state.get("country_refresh_cursor", 0)) % len(prospect_pool)
+        except (TypeError, ValueError):
+            refresh_cursor = 0
+        prospect_pool = prospect_pool[refresh_cursor:] + prospect_pool[:refresh_cursor]
+        crm_state["country_refresh_cursor"] = (refresh_cursor + country_refresh_cap) % len(prospect_pool)
+        crm_state["prospect_pool"] = prospect_pool
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
@@ -852,10 +901,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["active_pipeline_value"] = sum(float(lead.get("quoted_amount", 0) or 0) for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
     metrics["leads_discovered_this_cycle"] = len(newly_discovered_domains)
     metrics["pending_prospects_for_review"] = len(prospect_pool)
-    metrics["pending_compliance_review"] = sum(
-        1 for item in prospect_pool
-        if isinstance(item, dict) and item.get("status") == "PENDING_COMPLIANCE_REVIEW"
-    )
+    metrics["pending_compliance_review"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "PENDING_COMPLIANCE_REVIEW")
+    metrics["ready_for_dispatch"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "READY_FOR_DISPATCH" and item.get("outreach_ready") is True)
+    metrics["archived_unqualified_total"] = sum(1 for item in crm_state.get("archived_unqualified", []) if isinstance(item, dict) and item.get("status") == "ARCHIVED_UNQUALIFIED")
+    metrics["archived_unqualified_this_cycle"] = archive_stats["archived_this_cycle"]
     metrics["platform_opportunities_discovered_this_cycle"] = len(new_platform_opportunities)
     metrics["platform_opportunities_total"] = len(crm_state.get("platform_opportunities", []))
     metrics["serpapi_searches_this_month"] = reported_serpapi_usage
@@ -913,6 +962,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         "email_ramp_opt_out_rate": ramp_status["opt_out_rate"],
         "prospects_reviewed_this_cycle": prospects_reviewed_this_cycle,
         "pending_compliance_review": metrics["pending_compliance_review"],
+        "pending_prospects_for_review": metrics["pending_prospects_for_review"],
+        "ready_for_dispatch": metrics["ready_for_dispatch"],
+        "archived_unqualified_total": metrics["archived_unqualified_total"],
+        "archived_unqualified_this_cycle": metrics["archived_unqualified_this_cycle"],
         "compliance_restored_this_cycle": compliance_restored,
         "compliance_skips_this_cycle": compliance_skips_this_cycle,
         "compliance_skip_reasons": compliance_skip_reasons,

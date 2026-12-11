@@ -663,5 +663,22 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertIn("<smtp-123@example.com>", outreach)
 
 
+class QueueTelemetryRegressionTests(unittest.TestCase):
+    @patch("boardroom._post_discord", return_value=True)
+    def test_live_queue_details_override_public_metrics_for_held_count(self, mocked_post):
+        from boardroom import send_cycle_telemetry
+        send_cycle_telemetry(
+            {"agency_status": "PRODUCTION", "pending_prospects_for_review": 0, "pending_compliance_review": 0},
+            {"pending_prospects_for_review": 19, "pending_compliance_review": 7,
+             "ready_for_dispatch": 2, "archived_unqualified_this_cycle": 5,
+             "archived_unqualified_total": 8},
+            webhook_url="https://discord.example/webhook",
+        )
+        hunter = next(field["value"] for field in mocked_post.call_args.args[1]["embeds"][0]["fields"] if field["name"] == "🔍 Hunter Agent")
+        self.assertIn("Pending prospects preserved in encrypted CRM: **19**", hunter)
+        self.assertIn("Held for compliance review (not discarded): **7**", hunter)
+        self.assertIn("Ready for dispatch after all gates: **2**", hunter)
+        self.assertIn("Archived stale/non-target leads this run: **5** (total **8**)", hunter)
+
 if __name__ == "__main__":
     unittest.main()
