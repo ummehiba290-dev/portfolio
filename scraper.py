@@ -373,14 +373,7 @@ def discover_verified_leads(
             html_contact = _public_contact_evidence_from_site(base_url)
             public_address = structured_address or html_contact.get("address", "")
             country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
-            # Fill internal B2B type only when a US business/practice name is
-            # corroborated by its published address and phone; this is not
-            # inferred from the email domain or an LLC-like name alone.
-            if (country_evidence.get("country") == "US" and not subscriber_type
-                    and public_address and html_contact.get("phone")
-                    and _looks_like_us_commercial_entity(item.get("title", ""), item.get("category", ""))):
-                subscriber_type = "corporate"
-            # Plain HTML footer/contact addresses must be verified by Nominatim.
+            # Plain HTML footer/contact addresses must be verified by public evidence.
             country_evidence = verify_business_country(
                 domain, public_address,
                 structured_country=country if structured_address else "",
@@ -392,6 +385,12 @@ def discover_verified_leads(
                 "country_tld_hint_only": bool(country_hint_from_domain(domain)),
                 "country_evidence": {},
             }
+            # Fill internal B2B type only when US public location evidence and
+            # a published phone corroborate a recognizable commercial practice.
+            if (country_evidence.get("country") == "US" and not subscriber_type
+                    and public_address and html_contact.get("phone")
+                    and _looks_like_us_commercial_entity(item.get("title", ""), item.get("category", ""))):
+                subscriber_type = "corporate"
             for email_source in _email_sources_from_site(base_url):
                 address = email_source["email"]
                 if (address in seen_emails
