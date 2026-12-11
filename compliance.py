@@ -147,12 +147,12 @@ def _normalise_us_phone(phone: str) -> bool:
     return bool(len(national) == 10 and national[0] in "23456789" and national[3] in "23456789")
 
 def _normalise_us_business_fields(lead: dict) -> tuple[str, str]:
-    name = next((str(lead.get(k) or "").strip() for k in
-                 ("business_name", "source_title", "legal_name", "domain")
-                 if str(lead.get(k) or "").strip()), "")
-    category = next((str(lead.get(k) or "").strip() for k in
-                     ("business_category", "subscriber_type", "category")
-                     if str(lead.get(k) or "").strip()), "")
+    name = " ".join(str(lead.get(k) or "").strip() for k in
+                     ("business_name", "source_title", "legal_name", "domain")
+                     if str(lead.get(k) or "").strip())
+    category = " ".join(str(lead.get(k) or "").strip() for k in
+                         ("business_category", "subscriber_type", "category")
+                         if str(lead.get(k) or "").strip())
     return name.casefold(), category.casefold()
 
 def _is_us_corporate_business(lead: dict) -> bool:
