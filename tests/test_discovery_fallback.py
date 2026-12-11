@@ -97,7 +97,7 @@ class NominatimPoiRegressionTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def read(self, *args): return b"[]"
-        with patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "0"}), \\
+        with patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "0"}), \
              patch("scraper.safe_urlopen", return_value=Response()) as mocked:
             self.assertEqual(discover_osm_b2b_leads(limit=2), [])
         request = mocked.call_args.args[0]
