@@ -14,7 +14,7 @@ from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
-from pipeline_watchdog import discover_with_fallback, summarize_repairs
+from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
 
 
 class IntentResult(str):
@@ -708,20 +708,41 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    # Supervisor wraps both discovery providers. A zero-result or exception
-    # triggers keyless DDG in the same cycle; downstream evidence/compliance gates
-    # remain unchanged and no search result is itself dispatch authorization.
-    leads_discovered = discover_with_fallback(
-        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=lead_search_use_serpapi)
-        if run_lead_search and queries else [],
-        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=False)
-        if run_lead_search and queries else [],
-        supervisor_events, "Hunter/SerpAPI"
-    )
+    # Bounded same-run recovery rotates across all five approved markets. Only
+    # country-verified corporate records passing the existing compliance gate count.
+    recovery_queries = [
+        "local small and medium businesses United States official company website web development digital transformation -directory -marketplace -portal",
+        "local small and medium businesses United Kingdom official company website web development digital transformation -directory -marketplace -portal",
+        "local small and medium businesses Canada official company website web development digital transformation -directory -marketplace -portal",
+        "local small and medium businesses Australia official company website web development digital transformation -directory -marketplace -portal",
+        "local small and medium businesses United Arab Emirates official company website web development digital transformation -directory -marketplace -portal",
+    ]
+    try:
+        recovery_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(recovery_queries)
+    except (TypeError, ValueError):
+        recovery_cursor = 0
+    rotated_queries = [recovery_queries[(recovery_cursor + offset) % len(recovery_queries)] for offset in range(len(recovery_queries))]
+    def _passes_discovery_compliance(lead):
+        return (
+            lead.get("country_verified") is True
+            and str(lead.get("country_code") or lead.get("country") or "").upper() in {"US", "GB", "CA", "AU", "AE"}
+            and str(lead.get("subscriber_type", "")).casefold() == "corporate"
+            and check_outreach_compliance(lead)[0]
+        )
+    def _discover_query(query):
+        return discover_with_fallback(
+            lambda: discover_verified_leads(query=query, limit=8, use_serpapi=lead_search_use_serpapi),
+            lambda: discover_verified_leads(query=query, limit=8, use_serpapi=False),
+            supervisor_events, "Hunter"
+        )
+    leads_discovered = recover_until_compliant(
+        rotated_queries, _discover_query, _passes_discovery_compliance,
+        target=2, max_queries=5, events=supervisor_events, label="Hunter recovery"
+    ) if run_lead_search else []
+    crm_state["lead_search_cursor"] = (recovery_cursor + 3) % len(recovery_queries)
     osm_discoveries = discover_with_fallback(
-        lambda: discover_osm_b2b_leads(limit=10),
-        lambda: discover_verified_leads(query=queries, limit=10, use_serpapi=False) if queries else [],
-        supervisor_events, "OSM"
+        lambda: discover_osm_b2b_leads(limit=10), lambda: [],
+        supervisor_events, "Nominatim"
     )
     leads_discovered.extend(osm_discoveries)
     # Add every newly discovered contact to the encrypted pending queue once.
