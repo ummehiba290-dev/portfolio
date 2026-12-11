@@ -693,8 +693,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["lead_search_cursor"] = (search_cursor + 3) % len(query_catalog)
         print(f"[HUNTER DISCOVERY] Every-run search enabled; 3 approved-market queries: {', '.join(['US','GB','CA','AU','AE'][(search_cursor + offset) % 5] for offset in range(3))}.")
     try:
-        # Permit at most two first-contact attempts per cycle; the rolling reputation cap remains the global 24-hour ceiling.
-        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "2")), 2))
+        # Permit up to six first-contact attempts per cycle, while the independent
+        # rolling sender-reputation cap (normally 15/24h, lower when quality degrades)
+        # remains the hard global ceiling. Never force-fill the cycle.
+        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "6")), 6))
     except ValueError:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
@@ -735,11 +737,31 @@ def run_agency_cycle() -> Dict[str, Any]:
             and check_outreach_compliance(lead)[0]
         )
     def _discover_query(query):
-        return discover_with_fallback(
+        batch = discover_with_fallback(
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=lead_search_use_serpapi),
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=False),
             supervisor_events, "Hunter"
         )
+        # Explain why search results do not become dispatch-ready, without
+        # logging prospect email addresses or weakening any compliance gate.
+        reasons = {}
+        for candidate in batch:
+            if not isinstance(candidate, dict):
+                continue
+            if candidate.get("country_verified") is not True:
+                reason = "country_unverified"
+            elif str(candidate.get("subscriber_type", "")).casefold() != "corporate":
+                reason = "subscriber_not_verified_corporate"
+            else:
+                passed, reason_text = check_outreach_compliance(candidate)
+                reason = "compliance_passed" if passed else str(reason_text or "compliance_blocked").replace(" ", "_")[:90]
+            reasons[reason] = reasons.get(reason, 0) + 1
+        if batch:
+            summary = ", ".join(f"{key}={value}" for key, value in sorted(reasons.items()))
+            supervisor_events.append(f"Hunter evidence diagnostics: {len(batch)} contact record(s); {summary}.")
+        else:
+            supervisor_events.append("Hunter evidence diagnostics: provider returned no contact records with public same-domain email plus valid MX.")
+        return batch
     leads_discovered = recover_until_compliant(
         rotated_queries, _discover_query, _passes_discovery_compliance,
         target=2, max_queries=5, events=supervisor_events, label="Hunter recovery"
