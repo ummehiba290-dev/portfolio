@@ -747,7 +747,6 @@ def run_agency_cycle() -> Dict[str, Any]:
         return (
             lead.get("country_verified") is True
             and str(lead.get("country_code") or lead.get("country") or "").upper() == "US"
-            and str(lead.get("subscriber_type", "")).casefold() == "corporate"
             and check_outreach_compliance(lead)[0]
         )
     def _discover_query(query):
@@ -764,8 +763,6 @@ def run_agency_cycle() -> Dict[str, Any]:
                 continue
             if candidate.get("country_verified") is not True:
                 reason = "country_unverified"
-            elif str(candidate.get("subscriber_type", "")).casefold() != "corporate":
-                reason = "subscriber_not_verified_corporate"
             else:
                 passed, reason_text = check_outreach_compliance(candidate)
                 reason = "compliance_passed" if passed else str(reason_text or "compliance_blocked").replace(" ", "_")[:90]
@@ -834,7 +831,11 @@ def run_agency_cycle() -> Dict[str, Any]:
             lead for lead in fresh_targets
             if lead.get("country_verified") is True
             and str(lead.get("country_code", "")).upper() in {"US", "GB", "CA", "AU", "AE"}
-            and str(lead.get("subscriber_type", "")).casefold() == "corporate"
+            and (
+                (str(lead.get("country_code", "")).upper() == "US" and check_outreach_compliance(lead)[0])
+                or (str(lead.get("country_code", "")).upper() != "US"
+                    and str(lead.get("subscriber_type", "")).casefold() == "corporate")
+            )
             and (str(lead.get("email", "")).strip().lower(),
                  str(lead.get("domain", "")).strip().lower()) not in archived_keys
             and not _is_excluded_directory_result(str(lead.get("domain", "")), str(lead.get("business_name", "")), str(lead.get("search_snippet", "")))
