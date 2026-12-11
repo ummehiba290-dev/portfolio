@@ -416,6 +416,105 @@ def discover_verified_leads(query: str = "small businesses needing web developme
     return results[:limit]
 
 
+def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
+    """Discover OSM-tagged businesses; independently verify website-published email and MX.
+
+    OSM country/address tags are provenance-bearing location evidence, not consent,
+    mailbox-existence, subscriber-type, or outreach approval.
+    """
+    try:
+        limit = max(1, min(int(limit), 20))
+    except (TypeError, ValueError):
+        limit = 10
+    endpoint = os.getenv("OSM_OVERPASS_ENDPOINT", "https://overpass-api.de/api/interpreter").strip()
+    country_codes = ("US", "GB", "CA", "AU", "AE")
+    clauses = []
+    for code in country_codes:
+        clauses.extend([
+            f'node["office"]["addr:country"~"^{code}$",i](area.country);',
+        ])
+    # Query tagged professional-service businesses within the five approved markets.
+    query = '[out:json][timeout:25];(node["office"~"company|lawyer|estate_agent|it"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];way["office"~"company|lawyer|estate_agent|it"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];node["healthcare"~"clinic|doctor|dentist"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];way["healthcare"~"clinic|doctor|dentist"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];);out center tags;'
+    request = urllib.request.Request(
+        endpoint + "?" + urllib.parse.urlencode({"data": query}),
+        headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"},
+    )
+    try:
+        with safe_urlopen(request, timeout=35) as response:
+            payload = json.loads(response.read(3_000_000).decode("utf-8", errors="ignore"))
+    except Exception as exc:
+        print(f"[OSM DISCOVERY] Overpass request unavailable ({type(exc).__name__}); no leads fabricated.")
+        return []
+    results, seen_domains, seen_emails = [], set(), set()
+    for element in payload.get("elements", []):
+        if len(results) >= limit:
+            break
+        tags = element.get("tags") if isinstance(element.get("tags"), dict) else {}
+        code = str(tags.get("addr:country", "")).strip().upper()
+        if code not in country_codes:
+            continue
+        street = " ".join(x for x in (str(tags.get("addr:housenumber", "")).strip(), str(tags.get("addr:street", "")).strip()) if x)
+        locality = ", ".join(x for x in (str(tags.get("addr:city", "")).strip(), str(tags.get("addr:state", "")).strip(), str(tags.get("addr:postcode", "")).strip()) if x)
+        address = ", ".join(x for x in (street, locality, code) if x)
+        website = str(tags.get("website") or tags.get("contact:website") or "").strip()
+        domain = extract_actual_domain(website)
+        if not address or not website or not domain or domain in seen_domains or _is_excluded_directory_result(domain, str(tags.get("name", "")), ""):
+            continue
+        seen_domains.add(domain)
+        base_url = website if website.startswith(("http://", "https://")) else "https://" + website
+        try:
+            parsed = urllib.parse.urlparse(base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                continue
+        except Exception:
+            continue
+        _structured_country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+        evidence = {
+            "country": code, "country_name": {
+                "US":"United States","GB":"United Kingdom","CA":"Canada",
+                "AU":"Australia","AE":"United Arab Emirates"
+            }[code],
+            "source": "openstreetmap_osm_business_address",
+            "verified_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+            "osm_type": str(element.get("type", "")),
+            "osm_id": str(element.get("id", "")),
+            "public_address": address[:500],
+        }
+        for email_source in _email_sources_from_site(base_url):
+            email_addr = email_source["email"]
+            if (email_addr in seen_emails or not is_business_email_for_domain(email_addr, domain)
+                    or not is_valid_email_and_mx(email_addr, check_dns=True)):
+                continue
+            seen_emails.add(email_addr)
+            results.append({
+                "business_name": str(tags.get("name") or domain)[:120],
+                "domain": domain, "email": email_addr,
+                "source_url": base_url, "source_title": str(tags.get("name") or domain),
+                "email_source_url": email_source["source_url"],
+                "email_source_type": email_source["source_type"],
+                "public_email_evidence": True,
+                "public_contact_page_evidence": email_source["source_type"] == "public_contact_page",
+                "email_mx_verified": True,
+                "email_verification_method": "syntax_and_dns_mx",
+                "mailbox_existence_confirmed": False,
+                "contact_role_relevance": bool(email_source["source_type"] == "public_contact_page" and _is_role_relevant_business_mailbox(email_addr)),
+                "country": code, "country_code": code, "country_name": evidence["country_name"],
+                "country_verified": True, "country_source": "openstreetmap_osm_business_address",
+                "country_evidence": evidence, "country_tld_hint": country_hint_from_domain(domain),
+                "country_tld_hint_only": False, "structured_country": code,
+                "public_business_address": address[:500],
+                "public_business_address_source_url": "https://www.openstreetmap.org/" + str(element.get("type", "node")) + "/" + str(element.get("id", "")),
+                "subscriber_type": subscriber_type,
+                "consent_evidence": {},
+                "contact_source_evidence": "PUBLIC_WEBSITE_CONTACT" if email_source["source_type"] == "public_contact_page" else "PUBLIC_WEBSITE",
+                "discovery_source": "openstreetmap_overpass",
+                "is_verified_b2b": bool(subscriber_type == "corporate" and email_source["source_type"] == "public_contact_page"),
+            })
+            break
+    print(f"[OSM DISCOVERY] Website-published MX-verified contacts found: {len(results)}.")
+    return results[:limit]
+
+
 class LeadScraper:
     @staticmethod
     def discover_verified_leads(query: str = "small businesses needing web development", limit: int = 10):
@@ -456,6 +555,7 @@ def refresh_public_country_evidence(
             "country_source": "", "country_tld_hint": hint,
             "country_tld_hint_only": bool(hint),
             "country_evidence": {},
+            "verification_outcome": "no_public_address",
             "public_business_address": "",
             "public_business_phone": html_contact.get("phone", ""),
             "public_business_address_source_url": html_contact.get("source_url", ""),

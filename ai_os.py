@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result
+from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -181,6 +181,21 @@ def _country_gate_reason(lead: dict, verified_country: str) -> str:
     if verified_country not in {"US", "GB", "CA", "AU", "AE"}:
         return "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
     return ""
+
+def record_country_verification_attempt(lead: dict, outcome: str, checked_at: Optional[str] = None) -> bool:
+    """Count only completed negative checks; transient failures never consume the two-attempt TTL."""
+    if not isinstance(lead, dict) or outcome not in {"definitive_failure", "no_public_address"}:
+        if isinstance(lead, dict) and outcome == "transient_error":
+            lead["country_verification_last_outcome"] = "transient_error"
+            lead["country_verification_last_transient_at"] = checked_at or datetime.now(timezone.utc).isoformat()
+        return False
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    attempts = max(0, int(lead.get("country_verification_attempts", 0) or 0)) + 1
+    lead["country_verification_attempts"] = attempts
+    lead["country_verification_last_attempt_at"] = checked_at
+    lead["country_verification_last_outcome"] = outcome
+    return attempts >= 2
+
 
 def _is_country_verification_failure(reason: str) -> bool:
     text = str(reason or "").casefold()
@@ -456,6 +471,7 @@ def restore_compliance_pending_leads(
             not email_addr or not domain or key in known
             or email_addr in blocked_emails or domain in blocked_domains
             or is_permanently_non_target
+            or archived.get("country_verification_expired") is True
         ):
             remaining_archive.append(archived)
             continue
@@ -660,6 +676,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
     leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
+    # OSM Overpass provides a separate, low-volume discovery source; every contact
+    # is still required to have an official-site-published business email + DNS MX.
+    osm_discoveries = discover_osm_b2b_leads(limit=10)
+    leads_discovered.extend(osm_discoveries)
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
     prospect_pool, compliance_restored = restore_compliance_pending_leads(
@@ -776,6 +796,17 @@ def run_agency_cycle() -> Dict[str, Any]:
                 )
                 country_refreshes_this_cycle += 1
                 _apply_country_refresh_result(lead, refreshed_country)
+                verification_outcome = str(refreshed_country.get("verification_outcome", ""))
+                if record_country_verification_attempt(lead, verification_outcome):
+                    prospect_pool = archive_unqualified_lead(
+                        lead, prospect_pool, crm_state,
+                        "Country verification failed after 2 definitive attempts; archived by verification TTL."
+                    )
+                    lead["country_verification_expired"] = True
+                    lead["qualification_status"] = "ARCHIVED_UNQUALIFIED"
+                    print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
+                    crm_state["prospect_pool"] = prospect_pool
+                    continue
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
         verified_country = {
             "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
