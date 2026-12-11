@@ -529,10 +529,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     inbound_stats = process_inbound_replies(commander, crm_state)
     print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
 
-    # SerpApi has a bounded monthly allowance. Reserve a margin for the no-send
-    # preflight and manual checks; default to 240 searches/month (below the public
-    # 250-search free allowance). One lead query runs every other cycle; one
-    # platform query runs on the first cycle, then every sixth cycle.
+    # SerpApi has a bounded monthly allowance. Lead discovery runs on every
+    # production cycle; three rotating market queries use SerpApi only when
+    # three credits are available, otherwise they use keyless DuckDuckGo.
     search_key_present = bool(os.getenv("SERPAPI_API_KEY", "").strip())
     month_key = datetime.now(timezone.utc).strftime("%Y-%m")
     monthly_usage = crm_state.setdefault("serpapi_monthly_usage", {})
@@ -559,17 +558,19 @@ def run_agency_cycle() -> Dict[str, Any]:
         search_budget_remaining = 0
         if search_key_present:
             print("[SEARCH BUDGET] SerpApi account quota could not be verified; all search discovery paused safely.")
-    # Search every other cycle even without a paid key. scraper.py falls back
-    # to keyless DuckDuckGo HTML and applies the same evidence verification.
-    run_lead_search = bool(cycle_counter % 2 == 1)
-    if run_lead_search:
-        monthly_used += 1
-        search_budget_remaining -= 1
+    # Hunter discovery must run on every production cycle. Reserve three
+    # SerpApi credits only when verified quota is available; otherwise the
+    # scraper executes the same three queries through keyless DuckDuckGo.
+    run_lead_search = True
+    lead_search_use_serpapi = bool(search_key_present and search_budget_remaining >= 3)
+    if lead_search_use_serpapi:
+        monthly_used += 3
+        search_budget_remaining -= 3
     run_platform_search = bool(search_key_present and search_budget_remaining > 0 and (cycle_counter % 6 == 0 or cycle_counter == 1))
     if run_platform_search:
         monthly_used += 1
         search_budget_remaining -= 1
-    searches_reserved_this_cycle = int(run_lead_search) + int(run_platform_search)
+    searches_reserved_this_cycle = (3 if lead_search_use_serpapi else 0) + int(run_platform_search)
     reported_serpapi_usage = (
         int(account_info.get("this_month_usage", 0) or 0) + searches_reserved_this_cycle
         if account_info else monthly_used
@@ -664,7 +665,6 @@ def run_agency_cycle() -> Dict[str, Any]:
         if isinstance(item, dict) and item.get("domain")
     }
     suppressed = {str(x).strip().lower() for x in crm_state.get("suppression_list", [])}
-    query_override = os.getenv("LEAD_SEARCH_QUERIES", "").strip()
     queries = ""
     if run_lead_search:
         query_catalog = [
@@ -674,27 +674,17 @@ def run_agency_cycle() -> Dict[str, Any]:
             "local small and medium businesses Australia official company website web development digital transformation -directory -marketplace -portal",
             "local small and medium businesses United Arab Emirates official company website web development digital transformation -directory -marketplace -portal",
         ]
-        if query_override:
-            requested = query_override.split("||")[0].strip()
-            from country_verification import country_hint_from_search_query
-            requested_market = country_hint_from_search_query(requested)
-            if requested_market in {"US", "GB", "CA", "AU", "AE"}:
-                queries = f"{requested} local SMB official business website -directory -marketplace -portal"
-            else:
-                print("[HUNTER GEO] Manual query rejected: specify an approved market (US/GB/CA/AU/AE); using approved rotation.")
-                try:
-                    search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
-                except (TypeError, ValueError):
-                    search_cursor = 0
-                queries = query_catalog[search_cursor]
-                crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
-        else:
-            try:
-                search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
-            except (TypeError, ValueError):
-                search_cursor = 0
-            queries = query_catalog[search_cursor]
-            crm_state["lead_search_cursor"] = (search_cursor + 1) % len(query_catalog)
+        try:
+            search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
+        except (TypeError, ValueError):
+            search_cursor = 0
+        selected_queries = [
+            query_catalog[(search_cursor + offset) % len(query_catalog)]
+            for offset in range(3)
+        ]
+        queries = "||".join(selected_queries)
+        crm_state["lead_search_cursor"] = (search_cursor + 3) % len(query_catalog)
+        print(f"[HUNTER DISCOVERY] Every-run search enabled; 3 approved-market queries: {', '.join(['US','GB','CA','AU','AE'][(search_cursor + offset) % 5] for offset in range(3))}.")
     try:
         # Permit at most two first-contact attempts per cycle; the rolling reputation cap remains the global 24-hour ceiling.
         cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "2")), 2))
@@ -716,7 +706,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    leads_discovered = discover_verified_leads(query=queries, limit=10) if run_lead_search and queries else []
+    leads_discovered = discover_verified_leads(
+        query=queries, limit=10, use_serpapi=lead_search_use_serpapi
+    ) if run_lead_search and queries else []
     # OSM Overpass provides a separate, low-volume discovery source; every contact
     # is still required to have an official-site-published business email + DNS MX.
     osm_discoveries = discover_osm_b2b_leads(limit=10)
