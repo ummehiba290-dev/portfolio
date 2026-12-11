@@ -182,6 +182,21 @@ def _country_gate_reason(lead: dict, verified_country: str) -> str:
         return "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
     return ""
 
+def record_country_verification_attempt(lead: dict, outcome: str, checked_at: Optional[str] = None) -> bool:
+    """Count only completed negative checks; transient failures never consume the two-attempt TTL."""
+    if not isinstance(lead, dict) or outcome not in {"definitive_failure", "no_public_address"}:
+        if isinstance(lead, dict) and outcome == "transient_error":
+            lead["country_verification_last_outcome"] = "transient_error"
+            lead["country_verification_last_transient_at"] = checked_at or datetime.now(timezone.utc).isoformat()
+        return False
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    attempts = max(0, int(lead.get("country_verification_attempts", 0) or 0)) + 1
+    lead["country_verification_attempts"] = attempts
+    lead["country_verification_last_attempt_at"] = checked_at
+    lead["country_verification_last_outcome"] = outcome
+    return attempts >= 2
+
+
 def _is_country_verification_failure(reason: str) -> bool:
     text = str(reason or "").casefold()
     return "country lacks verified" in text or "country could not be verified" in text
@@ -781,12 +796,8 @@ def run_agency_cycle() -> Dict[str, Any]:
                 )
                 country_refreshes_this_cycle += 1
                 _apply_country_refresh_result(lead, refreshed_country)
-                if refreshed_country.get("verification_outcome") == "definitive_failure":
-                    attempts = int(lead.get("country_verification_attempts", 0) or 0) + 1
-                    lead["country_verification_attempts"] = attempts
-                    lead["country_verification_last_attempt_at"] = datetime.now(timezone.utc).isoformat()
-                    lead["country_verification_last_outcome"] = "definitive_failure"
-                    if attempts >= 2:
+                verification_outcome = str(refreshed_country.get("verification_outcome", ""))
+                if record_country_verification_attempt(lead, verification_outcome):
                         prospect_pool = archive_unqualified_lead(
                             lead, prospect_pool, crm_state,
                             "Country verification failed after 2 definitive attempts; archived by verification TTL."
@@ -796,9 +807,7 @@ def run_agency_cycle() -> Dict[str, Any]:
                         print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
                         crm_state["prospect_pool"] = prospect_pool
                         continue
-                elif refreshed_country.get("verification_outcome") == "transient_error":
-                    lead["country_verification_last_outcome"] = "transient_error"
-                    lead["country_verification_last_transient_at"] = datetime.now(timezone.utc).isoformat()
+TTL transient block
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
         verified_country = {
             "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
