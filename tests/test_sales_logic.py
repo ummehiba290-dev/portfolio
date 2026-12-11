@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain, merge_discovered_prospects, archive_stale_non_target_leads
+from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain, merge_discovered_prospects, archive_stale_non_target_leads, restore_cycle_archived_prospects
 
 
 class SalesIntentTests(unittest.TestCase):
@@ -81,6 +81,40 @@ class LeadQualificationTests(unittest.TestCase):
         self.assertEqual(len(state["archived_unqualified"]), 3)
         self.assertTrue(all(item["status"] == "ARCHIVED_UNQUALIFIED" for item in state["archived_unqualified"]))
         self.assertTrue(all(item["outreach_ready"] is False for item in state["archived_unqualified"]))
+
+
+    def test_cycle_archived_undispatched_leads_are_restored_pending_not_approved(self):
+        archived = {
+            "email": "news@example.com",
+            "domain": "example.com",
+            "email_mx_verified": True,
+            "public_email_evidence": True,
+            "country_verified": False,
+            "run_cycle_archived": True,
+            "rediscovery_allowed": True,
+            "status": "ARCHIVED_UNQUALIFIED",
+            "outreach_ready": False,
+        }
+        pool, restored = restore_cycle_archived_prospects(
+            {"archived_unqualified": [archived]}, [], set(), set(), set()
+        )
+        self.assertEqual(restored, 1)
+        self.assertEqual(pool[0]["status"], "PENDING_COUNTRY_VERIFICATION")
+        self.assertEqual(pool[0]["qualification_status"], "QUALIFIED")
+        self.assertFalse(pool[0]["is_eligible"])
+        self.assertFalse(pool[0]["outreach_ready"])
+        self.assertNotIn("archived_at", pool[0])
+
+    def test_cycle_archive_restore_respects_suppression_and_attempted_domains(self):
+        archived = {
+            "email": "stop@example.com", "domain": "example.com",
+            "run_cycle_archived": True, "rediscovery_allowed": True,
+        }
+        pool, restored = restore_cycle_archived_prospects(
+            {"archived_unqualified": [archived]}, [], set(), set(), {"stop@example.com"}
+        )
+        self.assertEqual(pool, [])
+        self.assertEqual(restored, 0)
 
 
 class FrontendSecurityTests(unittest.TestCase):
