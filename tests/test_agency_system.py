@@ -706,21 +706,24 @@ class QueueTelemetryRegressionTests(unittest.TestCase):
         self.assertIn("Archived stale/non-target leads this run: **5** (total **8**)", hunter)
 
 class OSMDiscoveryRegressionTests(unittest.TestCase):
-    def test_overpass_query_uses_valid_country_tag_filter_and_address_requirements(self):
+    def test_nominatim_search_api_verifies_public_address_and_website_email(self):
         class FakeResponse:
+            status = 200
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def read(self, *args):
-                return json.dumps({"elements": [{
-                    "type": "node", "id": 123,
-                    "tags": {
-                        "name": "Northstar Legal", "office": "lawyer",
-                        "addr:housenumber": "10", "addr:street": "High Street",
-                        "addr:city": "Austin", "addr:postcode": "78701",
-                        "website": "https://northstar.example"
-                    }
-                }]}).encode()
-        with patch("scraper.safe_urlopen", return_value=FakeResponse()) as mocked_open, \
+                return json.dumps([{
+                    "osm_type": "node", "osm_id": 123,
+                    "name": "Northstar Legal",
+                    "namedetails": {"name": "Northstar Legal"},
+                    "address": {
+                        "house_number": "10", "road": "High Street", "city": "Austin",
+                        "state": "Texas", "postcode": "78701", "country_code": "us"
+                    },
+                    "extratags": {"website": "https://northstar.example"}
+                }]).encode()
+        with patch("scraper.os.getenv", return_value="0"), \
+             patch("scraper.safe_urlopen", return_value=FakeResponse()) as mocked_open, \
              patch("scraper._country_and_subscriber_type_from_site", return_value=("US", "corporate")), \
              patch("scraper._email_sources_from_site", return_value=[{
                  "email": "contact@northstar.example", "source_url": "https://northstar.example/contact",
@@ -734,31 +737,35 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
         self.assertTrue(lead["country_verified"])
         self.assertEqual(lead["country_code"], "US")
         self.assertIn("10 High Street", lead["public_business_address"])
-        self.assertEqual(lead["country_source"], "openstreetmap_overpass_country_area_and_business_address")
+        self.assertEqual(lead["country_source"], "openstreetmap_nominatim_search_api_public_business_address")
         self.assertTrue(lead["email_mx_verified"])
         self.assertFalse(lead["mailbox_existence_confirmed"])
         request_url = mocked_open.call_args.args[0].full_url
-        decoded = urllib.parse.parse_qs(urllib.parse.urlparse(request_url).query)["data"][0]
-        self.assertIn('area["ISO3166-1"="US"][admin_level=2]', decoded)
-        self.assertIn('nwr["office"', decoded)
-        self.assertIn('(area.market)', decoded)
+        params = urllib.parse.parse_qs(urllib.parse.urlparse(request_url).query)
+        self.assertEqual(params["countrycodes"], ["us"])
+        self.assertEqual(params["format"], ["jsonv2"])
+        self.assertNotIn("data", params)
 
-    def test_osm_discovery_rejects_city_only_address(self):
+    def test_nominatim_discovery_rejects_city_only_address(self):
         class FakeResponse:
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def read(self, *args):
-                return json.dumps({"elements": [{
-                    "type": "node", "id": 124,
-                    "tags": {
-                        "name": "Incomplete Business", "office": "company",
-                        "addr:city": "Austin", "website": "https://incomplete.example"
-                    }
-                }]}).encode()
-        with patch("scraper.safe_urlopen", return_value=FakeResponse()), \
+                return json.dumps([{
+                    "osm_type": "node", "osm_id": 124, "name": "Incomplete Business",
+                    "address": {"city": "Austin", "country_code": "us"},
+                    "extratags": {"website": "https://incomplete.example"}
+                }]).encode()
+        with patch("scraper.os.getenv", return_value="0"), \
+             patch("scraper.safe_urlopen", return_value=FakeResponse()), \
              patch("scraper._email_sources_from_site") as email_sources:
             self.assertEqual(discover_osm_b2b_leads(limit=1), [])
             email_sources.assert_not_called()
+
+    def test_nominatim_discovery_fails_closed_on_provider_error(self):
+        with patch("scraper.os.getenv", return_value="0"), \
+             patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")):
+            self.assertEqual(discover_osm_b2b_leads(limit=5), [])
 
 
 if __name__ == "__main__":
