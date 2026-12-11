@@ -8,12 +8,36 @@ from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import _is_country_verification_failure, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from researcher import audit_website
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 
+
+class CountryRefreshEvidenceRegressionTests(unittest.TestCase):
+    def test_verified_footer_country_is_not_downgraded_by_search_hint(self):
+        lead = {"country_search_hint": "US", "country_verified": False, "country_tld_hint": "US"}
+        refreshed = {"country": "US", "country_name": "United States", "country_verified": True,
+                     "country_source": "verified_public_footer_address_phone",
+                     "country_evidence": {"source": "verified_public_footer_address_phone"},
+                     "country_tld_hint": "US", "public_business_address": "Austin, TX 78701",
+                     "public_business_phone": "+1 512 555 0100"}
+        _apply_country_refresh_result(lead, refreshed)
+        self.assertTrue(lead["country_verified"])
+        self.assertEqual(lead["country_code"], "US")
+        self.assertEqual(lead["country_source"], "verified_public_footer_address_phone")
+        self.assertNotIn("market_country_hint", lead)
+
+    def test_search_hint_never_becomes_verified_country(self):
+        lead = {"country_search_hint": "US"}
+        _apply_country_refresh_result(lead, {"country_verified": False, "country_tld_hint": ""})
+        self.assertFalse(lead.get("country_verified", False))
+        self.assertEqual(lead["market_country_hint"], "US")
+
+    def test_unverified_country_has_accurate_hold_reason(self):
+        self.assertIn("unverified", _country_gate_reason({"country_verified": False}, ""))
+        self.assertIn("outside", _country_gate_reason({"country_verified": True}, "IE"))
 
 class TestUmmehibaAgencySystem(unittest.TestCase):
     """Core Functional Verification Suite (6 Tests)"""
