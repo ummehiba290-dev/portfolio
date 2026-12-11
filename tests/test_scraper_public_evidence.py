@@ -43,6 +43,30 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertIn("San Francisco", evidence["address"])
         self.assertTrue(evidence["phone"].startswith("+1"))
 
+    @patch.object(scraper, "_country_and_subscriber_type_from_site", return_value=("United States", "corporate"))
+    @patch.object(scraper, "_public_postal_address_from_site", return_value="")
+    @patch.object(scraper, "_public_contact_evidence_from_site", return_value={
+        "address": "123 Market Street, San Francisco, CA 94105",
+        "phone": "+1 415 555 0134",
+        "source_url": "https://plainbiz.com/contact",
+    })
+    @patch.object(scraper, "verify_business_country", return_value={
+        "country": "US", "country_name": "United States", "country_verified": True,
+        "country_source": "openstreetmap_nominatim_business_address",
+        "country_tld_hint": "", "country_tld_hint_only": False, "country_evidence": {},
+    })
+    def test_refresh_html_address_uses_nominatim_not_structured_country(
+        self, verify, contact, jsonld, metadata
+    ):
+        result = scraper.refresh_public_country_evidence("plainbiz.com")
+        verify.assert_called_once_with(
+            "plainbiz.com",
+            "123 Market Street, San Francisco, CA 94105",
+            structured_country="",
+        )
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["public_business_phone"], "+1 415 555 0134")
+
     def test_excludes_directories_and_portals(self):
         for domain in ("tradeindia.com", "f6s.com", "educba.com", "directory-example.com"):
             with self.subTest(domain=domain):
