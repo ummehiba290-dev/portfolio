@@ -130,6 +130,36 @@ class TestCountryVerification(unittest.TestCase):
         mocked.assert_not_called()
         mocked_sleep.assert_not_called()
 
+
+    @patch.object(cv, "safe_urlopen", side_effect=OSError("Nominatim rate limited"))
+    @patch.object(cv.time, "sleep")
+    def test_verified_footer_us_address_and_phone_fallback(self, _sleep, _osm):
+        result = cv.verify_business_country(
+            "example.com", "123 Main Street, Austin, TX 78701",
+            public_phone="+1 512 555 0100", public_footer=True,
+        )
+        self.assertEqual(result["country"], "US")
+        self.assertTrue(result["country_verified"])
+        self.assertEqual(result["country_source"], "verified_public_footer_address_phone")
+
+    @patch.object(cv, "safe_urlopen", side_effect=OSError("Nominatim rate limited"))
+    @patch.object(cv.time, "sleep")
+    def test_verified_footer_uk_postcode_and_phone_fallback(self, _sleep, _osm):
+        result = cv.verify_business_country(
+            "example.com", "10 High Street, London, SW1A 1AA",
+            public_phone="+44 20 7946 0000", public_footer=True,
+        )
+        self.assertEqual(result["country"], "GB")
+        self.assertTrue(result["country_verified"])
+
+    def test_footer_country_inference_requires_correlated_signals(self):
+        self.assertEqual(cv.infer_country_from_verified_public_footer(
+            "Austin, TX 78701", "+1 512 555 0100"
+        ), ("", ""))
+        self.assertEqual(cv.infer_country_from_verified_public_footer(
+            "London, SW1A 1AA", "+44 20 7946 0000"
+        ), ("GB", "United Kingdom"))
+
     def test_tld_hint_alone_never_becomes_verified_country(self):
         result = cv.verify_business_country("example.co.uk", "", structured_country="")
         self.assertEqual(result["country"], "")
