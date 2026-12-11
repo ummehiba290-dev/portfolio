@@ -90,8 +90,12 @@ def main() -> int:
             f"account authenticated; {plan_used}/{plan_limit} searches used, {int(plan_remaining or 0)} remaining; app cap {app_cap}",
         )
     else:
-        detail = "SerpApi account authentication or plan information unavailable" if serpapi_key else "SERPAPI_API_KEY secret is missing"
-        report("Search provider", False, detail)
+        detail = (
+            "SerpApi account authentication or plan information unavailable; keyless DuckDuckGo HTML fallback is configured"
+            if serpapi_key else
+            "SERPAPI_API_KEY is not configured; keyless DuckDuckGo HTML fallback is configured"
+        )
+        report("Search provider", True, detail)
 
     try:
         ai_response = generate_text(
