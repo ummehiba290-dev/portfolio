@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence
+from scraper import discover_verified_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -340,6 +340,38 @@ def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, r
         str(x.get("email", "")).strip().lower() == email_addr
         and str(x.get("domain", "")).strip().lower() == domain)]
 
+
+def archive_stale_non_target_leads(prospect_pool: list, crm_state: dict, checked_at: Optional[str] = None) -> tuple:
+    """Archive known directories and clearly non-approved country-code TLDs."""
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    allowed_tlds = {"us", "uk", "ca", "au", "ae"}
+    archive = crm_state.setdefault("archived_unqualified", [])
+    archived_keys = {(str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower()) for x in archive if isinstance(x, dict)}
+    kept, archived_count, reasons = [], 0, {}
+    for lead in prospect_pool or []:
+        if not isinstance(lead, dict):
+            continue
+        domain = str(lead.get("domain", "")).strip().lower().rstrip(".")
+        email_addr = str(lead.get("email", "")).strip().lower()
+        tld = domain.rsplit(".", 1)[-1] if domain else ""
+        reason = ""
+        if domain and _is_excluded_directory_result(domain, str(lead.get("business_name", "")), str(lead.get("search_snippet", ""))):
+            reason = "Known directory, marketplace, or portal domain"
+        elif len(tld) == 2 and tld.isalpha() and tld not in allowed_tlds:
+            reason = f"Non-approved country-code TLD .{tld}"
+        if not reason:
+            kept.append(lead)
+            continue
+        lead.update({"status":"ARCHIVED_UNQUALIFIED", "qualification_status":"ARCHIVED_UNQUALIFIED", "archived_at":checked_at, "archive_reason":reason, "is_eligible":False, "outreach_ready":False, "dispatch_status":"NOT_DISPATCHABLE", "outreach_readiness_reason":reason})
+        key = (email_addr, domain)
+        if key not in archived_keys:
+            archive.append(lead)
+            archived_keys.add(key)
+        archived_count += 1
+        reasons[reason] = reasons.get(reason, 0) + 1
+        print(f"[CRM ARCHIVE] {domain}: {reason}; removed from active pending queue.")
+    crm_state["archived_unqualified"] = archive
+    return kept, {"archived_this_cycle": archived_count, "archive_reasons": reasons}
 
 def restore_compliance_pending_leads(
     crm_state: dict,
