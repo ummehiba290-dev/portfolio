@@ -49,3 +49,60 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParserRegressionTests(unittest.TestCase):
+    def test_ddg_lite_result_anchor_is_extracted(self):
+        from discovery_fallback import _Parser
+        parser = _Parser("ddg-lite")
+        parser.feed('<a class="result-link" href="https://example.org">Example Org</a>')
+        self.assertEqual(parser.results[0]["title"], "Example Org")
+
+    def test_bing_nested_h2_anchor_is_extracted(self):
+        from discovery_fallback import _Parser
+        parser = _Parser("bing")
+        parser.feed('<li class="b_algo"><h2><a href="https://example.net">Example Net</a></h2></li>')
+        self.assertEqual(parser.results[0]["link"], "https://example.net")
+
+    def test_bing_tracking_url_is_decoded(self):
+        import base64
+        from discovery_fallback import _Parser
+        encoded = "a1" + base64.urlsafe_b64encode(b"https://example.com/page").decode().rstrip("=")
+        parser = _Parser("bing")
+        parser.feed(f'<h2><a href="https://www.bing.com/ck/a?u={encoded}">Example</a></h2>')
+        self.assertEqual(parser.results[0]["link"], "https://example.com/page")
+
+    def test_provider_rotation_skips_http_202_challenge(self):
+        class Response:
+            def __init__(self, status, body): self.status=status; self.body=body
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return self.body
+        responses = [
+            Response(202, b"<html>challenge</html>"),
+            Response(200, b'<a class="result-link" href="https://example.org">Example</a>'),
+        ]
+        with patch("discovery_fallback.safe_urlopen", side_effect=responses):
+            payload = duckduckgo_search_payload("dentist Austin")
+        self.assertEqual(payload["provider"], "ddg-lite")
+        self.assertEqual(payload["organic_results"][0]["link"], "https://example.org")
+
+
+class NominatimPoiRegressionTests(unittest.TestCase):
+    def test_nominatim_query_uses_poi_category_and_city_without_cookies(self):
+        from urllib.parse import urlparse, parse_qs
+        from scraper import discover_osm_b2b_leads
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return b"[]"
+        with patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "0"}), \
+             patch("scraper.safe_urlopen", return_value=Response()) as mocked:
+            self.assertEqual(discover_osm_b2b_leads(limit=2), [])
+        request = mocked.call_args.args[0]
+        params = parse_qs(urlparse(request.full_url).query)
+        self.assertIn("amenity=dentist", params["q"][0])
+        self.assertIn("Austin", params["q"][0])
+        self.assertEqual(params["countrycodes"], ["us"])
+        self.assertNotIn("Cookie", request.headers)
