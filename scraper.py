@@ -206,8 +206,9 @@ def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
 
 class _ContactTextParser(HTMLParser):
     """Collect visible text from address elements and footer/contact containers."""
-    def __init__(self):
+    def __init__(self, collect_all=False):
         super().__init__(convert_charrefs=True)
+        self.collect_all = collect_all
         self._active = []
         self._depth = 0
         self.parts = []
@@ -224,13 +225,13 @@ class _ContactTextParser(HTMLParser):
         self._depth = max(0, self._depth - 1)
 
     def handle_data(self, data):
-        if self._active and data and data.strip():
+        if (self._active or self.collect_all) and data and data.strip():
             self.parts.append(" ".join(data.split()))
 
 
-def _extract_plain_html_contact_evidence(page: str) -> dict:
+def _extract_plain_html_contact_evidence(page: str, include_body: bool = False) -> dict:
     """Extract a conservative postal-address candidate and public phone from HTML footer/contact text."""
-    parser = _ContactTextParser()
+    parser = _ContactTextParser(collect_all=include_body)
     try:
         parser.feed(str(page or ""))
     except Exception:
@@ -255,7 +256,10 @@ def _public_contact_evidence_from_site(base_url: str) -> dict:
     """Read public contact/footer address and phone from homepage and common contact pages."""
     for url in [base_url, *[urllib.parse.urljoin(base_url, path) for path in ("/contact","/contact-us","/about","/about-us")]]:
         try:
-            evidence = _extract_plain_html_contact_evidence(_fetch_text(url, timeout=5))
+            is_contact_page = urllib.parse.urlparse(url).path.rstrip("/").casefold() in {"/contact", "/contact-us"}
+            evidence = _extract_plain_html_contact_evidence(
+                _fetch_text(url, timeout=5), include_body=is_contact_page
+            )
             if evidence.get("address") or evidence.get("phone"):
                 evidence["source_url"] = url
                 return evidence
