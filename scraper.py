@@ -446,27 +446,24 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
 
     # Use ordinary POI search phrases, not search-engine-style keyword strings.
     # One request per workflow cycle respects the public Nominatim usage policy.
+    # US commercial-service niche rotation. One Nominatim request per workflow
+    # cycle; the independent web-search fallback can query several niches.
     markets = [
-        ("US", "United States", "Austin, Texas", "amenity=dentist"),
-        ("US", "United States", "Dallas, Texas", "amenity=clinic"),
-        ("US", "United States", "Phoenix, Arizona", "office=company"),
-        ("US", "United States", "Denver, Colorado", "office=estate_agent"),
-        ("GB", "United Kingdom", "Manchester, England", "amenity=dentist"),
-        ("GB", "United Kingdom", "Birmingham, England", "amenity=clinic"),
-        ("GB", "United Kingdom", "Leeds, England", "office=company"),
-        ("GB", "United Kingdom", "Bristol, England", "office=estate_agent"),
-        ("CA", "Canada", "Toronto, Ontario", "amenity=dentist"),
-        ("CA", "Canada", "Calgary, Alberta", "amenity=clinic"),
-        ("CA", "Canada", "Ottawa, Ontario", "office=company"),
-        ("CA", "Canada", "Vancouver, British Columbia", "office=estate_agent"),
-        ("AU", "Australia", "Sydney, New South Wales", "amenity=dentist"),
-        ("AU", "Australia", "Melbourne, Victoria", "amenity=clinic"),
-        ("AU", "Australia", "Brisbane, Queensland", "office=company"),
-        ("AU", "Australia", "Perth, Western Australia", "office=estate_agent"),
-        ("AE", "United Arab Emirates", "Dubai", "amenity=dentist"),
-        ("AE", "United Arab Emirates", "Abu Dhabi", "amenity=clinic"),
-        ("AE", "United Arab Emirates", "Sharjah", "office=company"),
-        ("AE", "United Arab Emirates", "Dubai", "office=estate_agent"),
+        ("US", "United States", "Dallas, Texas", "craft=roofer"),
+        ("US", "United States", "Miami, Florida", "amenity=dentist"),
+        ("US", "United States", "Austin, Texas", "office=lawyer"),
+        ("US", "United States", "Phoenix, Arizona", "craft=hvac"),
+        ("US", "United States", "Houston, Texas", "craft=electrician"),
+        ("US", "United States", "Atlanta, Georgia", "craft=plumber"),
+        ("US", "United States", "Tampa, Florida", "amenity=clinic"),
+        ("US", "United States", "Denver, Colorado", "craft=roofer"),
+        ("US", "United States", "Charlotte, North Carolina", "office=lawyer"),
+        ("US", "United States", "Orlando, Florida", "craft=hvac"),
+        ("US", "United States", "Nashville, Tennessee", "amenity=dentist"),
+        ("US", "United States", "San Antonio, Texas", "craft=electrician"),
+        ("US", "United States", "Las Vegas, Nevada", "craft=plumber"),
+        ("US", "United States", "Chicago, Illinois", "office=lawyer"),
+        ("US", "United States", "Seattle, Washington", "craft=hvac"),
     ]
     try:
         run_number = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)

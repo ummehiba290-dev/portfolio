@@ -675,11 +675,18 @@ def run_agency_cycle() -> Dict[str, Any]:
     queries = ""
     if run_lead_search:
         query_catalog = [
-            "local small and medium businesses United States official company website web development digital transformation -directory -marketplace -portal",
-            "local small and medium businesses United Kingdom official company website web development digital transformation -directory -marketplace -portal",
-            "local small and medium businesses Canada official company website web development digital transformation -directory -marketplace -portal",
-            "local small and medium businesses Australia official company website web development digital transformation -directory -marketplace -portal",
-            "local small and medium businesses United Arab Emirates official company website web development digital transformation -directory -marketplace -portal",
+            "commercial roofing contractors Dallas TX official website contact",
+            "dental clinics Miami FL official website contact",
+            "corporate law firms Austin TX official website contact",
+            "commercial HVAC companies Phoenix AZ official website contact",
+            "commercial electrical contractors Houston TX official website contact",
+            "commercial plumbing contractors Atlanta GA official website contact",
+            "commercial roofing contractors Denver CO official website contact",
+            "dental practices Tampa FL official website contact",
+            "business law firms Charlotte NC official website contact",
+            "commercial HVAC contractors Orlando FL official website contact",
+            "commercial electricians San Antonio TX official website contact",
+            "commercial plumbing companies Las Vegas NV official website contact",
         ]
         try:
             search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
@@ -691,7 +698,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         ]
         queries = "||".join(selected_queries)
         crm_state["lead_search_cursor"] = (search_cursor + 3) % len(query_catalog)
-        print(f"[HUNTER DISCOVERY] Every-run search enabled; 3 approved-market queries: {', '.join(['US','GB','CA','AU','AE'][(search_cursor + offset) % 5] for offset in range(3))}.")
+        print(f"[HUNTER DISCOVERY] US commercial niches selected: {', '.join(selected_queries)}.")
     try:
         # Permit up to six first-contact attempts per cycle, while the independent
         # rolling sender-reputation cap (normally 15/24h, lower when quality degrades)
@@ -715,14 +722,21 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    # Bounded same-run recovery rotates across all five approved markets. Only
-    # country-verified corporate records passing the existing compliance gate count.
+    # Bounded same-run recovery rotates through US commercial service niches.
+    # It never loops indefinitely or treats a business address as marketing consent.
     recovery_queries = [
-        "local small and medium businesses United States official company website web development digital transformation -directory -marketplace -portal",
-        "local small and medium businesses United Kingdom official company website web development digital transformation -directory -marketplace -portal",
-        "local small and medium businesses Canada official company website web development digital transformation -directory -marketplace -portal",
-        "local small and medium businesses Australia official company website web development digital transformation -directory -marketplace -portal",
-        "local small and medium businesses United Arab Emirates official company website web development digital transformation -directory -marketplace -portal",
+        "commercial roofing contractors Dallas TX official website contact",
+        "dental clinics Miami FL official website contact",
+        "corporate law firms Austin TX official website contact",
+        "commercial HVAC companies Phoenix AZ official website contact",
+        "commercial electrical contractors Houston TX official website contact",
+        "commercial plumbing contractors Atlanta GA official website contact",
+        "commercial roofing contractors Denver CO official website contact",
+        "dental practices Tampa FL official website contact",
+        "business law firms Charlotte NC official website contact",
+        "commercial HVAC contractors Orlando FL official website contact",
+        "commercial electricians San Antonio TX official website contact",
+        "commercial plumbing companies Las Vegas NV official website contact",
     ]
     try:
         recovery_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(recovery_queries)
@@ -732,7 +746,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     def _passes_discovery_compliance(lead):
         return (
             lead.get("country_verified") is True
-            and str(lead.get("country_code") or lead.get("country") or "").upper() in {"US", "GB", "CA", "AU", "AE"}
+            and str(lead.get("country_code") or lead.get("country") or "").upper() == "US"
             and str(lead.get("subscriber_type", "")).casefold() == "corporate"
             and check_outreach_compliance(lead)[0]
         )
