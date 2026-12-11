@@ -112,10 +112,52 @@ def _has_verified_public_business_contact(lead: dict) -> bool:
 
 
 
+
+US_STATE_NAMES = {
+"alabama":"AL","alaska":"AK","arizona":"AZ","arkansas":"AR","california":"CA","colorado":"CO",
+"connecticut":"CT","delaware":"DE","florida":"FL","georgia":"GA","hawaii":"HI","idaho":"ID",
+"illinois":"IL","indiana":"IN","iowa":"IA","kansas":"KS","kentucky":"KY","louisiana":"LA",
+"maine":"ME","maryland":"MD","massachusetts":"MA","michigan":"MI","minnesota":"MN",
+"mississippi":"MS","missouri":"MO","montana":"MT","nebraska":"NE","nevada":"NV",
+"new hampshire":"NH","new jersey":"NJ","new mexico":"NM","new york":"NY",
+"north carolina":"NC","north dakota":"ND","ohio":"OH","oklahoma":"OK","oregon":"OR",
+"pennsylvania":"PA","rhode island":"RI","south carolina":"SC","south dakota":"SD",
+"tennessee":"TN","texas":"TX","utah":"UT","vermont":"VT","virginia":"VA",
+"washington":"WA","west virginia":"WV","wisconsin":"WI","wyoming":"WY",
+"district of columbia":"DC",
+}
+
+def _normalise_us_state_zip(address: str) -> bool:
+    value = " ".join(str(address or "").replace(",", " ").split())
+    codes = "|".join(US_STATE_NAMES.values())
+    if re.search(r"\b(?:" + codes + r")\s+\d{5}(?:-\d{4})?\b", value, re.I):
+        return True
+    names = "|".join(re.escape(name) for name in sorted(US_STATE_NAMES, key=len, reverse=True))
+    return bool(re.search(r"\b(?:" + names + r")\s+\d{5}(?:-\d{4})?\b", value, re.I))
+
+def _normalise_us_phone(phone: str) -> bool:
+    value = str(phone or "").strip()
+    digits = re.sub(r"\D", "", value)
+    if value.startswith("+1"):
+        national = digits[1:] if len(digits) == 11 else ""
+    elif len(digits) == 11 and digits.startswith("1"):
+        national = digits[1:]
+    else:
+        national = ""
+    return bool(len(national) == 10 and national[0] in "23456789" and national[3] in "23456789")
+
+def _normalise_us_business_fields(lead: dict) -> tuple[str, str]:
+    name = " ".join(str(lead.get(k) or "").strip() for k in
+                     ("business_name", "source_title", "legal_name", "domain")
+                     if str(lead.get(k) or "").strip())
+    category = " ".join(str(lead.get(k) or "").strip() for k in
+                         ("business_category", "subscriber_type", "category")
+                         if str(lead.get(k) or "").strip())
+    return name.casefold(), category.casefold()
+
 def _is_us_corporate_business(lead: dict) -> bool:
     """Internal B2B classification; not a legal CAN-SPAM subscriber category."""
-    name = str(lead.get("business_name") or lead.get("legal_name") or "").casefold()
-    category = str(lead.get("business_category") or lead.get("category") or "").casefold()
+    name, category = _normalise_us_business_fields(lead)
     schema = lead.get("schema_org_types") or lead.get("schema_org_type") or ""
     if isinstance(schema, (list, tuple, set)):
         schema = " ".join(str(item) for item in schema)
@@ -125,9 +167,8 @@ def _is_us_corporate_business(lead: dict) -> bool:
     schema_business = any(token in schema for token in ("corporation", "organization", "localbusiness", "professionalservice", "medicalbusiness", "dentist", "lawfirm"))
     address = str(lead.get("public_business_address") or "")
     phone = str(lead.get("public_business_phone") or "")
-    digits = re.sub(r"\D", "", phone)
-    us_phone = phone.strip().startswith("+1") or (len(digits) == 11 and digits.startswith("1"))
-    us_state_zip = bool(re.search(r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\s+\d{5}(?:-\d{4})?\b", address, re.I))
+    us_phone = _normalise_us_phone(phone)
+    us_state_zip = _normalise_us_state_zip(address)
     return bool((legal_entity or practice or schema_business) and us_state_zip and us_phone
                 and lead.get("public_email_evidence") is True
                 and lead.get("email_mx_verified") is True)

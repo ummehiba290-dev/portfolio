@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from compliance import check_outreach_compliance
+from compliance import check_outreach_compliance, _is_us_corporate_business
 
 
 ADDRESS_ENV = {
@@ -254,6 +254,33 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, reason = check_outreach_compliance(lead)
         self.assertFalse(ok)
         self.assertIn("verified MX", reason)
+
+
+    def test_us_classifier_normalizes_source_title_and_subscriber_type(self):
+        lead = {"source_title":"Tully Legal - Austin","subscriber_type":"Law Firm",
+                "public_business_address":"123 Main Street, Austin, Texas 78701",
+                "public_business_phone":"+1 (512) 555-0100","email":"contact@example.com",
+                "email_mx_verified":True,"public_email_evidence":True}
+        self.assertTrue(_is_us_corporate_business(lead))
+
+    def test_us_classifier_accepts_full_state_names_and_commercial_practices(self):
+        examples = [
+            ("Miami Dental","Dental Practice","10 Main St, Miami, Florida 33101","+1 305 555 0100"),
+            ("Arizona Comfort","HVAC Contractor","20 Oak Ave, Phoenix, Arizona 85001","+1 602 555 0100"),
+            ("Texas Roofers","Roofing Contractor","30 Pine Rd, Dallas, TX 75201","+1 214 555 0100"),
+        ]
+        for name, category, address, phone in examples:
+            self.assertTrue(_is_us_corporate_business({
+                "source_title":name,"category":category,"public_business_address":address,
+                "public_business_phone":phone,"email":"contact@example.com",
+                "email_mx_verified":True,"public_email_evidence":True}), name)
+
+    def test_us_classifier_rejects_invalid_nanp_phone(self):
+        self.assertFalse(_is_us_corporate_business({
+            "source_title":"Tully Legal","category":"Law Firm",
+            "public_business_address":"123 Main Street, Austin, Texas 78701",
+            "public_business_phone":"+1 112 155 0100","email":"contact@example.com",
+            "email_mx_verified":True,"public_email_evidence":True}))
 
 
 if __name__ == "__main__":

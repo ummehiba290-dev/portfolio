@@ -893,9 +893,9 @@ def run_agency_cycle() -> Dict[str, Any]:
             or domain in attempted_domains
         ):
             continue
-        if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
-            print(f"[CYCLE CAP] Safe send cap reached ({cycle_cap}); remaining candidates stay queued.")
-            break
+        # Review every eligible CRM candidate in this cycle before applying the
+        # dispatch cap. This lets previously held leads be re-evaluated even when
+        # the top candidates already fill the live-send allowance.
         prospects_reviewed_this_cycle += 1
         if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
             lead["qualification_status"] = "QUALIFIED"
@@ -988,6 +988,12 @@ def run_agency_cycle() -> Dict[str, Any]:
         lead["dispatch_status"] = "READY_FOR_DISPATCH"
         lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
         lead["outreach_readiness_reason"] = "Verified country evidence, compliance, website, and personalized-draft checks passed"
+        if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
+            # Keep the fully qualified lead ready for a later cycle; never exceed
+            # the per-run cap, and continue re-evaluating the remaining CRM queue.
+            lead["dispatch_status"] = "READY_FOR_DISPATCH"
+            print(f"[CYCLE CAP] {domain} passed all gates and remains READY_FOR_DISPATCH; send cap {cycle_cap} reached.")
+            continue
         attempt = None
         if not commander.audit_mode:
             attempt = {
