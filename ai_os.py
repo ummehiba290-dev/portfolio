@@ -142,6 +142,46 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
     }
 
 
+def _apply_country_refresh_result(lead: dict, refreshed_country: dict) -> None:
+    """Merge fresh public evidence without weaker hints erasing verification."""
+    if not isinstance(lead, dict) or not isinstance(refreshed_country, dict):
+        return
+    for key in ("public_business_address", "public_business_phone", "public_business_address_source_url", "structured_country"):
+        if refreshed_country.get(key):
+            lead[key] = refreshed_country[key]
+    if refreshed_country.get("country_verified") is True:
+        lead.update({
+            "country": refreshed_country.get("country", ""),
+            "country_code": refreshed_country.get("country", ""),
+            "country_name": refreshed_country.get("country_name", ""),
+            "country_verified": True,
+            "country_source": refreshed_country.get("country_source", ""),
+            "country_evidence": refreshed_country.get("country_evidence", {}),
+            "country_tld_hint": refreshed_country.get("country_tld_hint", lead.get("country_tld_hint", "")),
+            "country_tld_hint_only": False,
+        })
+        lead.pop("market_country_hint", None)
+        lead.pop("market_country_hint_source", None)
+        lead.pop("country_inference_source", None)
+        return
+    if lead.get("country_verified") is True:
+        return
+    inferred_hint = str(lead.get("country_search_hint") or "").strip().upper() or str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "").strip().upper()
+    if inferred_hint in {"US", "GB", "CA", "AU", "AE"}:
+        lead["market_country_hint"] = inferred_hint
+        lead["market_country_hint_source"] = "active_search_query" if lead.get("country_search_hint") else "ccTLD"
+        lead["country_inference_source"] = lead["market_country_hint_source"]
+        lead["country_tld_hint"] = str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "")
+        lead["country_tld_hint_only"] = True
+
+
+def _country_gate_reason(lead: dict, verified_country: str) -> str:
+    if lead.get("country_verified") is not True:
+        return "business country remains unverified after public address/phone and Nominatim checks"
+    if verified_country not in {"US", "GB", "CA", "AU", "AE"}:
+        return "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
+    return ""
+
 def _is_country_verification_failure(reason: str) -> bool:
     text = str(reason or "").casefold()
     return "country lacks verified" in text or "country could not be verified" in text
@@ -735,41 +775,7 @@ def run_agency_cycle() -> Dict[str, Any]:
                     lead.get("structured_country", ""),
                 )
                 country_refreshes_this_cycle += 1
-                if refreshed_country.get("public_business_address"):
-                    lead["public_business_address"] = refreshed_country["public_business_address"]
-                if refreshed_country.get("public_business_phone"):
-                    lead["public_business_phone"] = refreshed_country["public_business_phone"]
-                if refreshed_country.get("public_business_address_source_url"):
-                    lead["public_business_address_source_url"] = refreshed_country["public_business_address_source_url"]
-                if refreshed_country.get("structured_country"):
-                    lead["structured_country"] = refreshed_country["structured_country"]
-                if refreshed_country.get("country_verified"):
-                    lead.update({
-                        "country": refreshed_country["country"],
-                        "country_code": refreshed_country["country"],
-                        "country_name": refreshed_country["country_name"],
-                        "country_verified": True,
-                        "country_source": refreshed_country["country_source"],
-                        "country_evidence": refreshed_country.get("country_evidence", {}),
-                        "country_tld_hint": refreshed_country.get("country_tld_hint", lead.get("country_tld_hint", "")),
-                        "country_tld_hint_only": False,
-                    })
-                # Persist market hints for CRM visibility and future review. A search/TLD
-                # hint is NOT verified recipient location and must never satisfy compliance.
-                inferred_hint = (
-                    str(lead.get("country_search_hint") or "").strip().upper()
-                    or str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "").strip().upper()
-                )
-                if inferred_hint in {"US", "GB", "CA", "AU", "AE"}:
-                    lead["market_country_hint"] = inferred_hint
-                    lead["market_country_hint_source"] = (
-                        "active_search_query" if lead.get("country_search_hint") else "ccTLD"
-                    )
-                    lead["country_inference_source"] = lead["market_country_hint_source"]
-                    lead["country_tld_hint"] = str(refreshed_country.get("country_tld_hint") or lead.get("country_tld_hint") or "")
-                    lead["country_tld_hint_only"] = True
-                    lead["country_verified"] = False
-                    print(f"[COUNTRY HINT] CRM tagged {inferred_hint} from {lead['market_country_hint_source']}; verification/compliance still required.")
+                _apply_country_refresh_result(lead, refreshed_country)
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
         verified_country = {
             "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
@@ -777,8 +783,9 @@ def run_agency_cycle() -> Dict[str, Any]:
             "CANADA": "CA", "AUSTRALIA": "AU",
             "UNITED ARAB EMIRATES": "AE", "UAE": "AE",
         }.get(verified_country, verified_country)
-        if verified_country not in {"US", "GB", "CA", "AU", "AE"}:
-            compliant, compliance_reason = False, "verified recipient country is outside the approved Hunter markets (US/GB/CA/AU/AE)"
+        country_gate_reason = _country_gate_reason(lead, verified_country)
+        if country_gate_reason:
+            compliant, compliance_reason = False, country_gate_reason
         else:
             compliant, compliance_reason = check_outreach_compliance(lead)
         checked_at = datetime.now(timezone.utc).isoformat()
