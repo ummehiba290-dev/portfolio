@@ -473,6 +473,7 @@ def restore_compliance_pending_leads(
             or is_permanently_non_target
             or archived.get("country_verification_expired") is True
             or archived.get("queue_reset_archived") is True
+            or archived.get("run_cycle_archived") is True
         ):
             remaining_archive.append(archived)
             continue
@@ -730,7 +731,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         print(f"[CRM QUEUE] Restored {compliance_restored} previously compliance-held lead(s) to pending review.")
     archived_keys = {
         (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower())
-        for x in crm_state.get("archived_unqualified", []) if isinstance(x, dict)
+        for x in crm_state.get("archived_unqualified", [])
+        if isinstance(x, dict) and not x.get("rediscovery_allowed")
     }
     leads_discovered = [x for x in leads_discovered if
         (str(x.get("email", "")).strip().lower(), str(x.get("domain", "")).strip().lower()) not in archived_keys]
@@ -958,6 +960,39 @@ def run_agency_cycle() -> Dict[str, Any]:
             lead["status"] = "DISPATCH_FAILED"
         elif success:
             print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
+
+    # Auto-purge all unsent prospects from the active queue at the end of this
+    # cycle. Preserve the full evidence and reason in the archive, but allow a
+    # future discovery result to re-enter and be re-verified from scratch.
+    purged_this_cycle = 0
+    purge_at = datetime.now(timezone.utc).isoformat()
+    for queued in list(prospect_pool):
+        if not isinstance(queued, dict):
+            continue
+        email_key = str(queued.get("email", "")).strip().lower()
+        domain_key = str(queued.get("domain", "")).strip().lower()
+        queued.update({
+            "status": "ARCHIVED_UNQUALIFIED",
+            "qualification_status": "ARCHIVED_UNQUALIFIED",
+            "archived_at": purge_at,
+            "archive_reason": "Not dispatched in this run; removed from active queue and may be rediscovered for fresh verification.",
+            "run_cycle_archived": True,
+            "rediscovery_allowed": True,
+            "is_eligible": False,
+            "outreach_ready": False,
+            "dispatch_status": "NOT_DISPATCHABLE",
+        })
+        archive = crm_state.setdefault("archived_unqualified", [])
+        if not any(isinstance(item, dict)
+                   and str(item.get("email", "")).strip().lower() == email_key
+                   and str(item.get("domain", "")).strip().lower() == domain_key
+                   and item.get("run_cycle_archived") for item in archive):
+            archive.append(queued)
+        purged_this_cycle += 1
+    prospect_pool = []
+    crm_state["prospect_pool"] = prospect_pool
+    if purged_this_cycle:
+        print(f"[CRM AUTO-PURGE] Removed {purged_this_cycle} undispatched lead(s) from active queue; rediscovery remains enabled.")
 
     metrics = crm_state.setdefault("metrics", {})
     leads = crm_state.get("leads", [])
