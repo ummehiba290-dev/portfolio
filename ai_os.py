@@ -407,9 +407,15 @@ def restore_compliance_pending_leads(
         email_addr = str(archived.get("email", "")).strip().lower()
         domain = str(archived.get("domain", "")).strip().lower()
         key = (email_addr, domain)
+        tld = domain.rsplit(".", 1)[-1] if domain else ""
+        is_permanently_non_target = bool(domain) and (
+            _is_excluded_directory_result(domain, str(archived.get("business_name", "")), str(archived.get("search_snippet", "")))
+            or (len(tld) == 2 and tld.isalpha() and tld not in {"us", "uk", "ca", "au", "ae"})
+        )
         if (
             not email_addr or not domain or key in known
             or email_addr in blocked_emails or domain in blocked_domains
+            or is_permanently_non_target
         ):
             remaining_archive.append(archived)
             continue
