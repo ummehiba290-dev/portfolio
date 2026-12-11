@@ -159,7 +159,7 @@ def _looks_like_us_commercial_entity(name: str, category: str = "", schema_type:
     """Recognise common US legal entities and commercial professional practices."""
     text = " ".join(str(value or "") for value in (name, category, schema_type)).casefold()
     return bool(re.search(
-        r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc|dental|dentist|medical|physician|clinic|healthcare|contractor|contracting|roofing|hvac|electric|electrical|plumbing|law firm|attorney|professionalservice|medicalbusiness|localbusiness)\b",
+        r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc|dental|dentist|medical|physician|clinic|healthcare|contractors?|contracting|roofing|roofer|hvac|electric|electrician|electrical|plumbing|plumber|lawyer|law|law firm|attorney|professionalservice|medicalbusiness|localbusiness)\b",
         text,
     ))
 
@@ -259,9 +259,36 @@ def _extract_plain_html_contact_evidence(page: str, include_body: bool = False) 
     )
     candidate = ""
     match = street_pattern.search(text)
+    state_zip = re.search(
+        r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia)\s+\d{5}(?:-\d{4})?\b",
+        text,
+        re.I,
+    )
     if match:
-        candidate = text[max(0, match.start()-10):match.end()+110]
-    return {"address": candidate[:500] if len(candidate) >= 12 else "", "phone": phone}
+        end = min(
+            len(text),
+            max(match.end() + 110,
+                state_zip.end() if state_zip and state_zip.start() - match.end() < 350 else match.end()),
+        )
+        candidate = text[max(0, match.start()-10):end]
+    elif state_zip:
+        candidate = text[max(0, state_zip.start()-100):min(len(text), state_zip.end()+40)]
+    city = ""
+    state = ""
+    postal_code = ""
+    if state_zip:
+        state_parts = state_zip.group(0).split()
+        state = " ".join(state_parts[:-1]).upper()
+        postal_code = state_parts[-1]
+        prefix = text[max(0, state_zip.start()-100):state_zip.start()].rstrip(" ,")
+        city = prefix.split(",")[-1].strip() if "," in prefix else ""
+    return {
+        "address": candidate[:500] if len(candidate) >= 12 else "",
+        "phone": phone,
+        "city": city[:100],
+        "state": state,
+        "postal_code": postal_code,
+    }
 
 
 def _public_contact_evidence_from_site(base_url: str) -> dict:
@@ -442,8 +469,12 @@ def discover_verified_leads(
                     "consent_evidence": "",
                     "contact_source_evidence": "PUBLIC_WEBSITE_CONTACT" if email_source["source_type"] == "public_contact_page" else "PUBLIC_WEBSITE",
                     "is_verified_b2b": bool(
-                        subscriber_type == "corporate"
-                        and country_evidence["country_verified"]
+                        country_evidence.get("country") == "US"
+                        and country_evidence.get("country_verified") is True
+                        and _looks_like_us_commercial_entity(
+                            item.get("title", ""), item.get("category", ""), ""
+                        )
+                        and bool(public_address and html_contact.get("phone"))
                         and email_source["source_type"] == "public_contact_page"
                     )
                 })
@@ -596,7 +627,8 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 ),
                 "discovery_source": "openstreetmap_nominatim_search_api",
                 "is_verified_b2b": bool(
-                    subscriber_type == "corporate"
+                    code == "US"
+                    and _looks_like_us_commercial_entity(name, category or subscriber_type, "")
                     and email_source["source_type"] == "public_contact_page"
                 ),
             })

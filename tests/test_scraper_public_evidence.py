@@ -68,6 +68,24 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertTrue(result["country_verified"])
         self.assertEqual(result["public_business_phone"], "+1 415 555 0134")
 
+    def test_extracts_city_state_zip_from_footer_contact_text(self):
+        evidence = scraper._extract_plain_html_contact_evidence(
+            '<footer><p>123 Main Street, Austin, TX 78701</p><p>+1 512 555 0100</p></footer>'
+        )
+        self.assertIn("Austin, TX 78701", evidence["address"])
+        self.assertEqual(evidence["state"], "TX")
+        self.assertEqual(evidence["postal_code"], "78701")
+        self.assertIn("Austin", evidence["city"])
+
+    def test_extracts_full_state_name_and_city_from_footer(self):
+        evidence = scraper._extract_plain_html_contact_evidence(
+            '<footer><p>123 Main Street, Austin, Texas 78701</p><p>+1 512 555 0100</p></footer>'
+        )
+        self.assertIn("Austin, Texas 78701", evidence["address"])
+        self.assertEqual(evidence["state"], "TEXAS")
+        self.assertEqual(evidence["postal_code"], "78701")
+        self.assertEqual(evidence["city"], "Austin")
+
     def test_contact_page_body_address_is_parsed_without_footer_markup(self):
         evidence = scraper._extract_plain_html_contact_evidence(
             "<main><h1>Contact</h1><p>123 Market Street, San Francisco, CA 94105</p>"
