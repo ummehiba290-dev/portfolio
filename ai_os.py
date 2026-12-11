@@ -678,9 +678,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     # Revisit technically qualified MX + public-email prospects every cycle.
     # Bound address lookups to respect Nominatim's public-service rate limits.
     try:
-        country_refresh_cap = max(1, min(int(os.getenv("MAX_COUNTRY_LOOKUPS_PER_CYCLE", "8")), 20))
+        country_refresh_cap = max(1, min(int(os.getenv("MAX_COUNTRY_LOOKUPS_PER_CYCLE", "26")), 26))
     except (TypeError, ValueError):
-        country_refresh_cap = 8
+        country_refresh_cap = 26
     country_refreshes_this_cycle = 0
     # Normalize older CRM records before selecting the two highest-priority candidates.
     for queued_lead in prospect_pool:

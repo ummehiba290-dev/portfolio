@@ -89,6 +89,7 @@ class TestCountryVerification(unittest.TestCase):
             "country": "", "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim_structured_result",
             "subscriber_type": "corporate",
+            "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Relevant B2B website audit",
                 "necessity": "No less intrusive practical route identified",

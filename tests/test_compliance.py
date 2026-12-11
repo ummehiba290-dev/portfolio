@@ -22,6 +22,7 @@ class TestOutreachCompliance(unittest.TestCase):
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim",
             "subscriber_type": "corporate",
+            "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Website performance audit outreach",
                 "necessity": "Relevant corporate contact channel",
@@ -46,23 +47,23 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
     def test_blocks_without_postal_address(self):
-        ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
     def test_blocks_unverified_postal_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
         self.assertIn("not been explicitly verified", reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_normalises_country_codes(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
@@ -163,6 +164,7 @@ class TestOutreachCompliance(unittest.TestCase):
     def test_blocks_uk_boolean_lia_without_documented_assessment(self):
         lead = {"country": "GB", "country_code": "GB", "country_verified": True,
                 "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+                "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
                 "legitimate_interest_assessed": True}
         ok, reason = check_outreach_compliance(lead)
         self.assertFalse(ok)
@@ -173,6 +175,7 @@ class TestOutreachCompliance(unittest.TestCase):
         lead = {
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+            "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Relevant B2B website audit",
                 "necessity": "No less intrusive practical route identified",
@@ -197,6 +200,7 @@ class TestOutreachCompliance(unittest.TestCase):
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim",
             "subscriber_type": "corporate", "professional_role_relevance": True,
+            "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
         }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
@@ -216,6 +220,7 @@ class TestOutreachCompliance(unittest.TestCase):
         lead = {
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+            "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
         }
         ok, reason = check_outreach_compliance(lead)
         self.assertFalse(ok)
@@ -227,6 +232,13 @@ class TestOutreachCompliance(unittest.TestCase):
         ok, reason = check_outreach_compliance({"country_code": "US"})
         self.assertFalse(ok)
         self.assertIn("OpenStreetMap", reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
+    def test_us_requires_verified_mx_and_public_contact_evidence(self):
+        lead = {"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "public_email_evidence": True}
+        ok, reason = check_outreach_compliance(lead)
+        self.assertFalse(ok)
+        self.assertIn("verified MX", reason)
 
 
 if __name__ == "__main__":
