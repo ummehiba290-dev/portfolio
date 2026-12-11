@@ -154,6 +154,17 @@ def _public_postal_address_from_site(base_url: str) -> str:
 
 
 
+
+def _looks_like_us_commercial_entity(name: str, category: str = "", schema_type: str = "") -> bool:
+    """Recognise common US legal entities and commercial professional practices."""
+    text = " ".join(str(value or "") for value in (name, category, schema_type)).casefold()
+    return bool(re.search(
+        r"\b(?:llc|l\.?l\.?c\.?|incorporated|inc\.?|corp(?:oration)?\.?|company|co\.?|limited|ltd\.?|pllc|pc|dental|dentist|medical|physician|clinic|healthcare|contractor|contracting|roofing|hvac|electric|electrical|plumbing|law firm|attorney|professionalservice|medicalbusiness|localbusiness)\b",
+        text,
+    ))
+
+
+
 def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
     """Read explicit organization country/type from public Schema.org JSON-LD pages."""
     candidates = [
@@ -362,6 +373,13 @@ def discover_verified_leads(
             html_contact = _public_contact_evidence_from_site(base_url)
             public_address = structured_address or html_contact.get("address", "")
             country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+            # Fill internal B2B type only when a US business/practice name is
+            # corroborated by its published address and phone; this is not
+            # inferred from the email domain or an LLC-like name alone.
+            if (country_evidence.get("country") == "US" and not subscriber_type
+                    and public_address and html_contact.get("phone")
+                    and _looks_like_us_commercial_entity(item.get("title", ""), item.get("category", ""))):
+                subscriber_type = "corporate"
             # Plain HTML footer/contact addresses must be verified by Nominatim.
             country_evidence = verify_business_country(
                 domain, public_address,
