@@ -46,12 +46,12 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
     def test_blocks_without_postal_address(self):
-        ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
