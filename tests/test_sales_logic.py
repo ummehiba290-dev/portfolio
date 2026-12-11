@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain, merge_discovered_prospects
+from ai_os import classify_inbound_intent, has_explicit_deal_acceptance, extract_actual_domain, merge_discovered_prospects, archive_stale_non_target_leads
 
 
 class SalesIntentTests(unittest.TestCase):
@@ -65,6 +65,22 @@ class LeadQualificationTests(unittest.TestCase):
         }
         pool = merge_discovered_prospects([], [lead])
         self.assertEqual(pool[0]["qualification_status"], "PENDING_EVIDENCE")
+
+    def test_archives_directories_and_non_target_country_code_domains(self):
+        pool = [
+            {"email": "sales@tradeindia.com", "domain": "tradeindia.com"},
+            {"email": "team@startup.ie", "domain": "startup.ie"},
+            {"email": "contact@vendor.in", "domain": "vendor.in"},
+            {"email": "hello@legit.co.uk", "domain": "legit.co.uk"},
+            {"email": "contact@legit.com", "domain": "legit.com"},
+        ]
+        state = {}
+        kept, stats = archive_stale_non_target_leads(pool, state)
+        self.assertEqual({item["domain"] for item in kept}, {"legit.co.uk", "legit.com"})
+        self.assertEqual(stats["archived_this_cycle"], 3)
+        self.assertEqual(len(state["archived_unqualified"]), 3)
+        self.assertTrue(all(item["status"] == "ARCHIVED_UNQUALIFIED" for item in state["archived_unqualified"]))
+        self.assertTrue(all(item["outreach_ready"] is False for item in state["archived_unqualified"]))
 
 
 class FrontendSecurityTests(unittest.TestCase):
