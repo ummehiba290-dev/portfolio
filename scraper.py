@@ -428,13 +428,16 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
         limit = 10
     endpoint = os.getenv("OSM_OVERPASS_ENDPOINT", "https://overpass-api.de/api/interpreter").strip()
     country_codes = ("US", "GB", "CA", "AU", "AE")
-    clauses = []
-    for code in country_codes:
-        clauses.extend([
-            f'node["office"]["addr:country"~"^{code}$",i](area.country);',
-        ])
-    # Query tagged professional-service businesses within the five approved markets.
-    query = '[out:json][timeout:25];(node["office"~"company|lawyer|estate_agent|it"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];way["office"~"company|lawyer|estate_agent|it"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];node["healthcare"~"clinic|doctor|dentist"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];way["healthcare"~"clinic|doctor|dentist"][~"addr:country"~"^(US|GB|CA|AU|AE)$"];);out center tags;'
+    # Overpass key filters use ["addr:country"~...], not [~"key"~...].
+    country_values = "^(US|GB|UK|CA|AU|AE|United States|United Kingdom|Canada|Australia|United Arab Emirates)$"
+    office_values = "^(company|lawyer|estate_agent|it)$"
+    healthcare_values = "^(clinic|doctor|dentist)$"
+    query = (
+        '[out:json][timeout:25];('
+        f'nwr["office"~"{office_values}",i]["addr:country"~"{country_values}",i];'
+        f'nwr["healthcare"~"{healthcare_values}",i]["addr:country"~"{country_values}",i];'
+        ');out center tags;'
+    )
     request = urllib.request.Request(
         endpoint + "?" + urllib.parse.urlencode({"data": query}),
         headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"},
@@ -450,11 +453,24 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
         if len(results) >= limit:
             break
         tags = element.get("tags") if isinstance(element.get("tags"), dict) else {}
-        code = str(tags.get("addr:country", "")).strip().upper()
+        raw_country = " ".join(str(tags.get("addr:country", "")).strip().casefold().split())
+        country_aliases = {
+            "us": "US", "united states": "US", "united states of america": "US",
+            "gb": "GB", "uk": "GB", "united kingdom": "GB",
+            "ca": "CA", "canada": "CA", "au": "AU", "australia": "AU",
+            "ae": "AE", "united arab emirates": "AE",
+        }
+        code = country_aliases.get(raw_country, raw_country.upper())
         if code not in country_codes:
             continue
         street = " ".join(x for x in (str(tags.get("addr:housenumber", "")).strip(), str(tags.get("addr:street", "")).strip()) if x)
-        locality = ", ".join(x for x in (str(tags.get("addr:city", "")).strip(), str(tags.get("addr:state", "")).strip(), str(tags.get("addr:postcode", "")).strip()) if x)
+        city = str(tags.get("addr:city", "")).strip()
+        region = str(tags.get("addr:state", "")).strip()
+        postcode = str(tags.get("addr:postcode", "")).strip()
+        # Require a usable public postal locator, not just a city/country label.
+        if not street or not (city or postcode):
+            continue
+        locality = ", ".join(x for x in (city, region, postcode) if x)
         address = ", ".join(x for x in (street, locality, code) if x)
         website = str(tags.get("website") or tags.get("contact:website") or "").strip()
         domain = extract_actual_domain(website)
