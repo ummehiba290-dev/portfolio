@@ -203,7 +203,8 @@ class TestStalledCrmCountryRefresh(unittest.TestCase):
             "example.com", "10 Main Road, London, SW1A 1AA", ""
         )
         mocked_verify.assert_called_once_with(
-            "example.com", "10 Main Road, London, SW1A 1AA", structured_country=""
+            "example.com", "10 Main Road, London, SW1A 1AA", structured_country="",
+            public_phone="", public_footer=False,
         )
         self.assertTrue(result["country_verified"])
         self.assertEqual(result["country"], "GB")
