@@ -2,6 +2,7 @@ import os
 import json
 import io
 import urllib.error
+import urllib.parse
 import unittest
 from unittest.mock import patch
 from cryptography.fernet import Fernet
@@ -703,6 +704,63 @@ class QueueTelemetryRegressionTests(unittest.TestCase):
         self.assertIn("Held for compliance review (not discarded): **7**", hunter)
         self.assertIn("Ready for dispatch after all gates: **2**", hunter)
         self.assertIn("Archived stale/non-target leads this run: **5** (total **8**)", hunter)
+
+class OSMDiscoveryRegressionTests(unittest.TestCase):
+    def test_overpass_query_uses_valid_country_tag_filter_and_address_requirements(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args):
+                return json.dumps({"elements": [{
+                    "type": "node", "id": 123,
+                    "tags": {
+                        "name": "Northstar Legal", "office": "lawyer",
+                        "addr:country": "GB", "addr:housenumber": "10",
+                        "addr:street": "High Street", "addr:city": "London",
+                        "addr:postcode": "SW1A 1AA", "website": "https://northstar.example"
+                    }
+                }]}).encode()
+        with patch("scraper.safe_urlopen", return_value=FakeResponse()) as mocked_open, \
+             patch("scraper._country_and_subscriber_type_from_site", return_value=("GB", "corporate")), \
+             patch("scraper._email_sources_from_site", return_value=[{
+                 "email": "contact@northstar.example", "source_url": "https://northstar.example/contact",
+                 "source_type": "public_contact_page"
+             }]), \
+             patch("scraper.is_business_email_for_domain", return_value=True), \
+             patch("scraper.is_valid_email_and_mx", return_value=True):
+            found = discover_osm_b2b_leads(limit=1)
+        self.assertEqual(len(found), 1)
+        lead = found[0]
+        self.assertTrue(lead["country_verified"])
+        self.assertEqual(lead["country_code"], "GB")
+        self.assertIn("10 High Street", lead["public_business_address"])
+        self.assertEqual(lead["country_source"], "openstreetmap_osm_business_address")
+        self.assertTrue(lead["email_mx_verified"])
+        self.assertFalse(lead["mailbox_existence_confirmed"])
+        request_url = mocked_open.call_args.args[0].full_url
+        decoded = urllib.parse.parse_qs(urllib.parse.urlparse(request_url).query)["data"][0]
+        self.assertIn('["addr:country"~', decoded)
+        self.assertNotIn('[~"addr:country"', decoded)
+        self.assertIn('nwr["office"', decoded)
+
+    def test_osm_discovery_rejects_city_only_address(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args):
+                return json.dumps({"elements": [{
+                    "type": "node", "id": 124,
+                    "tags": {
+                        "name": "Incomplete Business", "office": "company",
+                        "addr:country": "US", "addr:city": "Austin",
+                        "website": "https://incomplete.example"
+                    }
+                }]}).encode()
+        with patch("scraper.safe_urlopen", return_value=FakeResponse()), \
+             patch("scraper._email_sources_from_site") as email_sources:
+            self.assertEqual(discover_osm_b2b_leads(limit=1), [])
+            email_sources.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
