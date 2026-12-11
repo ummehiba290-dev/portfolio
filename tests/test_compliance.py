@@ -233,6 +233,19 @@ class TestOutreachCompliance(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("OpenStreetMap", reason)
 
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV}, clear=True)
+    def test_us_corporate_can_spam_path_does_not_require_uk_lia_variables(self):
+        lead = {
+            "country": "US", "country_code": "US", "country_verified": True,
+            "country_source": "verified_public_footer_address_phone",
+            "subscriber_type": "corporate",
+            "email": "contact@example.com", "email_mx_verified": True,
+            "public_email_evidence": True,
+        }
+        ok, reason = check_outreach_compliance(lead)
+        self.assertTrue(ok, reason)
+        self.assertNotIn("legitimate_interests_assessment", lead)
+
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_us_requires_verified_mx_and_public_contact_evidence(self):
         lead = {"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "public_email_evidence": True}
