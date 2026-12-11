@@ -51,6 +51,46 @@ class TestOutreachCompliance(unittest.TestCase):
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": ""})
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
+    def test_us_commercial_categories_do_not_require_corporate_subscriber_type(self):
+        cases = [
+            ("Collier Wilson Law", "Law Firm"),
+            ("Miami Smile Dental", "Dental Practice"),
+            ("Austin Medical Clinic", "Medical"),
+            ("AZ Sky Mechanical", "HVAC Contractor"),
+            ("Dallas Roof Pros", "Roofing"),
+            ("Houston Commercial Contractors", "Contractors"),
+        ]
+        for name, category in cases:
+            with self.subTest(category=category):
+                lead = {
+                    "country": "US", "country_verified": True,
+                    "country_source": "verified_us_state_zip_phone",
+                    "business_name": name, "business_category": category,
+                    "subscriber_type": "professional",
+                    "public_business_address": "123 Main Street, Austin, TX 78701",
+                    "public_business_phone": "+1 512 555 0100",
+                    "email": "contact@example.com",
+                    "email_mx_verified": True, "public_email_evidence": True,
+                }
+                allowed, reason = check_outreach_compliance(lead)
+                self.assertTrue(allowed, f"{category}: {reason}")
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
+    def test_us_commercial_contact_still_requires_state_zip_and_plus_one_phone(self):
+        lead = {
+            "country": "US", "country_verified": True,
+            "country_source": "verified_us_state_zip_phone",
+            "business_name": "Miami Smile Dental", "business_category": "Dental Practice",
+            "public_business_address": "123 Main Street, Miami, Florida",
+            "public_business_phone": "305 555 0100",
+            "email": "contact@example.com", "email_mx_verified": True,
+            "public_email_evidence": True,
+        }
+        allowed, reason = check_outreach_compliance(lead)
+        self.assertFalse(allowed)
+        self.assertIn("state+ZIP", reason)
+
     def test_blocks_without_postal_address(self):
         ok, _ = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
