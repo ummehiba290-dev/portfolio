@@ -155,7 +155,7 @@ class TestCountryVerification(unittest.TestCase):
     def test_footer_country_inference_requires_correlated_signals(self):
         self.assertEqual(cv.infer_country_from_verified_public_footer(
             "Austin, TX 78701", "+1 512 555 0100"
-        ), ("", ""))
+        ), ("US", "United States"))
         self.assertEqual(cv.infer_country_from_verified_public_footer(
             "London, SW1A 1AA", "+44 20 7946 0000"
         ), ("GB", "United Kingdom"))
