@@ -67,6 +67,15 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertTrue(result["country_verified"])
         self.assertEqual(result["public_business_phone"], "+1 415 555 0134")
 
+    def test_contact_page_body_address_is_parsed_without_footer_markup(self):
+        evidence = scraper._extract_plain_html_contact_evidence(
+            "<main><h1>Contact</h1><p>123 Market Street, San Francisco, CA 94105</p>"
+            "<p>Phone: +1 415 555 0134</p></main>",
+            include_body=True,
+        )
+        self.assertIn("123 Market Street", evidence["address"])
+        self.assertTrue(evidence["phone"].startswith("+1"))
+
     def test_excludes_directories_and_portals(self):
         for domain in ("tradeindia.com", "f6s.com", "educba.com", "directory-example.com"):
             with self.subTest(domain=domain):
