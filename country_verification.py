@@ -143,14 +143,26 @@ _US_STATE_CODES = {
     "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
     "VA","WA","WV","WI","WY","DC",
 }
+_US_STATE_NAMES = {
+    "alabama":"AL","alaska":"AK","arizona":"AZ","arkansas":"AR","california":"CA",
+    "colorado":"CO","connecticut":"CT","delaware":"DE","florida":"FL","georgia":"GA",
+    "hawaii":"HI","idaho":"ID","illinois":"IL","indiana":"IN","iowa":"IA","kansas":"KS",
+    "kentucky":"KY","louisiana":"LA","maine":"ME","maryland":"MD","massachusetts":"MA",
+    "michigan":"MI","minnesota":"MN","mississippi":"MS","missouri":"MO","montana":"MT",
+    "nebraska":"NE","nevada":"NV","new hampshire":"NH","new jersey":"NJ","new mexico":"NM",
+    "new york":"NY","north carolina":"NC","north dakota":"ND","ohio":"OH","oklahoma":"OK",
+    "oregon":"OR","pennsylvania":"PA","rhode island":"RI","south carolina":"SC",
+    "south dakota":"SD","tennessee":"TN","texas":"TX","utah":"UT","vermont":"VT",
+    "virginia":"VA","washington":"WA","west virginia":"WV","wisconsin":"WI",
+    "wyoming":"WY","district of columbia":"DC",
+}
 
 
 def infer_country_from_verified_public_footer(address: str, phone: str = "") -> tuple[str, str]:
-    """Infer only when independent, country-specific public footer signals agree."""
+    """Infer country only from correlated public postal and phone signals."""
     address_text = " ".join(str(address or "").split())
     phone_text = " ".join(str(phone or "").split())
     folded = address_text.casefold()
-
     explicit = {
         "united states": ("US", "United States"),
         "united states of america": ("US", "United States"),
@@ -162,21 +174,22 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
     for marker, result in explicit.items():
         if re.search(rf"(?<![a-z]){re.escape(marker)}(?![a-z])", folded):
             return result
-
-    # +44 alone is not enough: require a UK postcode in the same public address.
     uk_postcode = re.search(
         r"\b(?:GIR\s?0AA|(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[ABD-HJLNP-UW-Z]{2}))\b",
         address_text, re.I,
     )
     if phone_text.startswith("+44") and uk_postcode:
         return "GB", "United Kingdom"
-
-    # +1 is shared by several countries; require a recognised US state + ZIP too.
-    state_zip = re.search(
-        r"\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\s+\d{5}(?:-\d{4})?\b",
-        address_text, re.I,
-    )
-    if phone_text.startswith("+1") and state_zip:
+    phone_digits = re.sub(r"\D", "", phone_text)
+    has_us_phone = phone_text.startswith("+1") or (len(phone_digits) == 11 and phone_digits.startswith("1"))
+    state_pattern = r"\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\s+\d{5}(?:-\d{4})?\b"
+    has_state_zip = bool(re.search(state_pattern, address_text, re.I))
+    if not has_state_zip:
+        for state_name in _US_STATE_NAMES:
+            if re.search(rf"\b{re.escape(state_name)}\s+\d{{5}}(?:-\d{{4}})?\b", folded):
+                has_state_zip = True
+                break
+    if has_us_phone and has_state_zip:
         return "US", "United States"
     return "", ""
 
@@ -275,10 +288,12 @@ def verify_business_country(domain: str, public_address: str, structured_country
         code, name = geocode_business_country(public_address)
         evidence = _CACHE.get(" ".join(str(public_address or "").split()).casefold(), {})
         source = "openstreetmap_nominatim_business_address" if code else ""
-    if not code and public_footer:
+    if not code and public_address and public_phone:
+        # Local fallback avoids another network call after a Nominatim timeout.
+        # It requires a US state+ZIP and a correlated +1 business phone.
         code, name = infer_country_from_verified_public_footer(public_address, public_phone)
         if code:
-            source = "verified_public_footer_address_phone"
+            source = "verified_us_state_zip_phone" if code == "US" else "verified_public_footer_address_phone"
             evidence = {
                 "country": code,
                 "country_name": name,
