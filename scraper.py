@@ -443,6 +443,10 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     try: limit=max(1,min(int(limit),20))
     except (TypeError,ValueError): limit=10
     countries=[("US","United States"),("GB","United Kingdom"),("CA","Canada"),("AU","Australia"),("AE","United Arab Emirates")]
+    # One public Nominatim request per workflow cycle; rotate the market to stay conservative.
+    try: market_index=int(os.getenv("GITHUB_RUN_NUMBER","0") or 0) % len(countries)
+    except (TypeError,ValueError): market_index=0
+    countries=[countries[market_index]]
     results=[]; seen_domains=set(); seen_emails=set(); last_request=0.0
     for code,country_name in countries:
         if len(results)>=limit: break
