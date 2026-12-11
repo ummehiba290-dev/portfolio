@@ -63,7 +63,7 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_normalises_country_codes(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate"})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
