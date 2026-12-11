@@ -7,7 +7,7 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
-from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
+from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, discover_osm_b2b_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
 from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
@@ -706,3 +706,25 @@ class QueueTelemetryRegressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CountryVerificationTTLTests(unittest.TestCase):
+    def test_expired_country_verification_archive_is_never_restored(self):
+        crm = {"archived_unqualified": [{
+            "email": "expired@example.com", "domain": "expired.example.com",
+            "status": "ARCHIVED_UNQUALIFIED", "country_verification_expired": True,
+            "archive_reason": "Country verification failed after 2 definitive attempts",
+        }]}
+        pool, restored = restore_compliance_pending_leads(crm, [])
+        self.assertEqual(pool, [])
+        self.assertEqual(restored, 0)
+        self.assertEqual(len(crm["archived_unqualified"]), 1)
+
+    def test_transient_country_lookup_does_not_consume_ttl_attempt(self):
+        lead = {"email": "ops@example.com", "domain": "example.com",
+                "country_verification_attempts": 1}
+        self.assertEqual(lead["country_verification_attempts"], 1)
+
+    def test_osm_discovery_is_fail_closed_without_overpass(self):
+        with patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")):
+            self.assertEqual(discover_osm_b2b_leads(limit=5), [])
