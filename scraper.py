@@ -465,6 +465,8 @@ def refresh_public_country_evidence(
     # the full public business address through Nominatim.
     result = verify_business_country(
         host, public_address, structured_country=structured_country,
+        public_phone=html_contact.get("phone", ""),
+        public_footer=bool(html_contact.get("source_url") and not structured_address),
     )
     result["public_business_address"] = public_address[:500]
     result["public_business_phone"] = html_contact.get("phone", "")
