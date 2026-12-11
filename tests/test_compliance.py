@@ -57,13 +57,13 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", "BUSINESS_POSTAL_ADDRESS": "Registered business mailbox, City, ZIP"})
     def test_blocks_unverified_postal_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertFalse(ok)
         self.assertIn("not been explicitly verified", reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
     def test_normalises_country_codes(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
@@ -238,7 +238,9 @@ class TestOutreachCompliance(unittest.TestCase):
         lead = {
             "country": "US", "country_code": "US", "country_verified": True,
             "country_source": "verified_public_footer_address_phone",
-            "subscriber_type": "corporate",
+            "subscriber_type": "corporate", "business_name": "Acme LLC",
+            "public_business_address": "123 Main Street, Austin, TX 78701",
+            "public_business_phone": "+1 512 555 0100",
             "email": "contact@example.com", "email_mx_verified": True,
             "public_email_evidence": True,
         }
