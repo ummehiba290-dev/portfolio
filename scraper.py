@@ -186,7 +186,7 @@ def _country_and_subscriber_type_from_site(base_url: str) -> tuple[str, str]:
         except Exception:
             continue
         scripts = re.findall(
-            r"<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script\s*>",
+            r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
             page,
             flags=re.I | re.S,
         )
