@@ -1,5 +1,6 @@
 """Fail-closed country and sender-identity checks for commercial outreach."""
 import os
+import re
 
 
 def normalise_country(value: str) -> str:
@@ -50,7 +51,7 @@ def _verified_osm_country(lead: dict) -> str:
         if len(value) != 2:
             return normalise_country(value)
         code = value
-    accepted_sources = ("openstreetmap", "nominatim", "osm", "schema_org_public_business_address", "verified_public_footer_address_phone")
+    accepted_sources = ("openstreetmap", "nominatim", "osm", "schema_org_public_business_address", "verified_public_footer_address_phone", "verified_us_state_zip_phone")
     if not verified or not any(token in source for token in accepted_sources):
         return ""
     return normalise_country(code)
