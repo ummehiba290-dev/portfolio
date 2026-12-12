@@ -125,18 +125,29 @@ class EmailCommander:
             print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
             return False
 
-        # Enforce commercial-email safeguards at the final transport boundary,
-        # regardless of what the AI-generated draft contains.
-        body_text = body_text.rstrip() + (
+        # SMTP owns the compliance footer. Strip any model/draft copies first.
+        footer_line_markers = (
+            "business postal address:", "business mailing address:", "reply stop",
+            "to stop receiving marketing emails",
+        )
+        body_text = "\n".join(
+            line for line in body_text.splitlines()
+            if not any(marker in line.casefold() for marker in footer_line_markers)
+        ).rstrip()
+        body_text += (
             "\n\nThis is an advertisement from Ummehiba Enterprises.\n"
             "Business mailing address: " + postal_address + "\n"
-            "To stop receiving marketing emails, reply STOP. We will suppress further outreach."
+            "Reply STOP to opt out. We will suppress further outreach."
         )
         if body_html:
-            body_html = body_html.rstrip() + (
+            body_html = re.sub(
+                r"<(?:p|div)[^>]*>.*?(?:business (?:postal|mailing) address:|reply stop|to stop receiving marketing emails).*?</(?:p|div)>",
+                "", body_html, flags=re.IGNORECASE | re.DOTALL,
+            ).rstrip()
+            body_html += (
                 "<hr><p>This is an advertisement from Ummehiba Enterprises.<br>"
                 "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
-                "To stop receiving marketing emails, reply STOP. We will suppress further outreach.</p>"
+                "Reply STOP to opt out. We will suppress further outreach.</p>"
             )
 
         try:
