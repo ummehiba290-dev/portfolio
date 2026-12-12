@@ -168,7 +168,7 @@ class EmailCommander:
             # Drop complete disclosure paragraphs regardless of which legacy
             # wording they used, then add one canonical disclosure paragraph.
             body_html = re.sub(
-                r"<(?:p|div)\\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
+                r"<(?:p|div)\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
                 "",
                 body_html,
                 flags=re.IGNORECASE | re.DOTALL,
