@@ -662,8 +662,8 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
     def test_live_email_deduplicates_existing_address_and_stop_footer(self):
         cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
         draft = (
-            "Hello client,\n\nUseful original content.\n"
-            "Business postal address: Old Address\n"
+            "Hello client,\n\nUseful original content.\n\n"
+            "Business postal address: 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK\n"
             "If this is not relevant, reply STOP and we will not contact you again."
         )
         with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
