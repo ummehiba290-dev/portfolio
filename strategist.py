@@ -51,7 +51,6 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
         "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
         "This email is a business solicitation/advertisement.\n"
-        f"Business postal address: {postal_address}\n\n"
         "Best regards,\nUmmehiba Enterprises | Software & Automation\n"
         "ummehiba290@gmail.com\n\n"
         "If this is not relevant, reply STOP and we will not contact you again."
@@ -135,9 +134,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                 "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
                 "\nThis email is a business solicitation/advertisement."
             )
-            if postal_address:
-                footer += f"\nBusiness postal address: {postal_address}"
-            footer += "\nIf this is not relevant, reply STOP and we will not contact you again."
+            # The SMTP transport appends the verified postal address and opt-out once.
             ai_body = ai_body.rstrip() + footer
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
                 raise ValueError("draft plus mandatory compliance footer exceeds limits")
