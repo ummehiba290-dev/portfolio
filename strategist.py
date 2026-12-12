@@ -50,7 +50,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "Final deliverables are confirmed against your requirements before any agreement.\n\n"
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
         "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
-        "This email is a business solicitation/advertisement.\n"
+        "This is an advertisement from Ummehiba Enterprises.\n"
         f"Business postal address: {postal_address}\n\n"
         "Best regards,\nUmmehiba Enterprises | Software & Automation\n"
         "ummehiba290@gmail.com\n\n"
@@ -125,7 +125,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                 line for line in ai_body.splitlines()
                 if not any(marker in line.lower() for marker in (
                     canonical_email, canonical_portfolio.lower(), "portfolio:",
-                    "business solicitation/advertisement", "business postal address:",
+                    "business solicitation/advertisement", "this is an advertisement from ummehiba enterprises", "business postal address:",
                     "reply stop", "ummehiba enterprises | software",
                 ))
             ).strip()
