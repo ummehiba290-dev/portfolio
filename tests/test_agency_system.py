@@ -671,6 +671,36 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
 
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
+    def test_live_html_email_strips_duplicate_disclosures_and_places_one_before_address(self):
+        cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
+        html_body = (
+            "<html><body><p>Hello client.</p>"
+            "<p>This email is a business solicitation/advertisement.</p>"
+            "<div><strong>This is an advertisement from Ummehiba Enterprises.</strong></div>"
+            "<p>Business mailing address: 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK</p>"
+            "<p>Reply STOP to opt out. We will suppress further outreach.</p></body></html>"
+        )
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            smtp = mocked_smtp.return_value.__enter__.return_value
+            self.assertTrue(cmd.dispatch_cold_email(
+                "client@example.com", "Hello", "Relevant business audit.", body_html=html_body
+            ))
+            sent = smtp.send_message.call_args.args[0]
+            html_part = sent.get_body(preferencelist=("html",))
+            self.assertIsNotNone(html_part)
+            rendered_html = html_part.get_content()
+            self.assertEqual(
+                rendered_html.casefold().count("this is an advertisement from ummehiba enterprises."),
+                1,
+            )
+            self.assertNotIn("business solicitation/advertisement", rendered_html.casefold())
+            self.assertLess(
+                rendered_html.casefold().index("this is an advertisement from ummehiba enterprises."),
+                rendered_html.casefold().index("business mailing address:"),
+            )
+            self.assertIn("reply stop", rendered_html.casefold())
+
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
     def test_live_email_does_not_duplicate_existing_compliance_footer(self):
         cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
         draft = (
