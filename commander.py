@@ -161,22 +161,41 @@ class EmailCommander:
             return parts
 
         text_footer_parts = missing_footer_parts(body_text)
-        text_footer_parts.append(canonical_disclosure)
-        body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
+        if text_footer_parts:
+            body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
+        # Keep exactly one disclosure immediately before the postal address.
+        text_lines = body_text.splitlines()
+        address_index = next(
+            (i for i, line in enumerate(text_lines)
+             if line.strip().casefold().startswith(("business postal address:", "business mailing address:"))),
+            len(text_lines),
+        )
+        text_lines.insert(address_index, canonical_disclosure)
+        body_text = "\n".join(text_lines).rstrip()
 
         if body_html:
-            # Drop complete disclosure paragraphs regardless of which legacy
-            # wording they used, then add one canonical disclosure paragraph.
+            # Remove disclosure variants and place one canonical paragraph
+            # immediately before the postal-address block.
             body_html = re.sub(
-                r"<(?:p|div)\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
+                r"<(?:p|div)\\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
                 "",
                 body_html,
                 flags=re.IGNORECASE | re.DOTALL,
             )
             html_footer_parts = missing_footer_parts(body_html)
-            html_footer_parts.append(canonical_disclosure)
-            escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
-            body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
+            if html_footer_parts:
+                escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
+                body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
+            disclosure_html = "<p>" + html_lib.escape(canonical_disclosure) + "</p>"
+            address_match = re.search(
+                r"<(?:p|div)\\b[^>]*>\\s*(?:Business postal address:|Business mailing address:)",
+                body_html,
+                re.IGNORECASE,
+            )
+            if address_match:
+                body_html = body_html[:address_match.start()] + disclosure_html + body_html[address_match.start():]
+            else:
+                body_html = body_html.rstrip() + disclosure_html
 
         try:
             msg = EmailMessage()
