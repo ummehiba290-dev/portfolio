@@ -125,30 +125,29 @@ class EmailCommander:
             print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
             return False
 
-        # SMTP owns the compliance footer. Strip any model/draft copies first.
-        footer_line_markers = (
-            "business postal address:", "business mailing address:", "reply stop",
-            "to stop receiving marketing emails",
+        # Strategist drafts may already contain the complete compliance footer.
+        # Do not append another footer when either canonical marker is present.
+        has_existing_text_footer = (
+            "71-75 shelton street" in body_text.casefold()
+            or "reply stop" in body_text.casefold()
         )
-        body_text = "\n".join(
-            line for line in body_text.splitlines()
-            if not any(marker in line.casefold() for marker in footer_line_markers)
-        ).rstrip()
-        body_text += (
-            "\n\nThis is an advertisement from Ummehiba Enterprises.\n"
-            "Business mailing address: " + postal_address + "\n"
-            "Reply STOP to opt out. We will suppress further outreach."
-        )
-        if body_html:
-            body_html = re.sub(
-                r"<(?:p|div)[^>]*>.*?(?:business (?:postal|mailing) address:|reply stop|to stop receiving marketing emails).*?</(?:p|div)>",
-                "", body_html, flags=re.IGNORECASE | re.DOTALL,
-            ).rstrip()
-            body_html += (
-                "<hr><p>This is an advertisement from Ummehiba Enterprises.<br>"
-                "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
-                "Reply STOP to opt out. We will suppress further outreach.</p>"
+        if not has_existing_text_footer:
+            body_text = body_text.rstrip() + (
+                "\n\nThis is an advertisement from Ummehiba Enterprises.\n"
+                "Business mailing address: " + postal_address + "\n"
+                "Reply STOP to opt out. We will suppress further outreach."
             )
+        if body_html:
+            has_existing_html_footer = (
+                "71-75 shelton street" in body_html.casefold()
+                or "reply stop" in body_html.casefold()
+            )
+            if not has_existing_html_footer:
+                body_html = body_html.rstrip() + (
+                    "<hr><p>This is an advertisement from Ummehiba Enterprises.<br>"
+                    "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
+                    "Reply STOP to opt out. We will suppress further outreach.</p>"
+                )
 
         try:
             msg = EmailMessage()
