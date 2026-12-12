@@ -1102,7 +1102,7 @@ def run_agency_cycle() -> Dict[str, Any]:
             attempted_emails.add(email_addr)
             attempted_domains.add(domain)
             # Save before sending so retries/crashes cannot silently duplicate outreach.
-    guard.save_crm_state(crm_state)
+            guard.save_crm_state(crm_state)
 
         # Space live SMTP attempts by at least two minutes. This throttle is deliberately
         # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
