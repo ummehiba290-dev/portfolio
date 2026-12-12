@@ -12,16 +12,16 @@ class TestReputationRamp(unittest.TestCase):
         stamp = (self.now - timedelta(days=1)).isoformat()
         return [{"attempted_at": stamp, "status": status, "email": f"u{i}@example.org"} for i in range(count)]
 
-    def test_new_sender_starts_at_fifteen_without_volume_warmup(self):
+    def test_new_sender_starts_at_24_without_volume_warmup(self):
         result = evaluate_email_ramp([], [], self.now)
-        self.assertEqual(result["daily_cap"], 15)
-        self.assertEqual(result["stage"], "standard_15")
-        self.assertEqual(result["automatic_ceiling"], 15)
+        self.assertEqual(result["daily_cap"], 24)
+        self.assertEqual(result["stage"], "standard_24")
+        self.assertEqual(result["automatic_ceiling"], 24)
 
-    def test_clean_sender_keeps_fifteen_cap_without_volume_threshold(self):
-        self.assertEqual(evaluate_email_ramp(self.attempts(1), [], self.now)["daily_cap"], 15)
-        self.assertEqual(evaluate_email_ramp(self.attempts(30), [], self.now)["daily_cap"], 15)
-        self.assertEqual(evaluate_email_ramp(self.attempts(150), [], self.now)["daily_cap"], 15)
+    def test_clean_sender_keeps_24_cap_without_volume_threshold(self):
+        self.assertEqual(evaluate_email_ramp(self.attempts(1), [], self.now)["daily_cap"], 24)
+        self.assertEqual(evaluate_email_ramp(self.attempts(30), [], self.now)["daily_cap"], 24)
+        self.assertEqual(evaluate_email_ramp(self.attempts(150), [], self.now)["daily_cap"], 24)
 
     def test_bounce_rate_freezes_at_base_cap(self):
         attempts = self.attempts(30)
@@ -45,7 +45,7 @@ class TestReputationRamp(unittest.TestCase):
 
     def test_old_attempts_do_not_reduce_clean_sender_cap(self):
         attempts = [{"attempted_at": (self.now - timedelta(days=31)).isoformat(), "status": "SENT"} for _ in range(200)]
-        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 15)
+        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 24)
 
     def test_legacy_ghost_bounce_is_not_counted_or_allowed_to_freeze_ramp(self):
         attempts = self.attempts(30)
@@ -53,7 +53,7 @@ class TestReputationRamp(unittest.TestCase):
         result = evaluate_email_ramp(attempts, [], self.now)
         self.assertEqual(result["bounced_30d"], 0)
         self.assertTrue(result["quality_ok"])
-        self.assertEqual(result["daily_cap"], 15)
+        self.assertEqual(result["daily_cap"], 24)
 
     def test_reconcile_resets_unverified_ghost_bounces_and_lead_status(self):
         attempts = [{"email": "ghost@example.org", "status": "BOUNCED",
