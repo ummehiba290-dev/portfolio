@@ -125,29 +125,28 @@ class EmailCommander:
             print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
             return False
 
-        # Strategist drafts may already contain the complete compliance footer.
-        # Do not append another footer when either canonical marker is present.
-        has_existing_text_footer = (
-            "71-75 shelton street" in body_text.casefold()
-            or "reply stop" in body_text.casefold()
-        )
-        if not has_existing_text_footer:
-            body_text = body_text.rstrip() + (
-                "\n\nThis is an advertisement from Ummehiba Enterprises.\n"
-                "Business mailing address: " + postal_address + "\n"
-                "Reply STOP to opt out. We will suppress further outreach."
-            )
+        # Idempotently complete the compliance footer. If a draft already has
+        # the canonical address or STOP instruction, preserve it and add only
+        # whichever required component is missing.
+        def missing_footer_parts(content: str) -> list[str]:
+            folded = content.casefold()
+            parts = []
+            if "this is an advertisement from ummehiba enterprises." not in folded:
+                parts.append("This is an advertisement from Ummehiba Enterprises.")
+            if "71-75 shelton street" not in folded:
+                parts.append("Business mailing address: " + postal_address)
+            if "reply stop" not in folded:
+                parts.append("Reply STOP to opt out. We will suppress further outreach.")
+            return parts
+
+        text_footer_parts = missing_footer_parts(body_text)
+        if text_footer_parts:
+            body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
         if body_html:
-            has_existing_html_footer = (
-                "71-75 shelton street" in body_html.casefold()
-                or "reply stop" in body_html.casefold()
-            )
-            if not has_existing_html_footer:
-                body_html = body_html.rstrip() + (
-                    "<hr><p>This is an advertisement from Ummehiba Enterprises.<br>"
-                    "Business mailing address: " + html_lib.escape(postal_address) + "<br>"
-                    "Reply STOP to opt out. We will suppress further outreach.</p>"
-                )
+            html_footer_parts = missing_footer_parts(body_html)
+            if html_footer_parts:
+                escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
+                body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
 
         try:
             msg = EmailMessage()
