@@ -87,6 +87,14 @@ class AgentRecoveryController:
         suffix = f" — {detail}" if detail else ""
         self.events.append(f"{agent} health: {entry['state']}{suffix}")
 
+    def complete_if_started(self, agent: str, detail: str = "cycle completed") -> bool:
+        """Mark an idle-but-successfully-completed agent healthy without masking failures."""
+        entry = self.status.get(agent)
+        if not entry or entry["state"] != "STARTED":
+            return False
+        self.observe(agent, "HEALTHY", detail)
+        return True
+
     def snapshot(self):
         return {name: dict(value) for name, value in self.status.items()}
 
