@@ -584,6 +584,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     permanent_excluded_domains = {
         "clearlyrated.com", "clutch.co", "yelp.com", "yellowpages.com",
         "avvo.com", "findlaw.com", "lawyers.com", "thumbtack.com", "bbb.org",
+        "superlawyers.com", "expertise.com",
     }
     suppressed_domains = crm_state.setdefault("suppressed_domains", [])
     for blocked_domain in permanent_excluded_domains:
@@ -595,9 +596,12 @@ def run_agency_cycle() -> Dict[str, Any]:
         lead_domain = str(lead.get("domain", "")).lower().removeprefix("www.")
         email_domain = str(lead.get("email", "")).lower().rsplit("@", 1)[-1]
         if lead_domain in permanent_excluded_domains or email_domain in permanent_excluded_domains:
-            lead.update({"status": "BOUNCED" if email_domain == "clearlyrated.com" else "ARCHIVED_UNQUALIFIED",
+            clearlyrated_match = lead_domain == "clearlyrated.com" or email_domain == "clearlyrated.com"
+            lead.update({"status": "BOUNCED" if clearlyrated_match else "ARCHIVED_UNQUALIFIED",
                          "is_eligible": False, "outreach_ready": False,
                          "archive_reason": "Permanent directory/aggregator domain exclusion"})
+            if clearlyrated_match:
+                lead["bounce_reason"] = "Confirmed hard bounce: recipient mailbox does not exist"
     suppression_list = crm_state.setdefault("suppression_list", [])
     if "info@clearlyrated.com" not in {str(value).lower() for value in suppression_list}:
         suppression_list.append("info@clearlyrated.com")
