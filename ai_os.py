@@ -2,6 +2,7 @@ import os
 import re
 import hashlib
 import copy
+import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
@@ -750,10 +751,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["lead_search_cursor"] = (search_cursor + 3) % len(query_catalog)
         print(f"[HUNTER DISCOVERY] US commercial niches selected: {', '.join(selected_queries)}.")
     try:
-        # Permit up to six first-contact attempts per cycle, while the independent
-        # rolling sender-reputation cap (normally 15/24h, lower when quality degrades)
+        # Permit at most two first-contact attempts per scheduled cycle. The independent
+        # rolling sender-reputation cap (normally 24/24h, lower when quality degrades)
         # remains the hard global ceiling. Never force-fill the cycle.
-        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "6")), 6))
+        cycle_cap = max(1, min(int(os.getenv("MAX_SENDS_PER_CYCLE", "2")), 2))
     except ValueError:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
@@ -1103,6 +1104,12 @@ def run_agency_cycle() -> Dict[str, Any]:
             # Save before sending so retries/crashes cannot silently duplicate outreach.
             guard.save_crm_state(crm_state)
 
+        # Space live SMTP attempts by at least two minutes. This throttle is deliberately
+        # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
+        # Count failed/ambiguous attempts too, and never blindly retry SMTP.
+        if not commander.audit_mode and send_attempts_this_cycle > 1:
+            print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
+            time.sleep(120)
         # SMTP dispatch is intentionally never auto-retried: an ambiguous network
         # failure could have been accepted remotely and a retry could duplicate mail.
         success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
