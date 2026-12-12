@@ -1202,6 +1202,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["bounces_this_cycle"] = inbound_stats["bounces_processed"]
     metrics["ghost_bounces_reset_this_cycle"] = ghost_bounces_reset
 
+    recovery.complete_if_started("Strategist", "cycle completed; no eligible lead required draft generation")
     guard.save_crm_state(crm_state)
     public_metrics = guard.export_public_metrics(crm_state)
     sent_this_cycle = []

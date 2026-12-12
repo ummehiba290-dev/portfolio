@@ -82,7 +82,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             "body": "Hello Example Business team, we reviewed example.com and identified a question about your website roadmap. "
                     "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
-                    "This email is a business solicitation/advertisement.",
+                    "This is an advertisement from Ummehiba Enterprises.",
             "tier": "Custom scope-based quotation",
         })
         result = generate_pitch(
@@ -649,13 +649,25 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
         with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
             smtp = mocked_smtp.return_value.__enter__.return_value
-            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit"))
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit.\nThis email is a business solicitation/advertisement."))
             sent = smtp.send_message.call_args.args[0]
             body = sent.get_content()
-            self.assertIn("This is an advertisement from Ummehiba Enterprises.", body)
+            self.assertEqual(body.count("This is an advertisement from Ummehiba Enterprises."), 1)
+            self.assertNotIn("business solicitation/advertisement", body.casefold())
             self.assertIn("Business mailing address: Verified Business Address", body)
+            self.assertLess(
+                body.index("This is an advertisement from Ummehiba Enterprises."),
+                body.index("Business mailing address: Verified Business Address"),
+            )
+            self.assertFalse(body.rstrip().endswith("This is an advertisement from Ummehiba Enterprises."))
             self.assertIn("reply stop", body.casefold())
             self.assertIn("List-Unsubscribe", sent)
+            self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
+            self.assertEqual(sent["Reply-To"], "ummehiba290@gmail.com")
+            self.assertTrue(sent["Message-ID"].endswith("@gmail.com>"))
+            self.assertEqual(sent["X-Ummehiba-Brand-Email"], "ummehiba290@gmail.com")
+            self.assertEqual(sent["X-Ummehiba-Portfolio"], "https://ummehiba290-dev.github.io/portfolio/")
+            self.assertIn("https://ummehiba290-dev.github.io/portfolio/", body)
 
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
