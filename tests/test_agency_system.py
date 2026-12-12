@@ -655,6 +655,11 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertEqual(body.count("This is an advertisement from Ummehiba Enterprises."), 1)
             self.assertNotIn("business solicitation/advertisement", body.casefold())
             self.assertIn("Business mailing address: Verified Business Address", body)
+            self.assertLess(
+                body.index("This is an advertisement from Ummehiba Enterprises."),
+                body.index("Business mailing address: Verified Business Address"),
+            )
+            self.assertFalse(body.rstrip().endswith("This is an advertisement from Ummehiba Enterprises."))
             self.assertIn("reply stop", body.casefold())
             self.assertIn("List-Unsubscribe", sent)
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
