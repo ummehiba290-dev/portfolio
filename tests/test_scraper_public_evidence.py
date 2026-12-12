@@ -96,7 +96,12 @@ class TestScraperPublicEvidence(unittest.TestCase):
         self.assertTrue(evidence["phone"].startswith("+1"))
 
     def test_excludes_directories_and_portals(self):
-        for domain in ("tradeindia.com", "f6s.com", "educba.com", "directory-example.com"):
+        for domain in (
+            "tradeindia.com", "f6s.com", "educba.com", "directory-example.com",
+            "clearlyrated.com", "clutch.co", "yelp.com", "yellowpages.com",
+            "avvo.com", "findlaw.com", "lawyers.com", "thumbtack.com", "bbb.org",
+            "superlawyers.com", "expertise.com",
+        ):
             with self.subTest(domain=domain):
                 self.assertTrue(scraper._is_excluded_directory_result(domain))
         self.assertFalse(scraper._is_excluded_directory_result("acmeconsulting.com", "Acme Consulting"))
