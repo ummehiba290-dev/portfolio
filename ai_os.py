@@ -712,6 +712,13 @@ def run_agency_cycle() -> Dict[str, Any]:
         for item in outreach_attempts
         if isinstance(item, dict) and item.get("domain")
     }
+    # Domain-level hard-bounce and directory suppressions must block every
+    # mailbox and every queued record on that domain, not just one address.
+    attempted_domains.update(
+        str(value).strip().lower().removeprefix("www.")
+        for value in crm_state.get("suppressed_domains", [])
+        if str(value).strip()
+    )
     suppressed = {str(x).strip().lower() for x in crm_state.get("suppression_list", [])}
     queries = ""
     if run_lead_search:
