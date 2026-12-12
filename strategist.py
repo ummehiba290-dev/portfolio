@@ -41,19 +41,19 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
 
     subject = f"Website and automation options for {domain}"
     body = (
-        f"Hello {biz_name} team,\\n\\n"
+        f"Hello {biz_name} team,\n\n"
         "I’m reaching out from Ummehiba Enterprises. We build business websites, client portals, "
-        "and AI-assisted workflows.\\n\\n"
+        "and AI-assisted workflows.\n\n"
         f"{findings}"
         "If you are reviewing your website or internal workflows, our starting options are "
         "$349 for a defined web portal + AI receptionist scope, or $549 for the Growth & AI Suite. "
-        "Final deliverables are confirmed against your requirements before any agreement.\\n\\n"
-        "Would either a website improvement or workflow automation be relevant to your roadmap?\\n\\n"
-        "Portfolio: https://ummehiba290-dev.github.io/portfolio/\\n\\n"
-        "This email is a business solicitation/advertisement.\\n"
-        f"Business postal address: {postal_address}\\n\\n"
-        "Best regards,\\nUmmehiba Enterprises | Software & Automation\\n"
-        "ummehiba290@gmail.com\\n\\n"
+        "Final deliverables are confirmed against your requirements before any agreement.\n\n"
+        "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
+        "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
+        "This email is a business solicitation/advertisement.\n"
+        f"Business postal address: {postal_address}\n\n"
+        "Best regards,\nUmmehiba Enterprises | Software & Automation\n"
+        "ummehiba290@gmail.com\n\n"
         "If this is not relevant, reply STOP and we will not contact you again."
     )
 
