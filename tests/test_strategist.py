@@ -18,8 +18,8 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertTrue(result["ai_generated"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
-        self.assertNotIn("Registered Office, London, SW1A 1AA", result["body"])
-        self.assertNotIn("reply STOP", result["body"])
+        self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
+        self.assertIn("reply STOP", result["body"])
         self.assertNotIn("\\n", result["body"])
         self.assertIn("\nUmmehiba Enterprises | Software & Automation", result["body"])
 
@@ -33,7 +33,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         })
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertFalse(result["ai_generated"])
-        self.assertNotIn("reply STOP", result["body"])  # SMTP transport appends the mandatory opt-out once
+        self.assertIn("reply STOP", result["body"])  # safe fallback contains the mandatory opt-out; it is not AI-approved for live sending
 
     @patch("strategist.generate_text")
     def test_rejects_unapproved_brand_domains_and_emails(self, mocked):
@@ -81,7 +81,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("$549", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
         self.assertIn("reply STOP", result["body"])
-        self.assertNotIn("Verified Business Address", result["body"])
+        self.assertIn("Verified Business Address", result["body"])
 
     @patch("strategist.generate_text", return_value=None)
     def test_missing_gemini_response_uses_deterministic_pitch(self, mocked):
