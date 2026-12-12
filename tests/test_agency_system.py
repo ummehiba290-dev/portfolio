@@ -82,7 +82,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             "body": "Hello Example Business team, we reviewed example.com and identified a question about your website roadmap. "
                     "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
-                    "This email is a business solicitation/advertisement.",
+                    "This is an advertisement from Ummehiba Enterprises.",
             "tier": "Custom scope-based quotation",
         })
         result = generate_pitch(
