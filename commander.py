@@ -177,7 +177,7 @@ class EmailCommander:
             # Remove disclosure variants and place one canonical paragraph
             # immediately before the postal-address block.
             body_html = re.sub(
-                r"<(?:p|div)\\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
+                r"<(?:p|div)\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
                 "",
                 body_html,
                 flags=re.IGNORECASE | re.DOTALL,
@@ -188,7 +188,7 @@ class EmailCommander:
                 body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
             disclosure_html = "<p>" + html_lib.escape(canonical_disclosure) + "</p>"
             address_match = re.search(
-                r"<(?:p|div)\\b[^>]*>\\s*(?:Business postal address:|Business mailing address:)",
+                r"<(?:p|div)\b[^>]*>\s*(?:Business postal address:|Business mailing address:)",
                 body_html,
                 re.IGNORECASE,
             )
