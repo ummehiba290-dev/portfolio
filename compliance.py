@@ -135,13 +135,16 @@ def _normalise_us_state_zip(address: str) -> bool:
     names = "|".join(re.escape(name) for name in sorted(US_STATE_NAMES, key=len, reverse=True))
     return bool(re.search(r"\b(?:" + names + r")\s+\d{5}(?:-\d{4})?\b", value, re.I))
 
-def _normalise_us_phone(phone: str) -> bool:
+def _normalise_us_phone(phone: str, public_address: str = "") -> bool:
+    """Accept +1 or local 10-digit NANP format only when paired with US state+ZIP."""
     value = str(phone or "").strip()
     digits = re.sub(r"\D", "", value)
-    if value.startswith("+1"):
-        national = digits[1:] if len(digits) == 11 else ""
+    if value.startswith("+1") and len(digits) == 11:
+        national = digits[1:]
     elif len(digits) == 11 and digits.startswith("1"):
         national = digits[1:]
+    elif len(digits) == 10 and _normalise_us_state_zip(public_address):
+        national = digits
     else:
         national = ""
     return bool(len(national) == 10 and national[0] in "23456789" and national[3] in "23456789")
@@ -167,7 +170,7 @@ def _is_us_corporate_business(lead: dict) -> bool:
     schema_business = any(token in schema for token in ("corporation", "organization", "localbusiness", "professionalservice", "medicalbusiness", "dentist", "lawfirm"))
     address = str(lead.get("public_business_address") or "")
     phone = str(lead.get("public_business_phone") or "")
-    us_phone = _normalise_us_phone(phone)
+    us_phone = _normalise_us_phone(phone, address)
     us_state_zip = _normalise_us_state_zip(address)
     return bool((legal_entity or practice or schema_business) and us_state_zip and us_phone
                 and lead.get("public_email_evidence") is True
