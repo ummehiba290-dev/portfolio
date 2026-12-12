@@ -12,6 +12,19 @@ class AgentRecoveryControllerTests(unittest.TestCase):
         self.assertEqual(set(controller.snapshot()), set(controller.AGENTS))
         self.assertIn("Hunter=HEALTHY", controller.summary())
 
+    def test_cycle_completion_marks_idle_strategist_healthy(self):
+        controller = AgentRecoveryController([])
+        controller.observe("Strategist", "STARTED", "run initialized")
+        self.assertTrue(controller.complete_if_started("Strategist", "cycle completed without eligible leads"))
+        self.assertEqual(controller.snapshot()["Strategist"]["state"], "HEALTHY")
+        self.assertFalse(controller.complete_if_started("Strategist", "duplicate completion"))
+
+    def test_cycle_completion_does_not_mask_strategist_failure(self):
+        controller = AgentRecoveryController([])
+        controller.observe("Strategist", "DEGRADED", "draft generation failed")
+        self.assertFalse(controller.complete_if_started("Strategist"))
+        self.assertEqual(controller.snapshot()["Strategist"]["state"], "DEGRADED")
+
     def test_retry_is_bounded_and_recovers_transient_error(self):
         events = []
         operation = Mock(side_effect=[TimeoutError("temporary"), "ok"])
