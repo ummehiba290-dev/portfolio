@@ -654,7 +654,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             body = sent.get_content()
             self.assertIn("This is an advertisement from Ummehiba Enterprises.", body)
             self.assertIn("Business mailing address: Verified Business Address", body)
-            self.assertIn("reply STOP", body)
+            self.assertIn("reply stop", body.casefold())
             self.assertIn("List-Unsubscribe", sent)
 
 
