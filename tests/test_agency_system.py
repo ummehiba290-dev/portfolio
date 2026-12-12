@@ -91,7 +91,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         )
         prompt = mocked_generate.call_args.args[0]
         self.assertNotIn("Registered Office, City, ZIP", prompt)
-        self.assertIn("Registered Office, City, ZIP", result["body"])
+        self.assertNotIn("Registered Office, City, ZIP", result["body"])
         self.assertIn('"tier":"string"', mocked_generate.call_args.kwargs["system_prompt"])
         self.assertTrue(result["ai_generated"])
 
@@ -110,7 +110,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             {"reachable": True, "ttfb_ms": 900, "mobile_viewport": True},
         )
         self.assertFalse(result["ai_generated"])
-        self.assertIn("reply STOP", result["body"])
+        self.assertNotIn("reply STOP", result["body"])
 
     def test_crypto_guard_roundtrip(self):
         sample_data = {
@@ -656,6 +656,27 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertIn("Business mailing address: Verified Business Address", body)
             self.assertIn("reply STOP", body)
             self.assertIn("List-Unsubscribe", sent)
+
+
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Verified Business Address", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
+    def test_live_email_deduplicates_existing_address_and_stop_footer(self):
+        cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
+        draft = (
+            "Hello client,\n\nUseful original content.\n"
+            "Business postal address: Old Address\n"
+            "If this is not relevant, reply STOP and we will not contact you again."
+        )
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            smtp = mocked_smtp.return_value.__enter__.return_value
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", draft))
+            sent = smtp.send_message.call_args.args[0]
+            body = sent.get_content()
+            self.assertEqual(body.count("Business mailing address:"), 1)
+            self.assertEqual(body.count("Reply STOP to opt out."), 1)
+            self.assertNotIn("Old Address", body)
+            self.assertLess(body.index("Business mailing address:"), body.index("Reply STOP to opt out."))
+            self.assertTrue(body.rstrip().endswith("We will suppress further outreach."))
+            self.assertIn("Useful original content.", body)
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "false"}, clear=False)
     def test_live_email_blocks_without_verified_mailing_address(self):
