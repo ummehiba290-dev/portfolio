@@ -19,6 +19,8 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("ummehiba290@gmail.com", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
         self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
+        self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
+        self.assertNotIn("business solicitation/advertisement", result["body"].casefold())
         self.assertIn("reply STOP", result["body"])
         self.assertNotIn("\\n", result["body"])
         self.assertIn("\nUmmehiba Enterprises | Software & Automation", result["body"])
