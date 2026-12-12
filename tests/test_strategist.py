@@ -61,5 +61,34 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertEqual(result["body"].count("https://ummehiba290-dev.github.io/portfolio/"), 1)
 
 
+
+    @patch.dict("os.environ", {"BUSINESS_POSTAL_ADDRESS": "Verified Business Address"})
+    @patch("strategist.generate_text", side_effect=RuntimeError("HTTP 429 quota exhausted"))
+    def test_gemini_429_uses_sendable_deterministic_audit_pitch(self, mocked):
+        audit = {
+            "reachable": True, "ttfb_ms": 187, "has_hsts": True,
+            "has_mobile_viewport": True, "has_json_ld": False,
+        }
+        result = generate_pitch({"business_name": "Example Dental", "domain": "example.com"}, audit)
+        self.assertFalse(result["ai_generated"])
+        self.assertTrue(result["sendable"])
+        self.assertEqual(result["pitch_source"], "deterministic_fallback")
+        self.assertIn("187 ms", result["body"])
+        self.assertIn("HSTS: enabled", result["body"])
+        self.assertIn("Mobile viewport: detected", result["body"])
+        self.assertIn("Structured data: not detected", result["body"])
+        self.assertIn("$349", result["body"])
+        self.assertIn("$549", result["body"])
+        self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
+        self.assertIn("reply STOP", result["body"])
+        self.assertIn("Verified Business Address", result["body"])
+
+    @patch("strategist.generate_text", return_value=None)
+    def test_missing_gemini_response_uses_deterministic_pitch(self, mocked):
+        result = generate_pitch({"business_name": "Example HVAC", "domain": "example.com"}, {"reachable": True})
+        self.assertTrue(result["sendable"])
+        self.assertEqual(result["pitch_source"], "deterministic_fallback")
+        self.assertIn("TTFB", result["body"])
+
 if __name__ == "__main__":
     unittest.main()
