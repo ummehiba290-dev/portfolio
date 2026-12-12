@@ -654,8 +654,25 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             body = sent.get_content()
             self.assertIn("This is an advertisement from Ummehiba Enterprises.", body)
             self.assertIn("Business mailing address: Verified Business Address", body)
-            self.assertIn("reply STOP", body)
+            self.assertIn("reply stop", body.casefold())
             self.assertIn("List-Unsubscribe", sent)
+
+
+    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
+    def test_live_email_does_not_duplicate_existing_compliance_footer(self):
+        cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
+        draft = (
+            "Hello client,\\n\\nUseful original content.\\n"
+            "Business postal address: 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK\\n"
+            "Reply STOP to opt out. We will suppress further outreach."
+        )
+        with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
+            smtp = mocked_smtp.return_value.__enter__.return_value
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", draft))
+            body = smtp.send_message.call_args.args[0].get_content()
+            self.assertEqual(body.count("71-75 Shelton Street"), 1)
+            self.assertEqual(body.count("Reply STOP to opt out."), 1)
+            self.assertIn("Useful original content.", body)
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "false"}, clear=False)
     def test_live_email_blocks_without_verified_mailing_address(self):
