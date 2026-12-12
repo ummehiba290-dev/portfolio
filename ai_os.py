@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result
+from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -581,11 +581,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     guard = CryptoGuard()
     crm_state = guard.load_crm_state()
     # Permanent directory suppression: these are not direct commercial prospects.
-    permanent_excluded_domains = {
-        "clearlyrated.com", "clutch.co", "yelp.com", "yellowpages.com",
-        "avvo.com", "findlaw.com", "lawyers.com", "thumbtack.com", "bbb.org",
-        "superlawyers.com", "expertise.com",
-    }
+    # Keep CRM suppression in lockstep with every discovery exclusion.
+    # This prevents a directory/platform domain from re-entering via an older CRM row.
+    permanent_excluded_domains = set(EXCLUDED_DIRECTORY_DOMAINS)
     suppressed_domains = crm_state.setdefault("suppressed_domains", [])
     for blocked_domain in permanent_excluded_domains:
         if blocked_domain not in {str(value).lower() for value in suppressed_domains}:
