@@ -125,14 +125,35 @@ class EmailCommander:
             print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
             return False
 
-        # Idempotently complete the compliance footer. If a draft already has
-        # the canonical address or STOP instruction, preserve it and add only
-        # whichever required component is missing.
+        canonical_disclosure = "This is an advertisement from Ummehiba Enterprises."
+        canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
+        canonical_email = "ummehiba290@gmail.com"
+
+        def strip_disclosure_lines(content: str) -> str:
+            markers = (
+                "business solicitation/advertisement",
+                "this email is a business solicitation",
+                "this is an advertisement from ummehiba enterprises",
+            )
+            return "\n".join(
+                line for line in content.splitlines()
+                if not any(marker in line.casefold() for marker in markers)
+            ).rstrip()
+
+        # Remove legacy and canonical disclosure variants, then append one
+        # canonical line at the transport boundary. This also repairs old drafts.
+        body_text = strip_disclosure_lines(body_text)
+        if "ummehiba.com" in body_text.casefold() or "info@ummehiba.com" in body_text.casefold():
+            print("[EMAIL ERROR] Unapproved legacy brand identity in body; live dispatch blocked.")
+            return False
+        if canonical_portfolio not in body_text:
+            body_text = body_text.rstrip() + "\n\nPortfolio: " + canonical_portfolio
+        if canonical_email not in body_text:
+            body_text = body_text.rstrip() + "\n" + canonical_email
+
         def missing_footer_parts(content: str) -> list[str]:
             folded = content.casefold()
             parts = []
-            if "this is an advertisement from ummehiba enterprises." not in folded:
-                parts.append("This is an advertisement from Ummehiba Enterprises.")
             if "71-75 shelton street" not in folded:
                 parts.append("Business mailing address: " + postal_address)
             if "reply stop" not in folded:
@@ -140,22 +161,34 @@ class EmailCommander:
             return parts
 
         text_footer_parts = missing_footer_parts(body_text)
-        if text_footer_parts:
-            body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
+        text_footer_parts.append(canonical_disclosure)
+        body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
+
         if body_html:
+            # Drop complete disclosure paragraphs regardless of which legacy
+            # wording they used, then add one canonical disclosure paragraph.
+            body_html = re.sub(
+                r"<(?:p|div)\\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
+                "",
+                body_html,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
             html_footer_parts = missing_footer_parts(body_html)
-            if html_footer_parts:
-                escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
-                body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
+            html_footer_parts.append(canonical_disclosure)
+            escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
+            body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
 
         try:
             msg = EmailMessage()
             msg["Subject"] = subject
-            msg["From"] = f"Ummehiba Enterprises <{self.user}>"
+            msg["From"] = f"Ummehiba Enterprises <{canonical_email}>"
+            msg["Reply-To"] = canonical_email
             msg["To"] = recipient
-            msg["Message-ID"] = email.utils.make_msgid(domain="ummehiba.com")
+            msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
+            msg["X-Ummehiba-Brand-Email"] = canonical_email
+            msg["X-Ummehiba-Portfolio"] = canonical_portfolio
             msg["X-Ummehiba-Campaign"] = "agency-first-contact-v1"
-            msg["List-Unsubscribe"] = f"<mailto:{self.user}?subject=STOP>"
+            msg["List-Unsubscribe"] = f"<mailto:{canonical_email}?subject=STOP>"
             msg.set_content(body_text)
             if body_html:
                 msg.add_alternative(body_html, subtype="html")
