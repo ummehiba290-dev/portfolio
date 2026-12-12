@@ -15,6 +15,7 @@ from compliance import check_outreach_compliance
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
+from agent_recovery_controller import AgentRecoveryController, retry_transient, sanitize_pending_queue
 
 
 class IntentResult(str):
@@ -560,6 +561,9 @@ def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str)
 def run_agency_cycle() -> Dict[str, Any]:
     cycle_started_at = datetime.now(timezone.utc).isoformat()
     supervisor_events = []
+    recovery = AgentRecoveryController(supervisor_events)
+    for agent_name in recovery.AGENTS:
+        recovery.observe(agent_name, "STARTED", "run health monitoring initialized")
     print("=" * 60)
     print("UMMEHIBA ENTERPRISES — AUTONOMOUS SALES CYCLE")
     print("=" * 60)
@@ -567,8 +571,13 @@ def run_agency_cycle() -> Dict[str, Any]:
     guard = CryptoGuard()
     crm_state = guard.load_crm_state()
     commander = EmailCommander()
-    if not commander.audit_mode and not commander.verify_connectivity():
+    if commander.audit_mode:
+        recovery.observe("Closer", "HEALTHY", "audit mode; no live dispatch permitted")
+    elif not commander.verify_connectivity():
+        recovery.observe("Closer", "BLOCKED", "Gmail authentication failed; no live dispatch")
         raise RuntimeError("Gmail SMTP/IMAP preflight failed; live outreach blocked before any email dispatch.")
+    else:
+        recovery.observe("Closer", "HEALTHY", "Gmail SMTP/IMAP authentication verified")
     inbound_stats = process_inbound_replies(commander, crm_state)
     print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
 
@@ -783,6 +792,11 @@ def run_agency_cycle() -> Dict[str, Any]:
         supervisor_events, "Nominatim"
     )
     leads_discovered.extend(osm_discoveries)
+    recovery.observe(
+        "Hunter",
+        "HEALTHY" if leads_discovered else "DEGRADED",
+        f"{len(leads_discovered)} sourced candidate(s); discovery gates unchanged"
+    )
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
     prospect_pool, compliance_restored = restore_compliance_pending_leads(
@@ -811,6 +825,15 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospect_pool = merge_discovered_prospects(
         prospect_pool, leads_discovered, existing_emails, existing_domains, suppressed
     )
+    prospect_pool, queue_repair = sanitize_pending_queue(prospect_pool)
+    crm_state["prospect_pool"] = prospect_pool
+    if queue_repair["duplicates_merged"] or queue_repair["malformed"]:
+        supervisor_events.append(
+            "CRM queue sanitization: "
+            f"{queue_repair['duplicates_merged']} exact duplicate(s) merged; "
+            f"{queue_repair['malformed']} malformed item(s) skipped; "
+            f"{queue_repair['retained']} valid record(s) retained."
+        )
     prospect_pool, archive_stats = archive_stale_non_target_leads(prospect_pool, crm_state)
     crm_state["prospect_pool"] = prospect_pool
     if archive_stats["archived_this_cycle"]:
@@ -901,11 +924,23 @@ def run_agency_cycle() -> Dict[str, Any]:
         if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
             lead["qualification_status"] = "QUALIFIED"
             if not lead.get("country_verified") and country_refreshes_this_cycle < country_refresh_cap:
-                refreshed_country = refresh_public_country_evidence(
-                    domain,
-                    lead.get("public_business_address", ""),
-                    lead.get("structured_country", ""),
-                )
+                try:
+                    refreshed_country = retry_transient(
+                        lambda: refresh_public_country_evidence(
+                            domain,
+                            lead.get("public_business_address", ""),
+                            lead.get("structured_country", ""),
+                        ),
+                        label=f"Country geocoding {domain}",
+                        attempts=3,
+                        events=supervisor_events,
+                    )
+                except Exception as exc:
+                    refreshed_country = {}
+                    supervisor_events.append(
+                        f"Country geocoding {domain}: bounded retry exhausted ({type(exc).__name__}); "
+                        "lead retained pending; country verification gate remains closed."
+                    )
                 country_refreshes_this_cycle += 1
                 _apply_country_refresh_result(lead, refreshed_country)
                 verification_outcome = str(refreshed_country.get("verification_outcome", ""))
@@ -978,7 +1013,18 @@ def run_agency_cycle() -> Dict[str, Any]:
             continue
         if lead["audit_quality_issues"]:
             print(f"[AUDIT FINDINGS] {domain}: {', '.join(lead['audit_quality_issues'])}; retained as an outreach opportunity.")
-        pitch = generate_pitch(lead, audit_res)
+        try:
+            pitch = generate_pitch(lead, audit_res)
+        except Exception as exc:
+            pitch = {"sendable": False, "ai_generated": False, "pitch_source": "recovery_blocked"}
+            supervisor_events.append(
+                f"Strategist: draft generation failed ({type(exc).__name__}); lead retained; dispatch blocked."
+            )
+        recovery.observe(
+            "Strategist",
+            "HEALTHY" if pitch.get("sendable") else "DEGRADED",
+            "validated draft available" if pitch.get("sendable") else "draft unavailable; no dispatch"
+        )
         lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
         if not pitch.get("sendable"):
             lead["outreach_readiness_reason"] = "No validated Gemini or deterministic evidence-based pitch available"
@@ -1016,7 +1062,16 @@ def run_agency_cycle() -> Dict[str, Any]:
             # Save before sending so retries/crashes cannot silently duplicate outreach.
             guard.save_crm_state(crm_state)
 
+        # SMTP dispatch is intentionally never auto-retried: an ambiguous network
+        # failure could have been accepted remotely and a retry could duplicate mail.
         success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
+        recovery.observe(
+            "Closer",
+            "HEALTHY" if success else "DEGRADED",
+            "SMTP accepted dispatch" if success and not commander.audit_mode
+            else "audit simulation only" if success
+            else "dispatch failed; no blind SMTP retry"
+        )
         # Audit simulations are never recorded as real sends or real leads.
         if success and not commander.audit_mode:
             sent_at = datetime.now(timezone.utc).isoformat()
@@ -1142,13 +1197,23 @@ def run_agency_cycle() -> Dict[str, Any]:
         "compliance_restored_this_cycle": compliance_restored,
         "compliance_skips_this_cycle": compliance_skips_this_cycle,
         "compliance_skip_reasons": compliance_skip_reasons,
-        "supervisor_actions": summarize_repairs(supervisor_events, archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]),
+        "agent_health": recovery.snapshot(),
+        "supervisor_actions": summarize_repairs(
+            [recovery.summary()] + supervisor_events,
+            archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]
+        ),
         "run_url": (
             f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
             f"{os.getenv('GITHUB_REPOSITORY', 'ummehiba290-dev/portfolio')}/actions/runs/{os.getenv('GITHUB_RUN_ID', '')}"
             if os.getenv("GITHUB_RUN_ID") else ""
         )
     }
+    recovery.observe("Supervisor", "HEALTHY", "run completed; CRM state persisted and telemetry prepared")
+    cycle_details["agent_health"] = recovery.snapshot()
+    cycle_details["supervisor_actions"] = summarize_repairs(
+        [recovery.summary()] + supervisor_events,
+        archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]
+    )
     send_cycle_telemetry(public_metrics, cycle_details)
     print(f"[*] Cycle complete | discovered: {len(leads_discovered)} | real sends: {pitched_this_cycle}")
     return public_metrics
