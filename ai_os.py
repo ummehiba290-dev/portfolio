@@ -292,10 +292,20 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
                 suppression = crm_data.setdefault("suppression_list", [])
                 if recipient not in {str(value).lower() for value in suppression}:
                     suppression.append(recipient)
-                bounced_lead = leads_by_email.get(recipient)
-                if bounced_lead:
-                    bounced_lead["status"] = "BOUNCED"
-                    bounced_lead["last_updated"] = now.isoformat()
+                bounced_domain = recipient.rsplit("@", 1)[1].lower()
+                suppressed_domains = crm_data.setdefault("suppressed_domains", [])
+                if bounced_domain not in {str(value).lower() for value in suppressed_domains}:
+                    suppressed_domains.append(bounced_domain)
+                for candidate in crm_data.get("leads", []):
+                    if not isinstance(candidate, dict):
+                        continue
+                    candidate_domain = str(candidate.get("domain", "")).lower().removeprefix("www.")
+                    candidate_email_domain = str(candidate.get("email", "")).lower().rsplit("@", 1)[-1]
+                    if candidate_domain == bounced_domain or candidate_email_domain == bounced_domain:
+                        candidate["status"] = "BOUNCED"
+                        candidate["is_eligible"] = False
+                        candidate["outreach_ready"] = False
+                        candidate["last_updated"] = now.isoformat()
                 matching_attempt["status"] = "BOUNCED"
                 matching_attempt["bounced_at"] = now.isoformat()
                 matching_attempt["bounce_original_message_id"] = original_message_id
@@ -570,6 +580,28 @@ def run_agency_cycle() -> Dict[str, Any]:
 
     guard = CryptoGuard()
     crm_state = guard.load_crm_state()
+    # Permanent directory suppression: these are not direct commercial prospects.
+    permanent_excluded_domains = {
+        "clearlyrated.com", "clutch.co", "yelp.com", "yellowpages.com",
+        "avvo.com", "findlaw.com", "lawyers.com", "thumbtack.com", "bbb.org",
+    }
+    suppressed_domains = crm_state.setdefault("suppressed_domains", [])
+    for blocked_domain in permanent_excluded_domains:
+        if blocked_domain not in {str(value).lower() for value in suppressed_domains}:
+            suppressed_domains.append(blocked_domain)
+    for lead in crm_state.get("leads", []):
+        if not isinstance(lead, dict):
+            continue
+        lead_domain = str(lead.get("domain", "")).lower().removeprefix("www.")
+        email_domain = str(lead.get("email", "")).lower().rsplit("@", 1)[-1]
+        if lead_domain in permanent_excluded_domains or email_domain in permanent_excluded_domains:
+            lead.update({"status": "BOUNCED" if email_domain == "clearlyrated.com" else "ARCHIVED_UNQUALIFIED",
+                         "is_eligible": False, "outreach_ready": False,
+                         "archive_reason": "Permanent directory/aggregator domain exclusion"})
+    suppression_list = crm_state.setdefault("suppression_list", [])
+    if "info@clearlyrated.com" not in {str(value).lower() for value in suppression_list}:
+        suppression_list.append("info@clearlyrated.com")
+
     commander = EmailCommander()
     if commander.audit_mode:
         recovery.observe("Closer", "HEALTHY", "audit mode; no live dispatch permitted")
