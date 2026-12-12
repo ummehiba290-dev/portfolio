@@ -23,7 +23,7 @@ FIREWALLED_DOMAINS = {
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 MAX_SEARCH_QUERIES = 3
 MAX_DOMAIN_CANDIDATES = 12
-EXCLUDED_DIRECTORY_DOMAINS = {"tradeindia.com","f6s.com","educba.com","yelp.com","yellowpages.com","crunchbase.com","clutch.co","goodfirms.co","designrush.com","upcity.com","sortlist.com","g2.com","capterra.com","trustpilot.com","glassdoor.com","indeed.com","linkedin.com","facebook.com","instagram.com","wikipedia.org","zoominfo.com","apollo.io","kompass.com","thomasnet.com","hotfrog.com","clearlyrated.com","avvo.com","findlaw.com","lawyers.com","thumbtack.com","bbb.org"}
+EXCLUDED_DIRECTORY_DOMAINS = {"tradeindia.com","f6s.com","educba.com","yelp.com","yellowpages.com","crunchbase.com","clutch.co","goodfirms.co","designrush.com","upcity.com","sortlist.com","g2.com","capterra.com","trustpilot.com","glassdoor.com","indeed.com","linkedin.com","facebook.com","instagram.com","wikipedia.org","zoominfo.com","apollo.io","kompass.com","thomasnet.com","hotfrog.com","clearlyrated.com","avvo.com","findlaw.com","lawyers.com","thumbtack.com","bbb.org","superlawyers.com","expertise.com"}
 EXCLUDED_RESULT_TERMS = ("directory","directories","marketplace","listing","listings","business portal","company database","job board","jobs portal","training portal","course directory","review site")
 
 
