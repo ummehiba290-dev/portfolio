@@ -157,9 +157,14 @@ class TestCountryVerification(unittest.TestCase):
             "123 Main Street, Austin, Texas 78701", "+1 512 555 0100"
         ), ("US", "United States"))
 
-    def test_state_zip_without_plus_one_phone_is_not_enough(self):
+    def test_state_zip_with_local_ten_digit_nanp_phone_verifies_us(self):
         self.assertEqual(cv.infer_country_from_verified_public_footer(
             "123 Main Street, Austin, TX 78701", "512 555 0100"
+        ), ("US", "United States"))
+
+    def test_state_zip_without_phone_is_not_enough(self):
+        self.assertEqual(cv.infer_country_from_verified_public_footer(
+            "123 Main Street, Austin, TX 78701", ""
         ), ("", ""))
 
     def test_footer_country_inference_requires_correlated_signals(self):

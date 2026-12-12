@@ -47,7 +47,7 @@ class TestOutreachCompliance(unittest.TestCase):
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United States", **ADDRESS_ENV})
     def test_allows_approved_us_market_with_sender_address(self):
-        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "+1 512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
+        ok, reason = check_outreach_compliance({"country": "United States", "subscriber_type": "corporate", "business_name": "Acme LLC", "public_business_address": "123 Main Street, Austin, TX 78701", "public_business_phone": "512 555 0100", "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True})
         self.assertTrue(ok, reason)
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
@@ -76,7 +76,7 @@ class TestOutreachCompliance(unittest.TestCase):
                 self.assertTrue(allowed, f"{category}: {reason}")
 
     @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "US", **ADDRESS_ENV})
-    def test_us_commercial_contact_still_requires_state_zip_and_plus_one_phone(self):
+    def test_us_local_ten_digit_phone_requires_state_zip(self):
         lead = {
             "country": "US", "country_verified": True,
             "country_source": "verified_us_state_zip_phone",

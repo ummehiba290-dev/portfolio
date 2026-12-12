@@ -181,7 +181,6 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
     if phone_text.startswith("+44") and uk_postcode:
         return "GB", "United Kingdom"
     phone_digits = re.sub(r"\D", "", phone_text)
-    has_us_phone = phone_text.startswith("+1") or (len(phone_digits) == 11 and phone_digits.startswith("1"))
     state_pattern = r"\b(" + "|".join(sorted(_US_STATE_CODES)) + r")\s+\d{5}(?:-\d{4})?\b"
     has_state_zip = bool(re.search(state_pattern, address_text, re.I))
     if not has_state_zip:
@@ -189,6 +188,15 @@ def infer_country_from_verified_public_footer(address: str, phone: str = "") -> 
             if re.search(rf"\b{re.escape(state_name)}\s+\d{{5}}(?:-\d{{4}})?\b", folded):
                 has_state_zip = True
                 break
+    has_valid_national_number = (
+        len(phone_digits) == 11 and phone_digits.startswith("1")
+        and phone_digits[1] in "23456789" and phone_digits[4] in "23456789"
+    ) or (
+        len(phone_digits) == 10
+        and phone_digits[0] in "23456789" and phone_digits[3] in "23456789"
+        and has_state_zip
+    )
+    has_us_phone = (phone_text.startswith("+1") and has_valid_national_number) or has_valid_national_number
     if has_us_phone and has_state_zip:
         return "US", "United States"
     return "", ""
