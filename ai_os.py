@@ -980,10 +980,14 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[AUDIT FINDINGS] {domain}: {', '.join(lead['audit_quality_issues'])}; retained as an outreach opportunity.")
         pitch = generate_pitch(lead, audit_res)
         lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
-        if not commander.audit_mode and not pitch.get("ai_generated"):
-            lead["outreach_readiness_reason"] = "AI personalization unavailable or failed validation; generic email prohibited"
-            print(f"[LEAD SKIPPED] AI personalization unavailable; no generic live email sent to {email_addr}.")
+        if not pitch.get("sendable"):
+            lead["outreach_readiness_reason"] = "No validated Gemini or deterministic evidence-based pitch available"
+            print(f"[LEAD SKIPPED] No validated pitch available; dispatch blocked for {domain}.")
             continue
+        lead["pitch_source"] = str(pitch.get("pitch_source", "unknown"))
+        lead["pitch_tier"] = str(pitch.get("tier", ""))[:160]
+        if not pitch.get("ai_generated"):
+            print(f"[PITCH FALLBACK] Gemini unavailable/rejected; deterministic audit-backed pitch selected for {domain}.")
         lead["outreach_ready"] = True
         lead["status"] = "READY_FOR_DISPATCH"
         lead["dispatch_status"] = "READY_FOR_DISPATCH"
