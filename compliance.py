@@ -239,6 +239,14 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if country == "united kingdom":
         if str(lead.get("subscriber_type", "")).casefold() != "corporate":
             return False, "UK recipient is not verified as a corporate subscriber"
+        # A documented LIA does not turn a generic triage inbox into a
+        # role-relevant contact. Require explicit evidence from the strict
+        # mailbox/business-role classifier for every UK discovery candidate.
+        if not (
+            lead.get("professional_role_relevance") is True
+            or lead.get("contact_role_relevance") is True
+        ):
+            return False, "UK B2B contact lacks specific professional role-relevance evidence"
         record_preapproved_uk_b2b_lia(lead)
         if not _has_approved_lia(lead):
             return False, "UK documented campaign LIA is not operator-approved or lead role-relevance evidence is missing"
