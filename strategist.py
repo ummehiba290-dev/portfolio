@@ -50,7 +50,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "$349 for a defined web portal + AI receptionist scope, or $549 for the Growth & AI Suite. "
         "Final deliverables are confirmed against your requirements before any agreement.\n\n"
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
-        "Portfolio: https://ummehiba290-dev.github.io/portfolio/\\n\\n"
+        "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
         + canonical_footer()
     )
 
