@@ -2,7 +2,7 @@
 
 A controlled B2B lead-research and outreach workflow for Ummehiba Enterprises.
 
-## Current capabilities
+## Commercial delivery scopes\n\n- **$1,000 — Rapid MVP & Performance Architecture**\n- **$2,500 — Full-Stack Scalable Web Platform**\n- **$5,000+ — Custom Enterprise AI Automation & Multi-Agent Systems**\n- Approved custom contracts and milestone retainers are invoiced in USD or USDT on BNB Smart Chain (BEP-20) through a hosted NOWPayments invoice.\n- NOWPayments invoice creation requires `NOWPAYMENTS_API_KEY` and a verified HTTPS `NOWPAYMENTS_IPN_CALLBACK_URL`; merchant payout routing must be configured and verified in the NOWPayments account.\n\n## Current capabilities
 
 - Uses SerpApi Google Search results to discover public business websites across rotating markets and sectors.
 - Uses SerpApi's dedicated Upwork Jobs API plus rotating public Google-indexed searches for Freelancer, LinkedIn public posts, X public posts, Reddit, PeoplePerHour, Guru, and Contra; new signals are saved for human review only.
@@ -49,7 +49,7 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 - `GEMINI_API_KEY` or `GEMINI_KEY`
 - `CRM_ENCRYPTION_KEY`
 - `DISCORD_BOSS_WEBHOOK` (fallbacks: `DEAL_LOCK_WEBHOOK`, `BOSS_DISCORD`, `BOSS_DISCORD_WEBHOOK`)
-- `BUSINESS_POSTAL_ADDRESS` — a valid business mailing address; do not use a private home address unless intentionally chosen and legally appropriate.
+- `BUSINESS_POSTAL_ADDRESS` — `71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom`. Set `BUSINESS_POSTAL_ADDRESS_VERIFIED=true` only after verifying the business's right to use this address.\n- `NOWPAYMENTS_API_KEY` — merchant API key stored only as a GitHub Actions secret; never commit it.\n- `NOWPAYMENTS_IPN_CALLBACK_URL` — public HTTPS endpoint that validates NOWPayments IPN signatures before marking an invoice paid.
 - `ENABLE_AUTONOMOUS_OUTREACH` — keep `false` until explicitly approved.
 
 ### Actions variable
@@ -66,7 +66,7 @@ Open **Actions → B2B Agency Autonomous Sales Engine → Run workflow**.
 - Upwork discovery uses SerpApi's Upwork Jobs API; the other platform sources use public Google-indexed results, not direct platform APIs. The engine does not access private/login-only content or submit proposals/DMs automatically. Each opportunity must be reviewed and actioned manually on its platform.
 - MX validation confirms that a domain advertises mail exchange; it does not prove a specific mailbox exists or that the recipient consented to marketing. Verified public contacts are queued immediately and retained when compliance review is pending.
 - Country detection depends on public structured data and may be missing. Public-contact/MX-verified leads remain in the encrypted pending CRM queue for re-evaluation, but are not sent until every applicable country, recipient, consent/LIA, sender-identity and suppression gate passes.
-- The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit. Slow TTFB, missing HSTS, mobile viewport or JSON-LD are recorded as sales opportunities, not lead-rejection criteria; the website must still be reachable.
+- NOWPayments hosted invoice creation is provided by `crypto_checkout.py`; it creates invoices only and does not verify IPN signatures, confirm payment, or configure merchant payout destinations. Configure the merchant payout wallet in NOWPayments and verify it in the merchant dashboard before accepting funds.\n- The website checks are limited automated diagnostics, not a full Core Web Vitals, security, accessibility, or conversion audit. Slow TTFB, missing HSTS, mobile viewport or JSON-LD are recorded as sales opportunities, not lead-rejection criteria; the website must still be reachable.
 - A successful GitHub Actions run confirms the workflow completed; it does not mean an email was sent, a client replied, or a deal was won. Only verified CRM send records count as sends.
 
 ## Repository history security note
