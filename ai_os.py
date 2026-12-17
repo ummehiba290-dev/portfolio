@@ -13,6 +13,7 @@ from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
+from email_policy import available_run_slots
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
@@ -729,18 +730,31 @@ def run_agency_cycle() -> Dict[str, Any]:
     queries = ""
     if run_lead_search:
         query_catalog = [
-            "commercial roofing contractors Dallas TX official website contact",
-            "dental clinics Miami FL official website contact",
-            "corporate law firms Austin TX official website contact",
-            "commercial HVAC companies Phoenix AZ official website contact",
-            "commercial electrical contractors Houston TX official website contact",
-            "commercial plumbing contractors Atlanta GA official website contact",
-            "commercial roofing contractors Denver CO official website contact",
-            "dental practices Tampa FL official website contact",
-            "business law firms Charlotte NC official website contact",
-            "commercial HVAC contractors Orlando FL official website contact",
-            "commercial electricians San Antonio TX official website contact",
-            "commercial plumbing companies Las Vegas NV official website contact",
+            "dental orthodontic practices New York NY official website public contact",
+            "cosmetic surgery clinics Los Angeles CA official website public contact",
+            "commercial law firms Chicago IL official website public contact",
+            "private medical practices Houston TX official website public contact",
+            "commercial contractors Phoenix AZ official website public contact",
+            "dental clinics Dallas TX official website public contact",
+            "cosmetic surgery practices Miami FL official website public contact",
+            "commercial law firms Atlanta GA official website public contact",
+            "dental orthodontic practices London UK official website public contact",
+            "cosmetic surgery clinics Birmingham UK official website public contact",
+            "commercial law firms Manchester UK official website public contact",
+            "private medical practices Leeds UK official website public contact",
+            "commercial contractors Glasgow UK official website public contact",
+            "dental practices Bristol UK official website public contact",
+            "dental orthodontic practices Toronto Canada official website public contact",
+            "cosmetic surgery clinics Vancouver Canada official website public contact",
+            "commercial law firms Montreal Canada official website public contact",
+            "private medical practices Calgary Canada official website public contact",
+            "commercial contractors Ottawa Canada official website public contact",
+            "dental orthodontic practices Sydney Australia official website public contact",
+            "cosmetic surgery clinics Melbourne Australia official website public contact",
+            "commercial law firms Brisbane Australia official website public contact",
+            "private medical practices Perth Australia official website public contact",
+            "dental clinics Dubai UAE official website public contact",
+            "commercial law firms Abu Dhabi UAE official website public contact",
         ]
         try:
             search_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(query_catalog)
@@ -752,7 +766,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         ]
         queries = "||".join(selected_queries)
         crm_state["lead_search_cursor"] = (search_cursor + 3) % len(query_catalog)
-        print(f"[HUNTER DISCOVERY] US commercial niches selected: {', '.join(selected_queries)}.")
+        print(f"[HUNTER DISCOVERY] five-country commercial niches selected: {', '.join(selected_queries)}.")
     try:
         # Permit at most two first-contact attempts per scheduled cycle. The independent
         # rolling sender-reputation cap (normally 24/24h, lower when quality degrades)
@@ -781,27 +795,34 @@ def run_agency_cycle() -> Dict[str, Any]:
                            and str(item.get("workflow_run_id", "")) == current_run_id
                            and item.get("status") in {"ATTEMPTING", "SENT", "FAILED"}]
     cycle_cap = min(cycle_cap, max(0, 2 - len(prior_run_attempts)))
+    # Use the same fail-closed quota calculation as the outbound email policy.
+    # This shares the live CRM rolling-window and same-run reservation ledger.
+    try:
+        cycle_cap = min(cycle_cap, available_run_slots(max_per_run=2))
+    except Exception as exc:
+        cycle_cap = 0
+        supervisor_events.append(
+            f"Hunter refill blocked: shared email quota could not be verified ({type(exc).__name__}); fail-closed."
+        )
 
     pitched_this_cycle = 0
     send_attempts_this_cycle = 0
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    # Bounded same-run recovery rotates through US commercial service niches.
+    # Bounded same-run recovery rotates through all five approved commercial markets.
     # It never loops indefinitely or treats a business address as marketing consent.
     recovery_queries = [
-        "commercial roofing contractors Dallas TX official website contact",
-        "dental clinics Miami FL official website contact",
-        "corporate law firms Austin TX official website contact",
-        "commercial HVAC companies Phoenix AZ official website contact",
-        "commercial electrical contractors Houston TX official website contact",
-        "commercial plumbing contractors Atlanta GA official website contact",
-        "commercial roofing contractors Denver CO official website contact",
-        "dental practices Tampa FL official website contact",
-        "business law firms Charlotte NC official website contact",
-        "commercial HVAC contractors Orlando FL official website contact",
-        "commercial electricians San Antonio TX official website contact",
-        "commercial plumbing companies Las Vegas NV official website contact",
+        "dental practices New York NY official website public contact",
+        "cosmetic surgery London UK official website public contact",
+        "commercial law firms Toronto Canada official website public contact",
+        "private medical practices Sydney Australia official website public contact",
+        "commercial contractors Dubai UAE official website public contact",
+        "dental practices Chicago IL official website public contact",
+        "cosmetic surgery Manchester UK official website public contact",
+        "commercial law firms Vancouver Canada official website public contact",
+        "private medical practices Melbourne Australia official website public contact",
+        "commercial contractors Abu Dhabi UAE official website public contact",
     ]
     try:
         recovery_cursor = int(crm_state.get("lead_search_cursor", 0)) % len(recovery_queries)
@@ -811,14 +832,19 @@ def run_agency_cycle() -> Dict[str, Any]:
     def _passes_discovery_compliance(lead):
         return (
             lead.get("country_verified") is True
-            and str(lead.get("country_code") or lead.get("country") or "").upper() == "US"
+            and str(lead.get("country_code") or lead.get("country") or "").upper() in {"US", "GB", "CA", "AU", "AE"}
             and check_outreach_compliance(lead)[0]
         )
+    discovery_stats = {"discovered_count": 0, "mx_valid_count": 0}
     def _discover_query(query):
         batch = discover_with_fallback(
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=lead_search_use_serpapi),
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=False),
             supervisor_events, "Hunter"
+        )
+        discovery_stats["discovered_count"] += sum(1 for item in batch if isinstance(item, dict))
+        discovery_stats["mx_valid_count"] += sum(
+            1 for item in batch if isinstance(item, dict) and item.get("email_mx_verified") is True
         )
         # Explain why search results do not become dispatch-ready, without
         # logging prospect email addresses or weakening any compliance gate.
@@ -837,22 +863,39 @@ def run_agency_cycle() -> Dict[str, Any]:
             supervisor_events.append(f"Hunter evidence diagnostics: {len(batch)} contact record(s); {summary}.")
         else:
             supervisor_events.append("Hunter evidence diagnostics: provider returned no contact records with public same-domain email plus valid MX.")
-        return batch
+        compliant_batch = [candidate for candidate in batch if isinstance(candidate, dict) and _passes_discovery_compliance(candidate)]
+        rejected_count = max(0, len(batch) - len(compliant_batch))
+        if rejected_count:
+            supervisor_events.append(f"Hunter discarded {rejected_count} candidate(s) before CRM queueing: compliance gate not passed.")
+        return compliant_batch
     leads_discovered = recover_until_compliant(
         rotated_queries, _discover_query, _passes_discovery_compliance,
-        target=2, max_queries=5, events=supervisor_events, label="Hunter recovery"
-    ) if run_lead_search else []
+        target=min(2, max(0, cycle_cap)), max_queries=5, events=supervisor_events, label="Hunter recovery"
+    ) if run_lead_search and cycle_cap > 0 else []
     crm_state["lead_search_cursor"] = (recovery_cursor + 3) % len(recovery_queries)
     osm_discoveries = discover_with_fallback(
         lambda: discover_osm_b2b_leads(limit=10), lambda: [],
         supervisor_events, "Nominatim"
+    ) if cycle_cap > 0 else []
+    discovery_stats["discovered_count"] += sum(1 for item in osm_discoveries if isinstance(item, dict))
+    discovery_stats["mx_valid_count"] += sum(
+        1 for item in osm_discoveries if isinstance(item, dict) and item.get("email_mx_verified") is True
     )
-    leads_discovered.extend(osm_discoveries)
+    osm_compliant = [lead for lead in osm_discoveries if isinstance(lead, dict) and _passes_discovery_compliance(lead)]
+    if osm_discoveries and not osm_compliant:
+        supervisor_events.append(f"Nominatim returned {len(osm_discoveries)} candidate(s), but 0 passed compliance; none queued.")
+    leads_discovered.extend(osm_compliant)
     recovery.observe(
         "Hunter",
         "HEALTHY" if leads_discovered else "DEGRADED",
         f"{len(leads_discovered)} sourced candidate(s); discovery gates unchanged"
     )
+    discovered_count = discovery_stats["discovered_count"]
+    mx_valid_count = discovery_stats["mx_valid_count"]
+    if cycle_cap <= 0:
+        supervisor_events.append("Hunter refill skipped: available run quota is 0 under rolling 24-hour/run caps.")
+    elif discovered_count == 0:
+        supervisor_events.append("Hunter found 0 compliant leads; safely exiting without bypassing MX, country, consent/LIA, or suppression checks.")
     # Add every newly discovered contact to the encrypted pending queue once.
     # The queue survives AUDIT_ONLY runs and can be reconsidered after approval.
     prospect_pool, compliance_restored = restore_compliance_pending_leads(
@@ -906,15 +949,15 @@ def run_agency_cycle() -> Dict[str, Any]:
             "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
         )
         fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
+        discovery_stats["discovered_count"] += sum(1 for item in fresh_targets if isinstance(item, dict))
+        discovery_stats["mx_valid_count"] += sum(
+            1 for item in fresh_targets if isinstance(item, dict) and item.get("email_mx_verified") is True
+        )
         fresh_targets = [
             lead for lead in fresh_targets
             if lead.get("country_verified") is True
             and str(lead.get("country_code", "")).upper() in {"US", "GB", "CA", "AU", "AE"}
-            and (
-                (str(lead.get("country_code", "")).upper() == "US" and check_outreach_compliance(lead)[0])
-                or (str(lead.get("country_code", "")).upper() != "US"
-                    and str(lead.get("subscriber_type", "")).casefold() == "corporate")
-            )
+            and check_outreach_compliance(lead)[0]
             and (str(lead.get("email", "")).strip().lower(),
                  str(lead.get("domain", "")).strip().lower()) not in archived_keys
             and not _is_excluded_directory_result(str(lead.get("domain", "")), str(lead.get("business_name", "")), str(lead.get("search_snippet", "")))
@@ -1194,6 +1237,8 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["payment_action_required"] = sum(1 for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "PAYMENT_QUERY_REQUIRES_HUMAN"))
     metrics["active_pipeline_value"] = sum(float(lead.get("quoted_amount", 0) or 0) for lead in leads if lead.get("status") in ("DEAL_ACCEPTED_AWAITING_PAYMENT", "CLOSED_WON"))
     metrics["leads_discovered_this_cycle"] = len(newly_discovered_domains)
+    metrics["discovered_count"] = discovered_count
+    metrics["mx_valid_count"] = mx_valid_count
     metrics["pending_prospects_for_review"] = len(prospect_pool)
     metrics["pending_compliance_review"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "PENDING_COMPLIANCE_REVIEW")
     metrics["ready_for_dispatch"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "READY_FOR_DISPATCH" and item.get("outreach_ready") is True)
@@ -1244,6 +1289,8 @@ def run_agency_cycle() -> Dict[str, Any]:
     cycle_details = {
         "recent_outreach": sent_this_cycle,
         "hunted_total": len(discovered_domains),
+        "discovered_count": discovered_count,
+        "mx_valid_count": mx_valid_count,
         "platform_opportunities": new_platform_opportunities[:5],
         "serpapi_searches_this_month": reported_serpapi_usage,
         "serpapi_monthly_search_cap": reported_serpapi_cap,

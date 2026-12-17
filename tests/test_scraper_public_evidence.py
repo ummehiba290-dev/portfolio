@@ -14,9 +14,17 @@ class TestScraperPublicEvidence(unittest.TestCase):
             with self.subTest(address=address):
                 self.assertTrue(scraper._is_role_relevant_business_mailbox(address))
         for address in ("info@example.co.uk", "hello@example.co.uk",
-                        "jane.doe@example.co.uk", "owner@example.co.uk"):
+                        "contact@example.co.uk", "admin@example.co.uk",
+                        "support@example.co.uk", "jane.doe@example.co.uk"):
             with self.subTest(address=address):
                 self.assertFalse(scraper._is_role_relevant_business_mailbox(address))
+        for address in ("director@example.co.uk", "owner@example.co.uk",
+                        "cto@example.co.uk", "partner@example.co.uk",
+                        "marketing@example.co.uk", "dr@example.co.uk",
+                        "clinic@example.co.uk", "office@example.co.uk",
+                        "practice@example.co.uk", "law@example.co.uk"):
+            with self.subTest(address=address):
+                self.assertTrue(scraper._is_role_relevant_business_mailbox(address))
 
 
     @patch.object(scraper, "_fetch_text")

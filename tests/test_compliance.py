@@ -22,6 +22,7 @@ class TestOutreachCompliance(unittest.TestCase):
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim",
             "subscriber_type": "corporate",
+            "professional_role_relevance": True,
             "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Website performance audit outreach",
@@ -208,6 +209,7 @@ class TestOutreachCompliance(unittest.TestCase):
     def test_blocks_uk_boolean_lia_without_documented_assessment(self):
         lead = {"country": "GB", "country_code": "GB", "country_verified": True,
                 "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+                "professional_role_relevance": True,
                 "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
                 "legitimate_interest_assessed": True}
         ok, reason = check_outreach_compliance(lead)
@@ -219,6 +221,7 @@ class TestOutreachCompliance(unittest.TestCase):
         lead = {
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+            "professional_role_relevance": True,
             "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Relevant B2B website audit",
@@ -230,6 +233,25 @@ class TestOutreachCompliance(unittest.TestCase):
         }
         ok, reason = check_outreach_compliance(lead)
         self.assertTrue(ok, reason)
+
+    @patch.dict(os.environ, {"OUTREACH_APPROVED_COUNTRIES": "United Kingdom", **ADDRESS_ENV})
+    def test_blocks_existing_uk_lia_without_specific_role_relevance(self):
+        lead = {
+            "country_code": "GB", "country_verified": True,
+            "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+            "email": "info@example.co.uk", "email_mx_verified": True,
+            "public_email_evidence": True,
+            "legitimate_interests_assessment": {
+                "status": "approved", "purpose": "Relevant B2B website audit",
+                "necessity": "No less intrusive practical route identified",
+                "balancing_test": "Rights and expectations reviewed; opt-out provided",
+                "reviewed_by": "Compliance reviewer",
+                "reviewed_at": "2026-12-09T10:00:00Z",
+            },
+        }
+        ok, reason = check_outreach_compliance(lead)
+        self.assertFalse(ok)
+        self.assertIn("role-relevance", reason)
 
     @patch.dict(os.environ, {
         "OUTREACH_APPROVED_COUNTRIES": "United Kingdom",

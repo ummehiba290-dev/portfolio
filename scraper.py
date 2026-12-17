@@ -41,6 +41,34 @@ def is_business_email_for_domain(email: str, website_domain: str) -> bool:
 
 SEARCH_ENDPOINT = "https://serpapi.com/search.json"
 
+OSM_MARKET_ROTATION = [
+    ("US", "United States", "New York, New York", "amenity=dentist"),
+    ("US", "United States", "Los Angeles, California", "office=lawyer"),
+    ("US", "United States", "Chicago, Illinois", "amenity=clinic"),
+    ("US", "United States", "Houston, Texas", "craft=hvac"),
+    ("US", "United States", "Phoenix, Arizona", "craft=roofer"),
+    ("US", "United States", "Dallas, Texas", "amenity=dentist"),
+    ("US", "United States", "Miami, Florida", "office=lawyer"),
+    ("US", "United States", "Atlanta, Georgia", "amenity=clinic"),
+    ("GB", "United Kingdom", "London, England", "amenity=dentist"),
+    ("GB", "United Kingdom", "Birmingham, England", "office=lawyer"),
+    ("GB", "United Kingdom", "Manchester, England", "amenity=clinic"),
+    ("GB", "United Kingdom", "Leeds, England", "craft=hvac"),
+    ("GB", "United Kingdom", "Glasgow, Scotland", "craft=roofer"),
+    ("GB", "United Kingdom", "Bristol, England", "amenity=dentist"),
+    ("CA", "Canada", "Toronto, Ontario", "amenity=dentist"),
+    ("CA", "Canada", "Vancouver, British Columbia", "office=lawyer"),
+    ("CA", "Canada", "Montreal, Quebec", "amenity=clinic"),
+    ("CA", "Canada", "Calgary, Alberta", "craft=hvac"),
+    ("CA", "Canada", "Ottawa, Ontario", "craft=roofer"),
+    ("AU", "Australia", "Sydney, New South Wales", "amenity=dentist"),
+    ("AU", "Australia", "Melbourne, Victoria", "office=lawyer"),
+    ("AU", "Australia", "Brisbane, Queensland", "amenity=clinic"),
+    ("AU", "Australia", "Perth, Western Australia", "craft=hvac"),
+    ("AE", "United Arab Emirates", "Dubai", "amenity=dentist"),
+    ("AE", "United Arab Emirates", "Abu Dhabi", "office=lawyer"),
+]
+
 
 def extract_actual_domain(url_or_redirect: str) -> str:
     if not url_or_redirect or not isinstance(url_or_redirect, str):
@@ -116,17 +144,33 @@ def _email_sources_from_site(base_url: str) -> list:
 
 
 def _is_role_relevant_business_mailbox(address: str) -> bool:
-    """Recognise public functional inboxes relevant to technical/business outreach."""
-    if not isinstance(address, str) or "@" not in address:
+    """Return True only for a specific functional or professional role mailbox.
+
+    Generic triage/switchboard inboxes (info@, hello@, contact@, admin@,
+    support@, etc.) are deliberately not role-relevance evidence. UK corporate
+    subscriber status and a documented campaign LIA remain separate mandatory
+    checks in compliance.check_outreach_compliance().
+    """
+    if not isinstance(address, str) or address.count("@") != 1:
         return False
     local = address.rsplit("@", 1)[0].split("+", 1)[0].casefold()
     local = re.sub(r"[._-]+", "", local)
-    relevant_mailboxes = {
+
+    generic_triage_prefixes = (
+        "info", "hello", "contact", "admin", "support", "enquir",
+        "reception", "general", "customerservice", "help", "sales",
+    )
+    if local.startswith(generic_triage_prefixes):
+        return False
+
+    role_prefixes = (
+        "director", "owner", "cto", "ceo", "founder", "partner",
+        "marketing", "dr", "clinic", "office", "practice", "law",
         "it", "technology", "tech", "digital", "web", "webmaster",
-        "security", "cybersecurity", "infosec", "digitalteam", "operations", "business",
-        "marketing", "ecommerce", "ecommerce",
-    }
-    return local in relevant_mailboxes
+        "security", "cybersecurity", "infosec", "operations", "business",
+        "ecommerce",
+    )
+    return local.startswith(role_prefixes)
 
 
 def _emails_from_site(base_url: str) -> list:
@@ -516,25 +560,9 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
 
     # Use ordinary POI search phrases, not search-engine-style keyword strings.
     # One request per workflow cycle respects the public Nominatim usage policy.
-    # US commercial-service niche rotation. One Nominatim request per workflow
-    # cycle; the independent web-search fallback can query several niches.
-    markets = [
-        ("US", "United States", "Dallas, Texas", "craft=roofer"),
-        ("US", "United States", "Miami, Florida", "amenity=dentist"),
-        ("US", "United States", "Austin, Texas", "office=lawyer"),
-        ("US", "United States", "Phoenix, Arizona", "craft=hvac"),
-        ("US", "United States", "Houston, Texas", "craft=electrician"),
-        ("US", "United States", "Atlanta, Georgia", "craft=plumber"),
-        ("US", "United States", "Tampa, Florida", "amenity=clinic"),
-        ("US", "United States", "Denver, Colorado", "craft=roofer"),
-        ("US", "United States", "Charlotte, North Carolina", "office=lawyer"),
-        ("US", "United States", "Orlando, Florida", "craft=hvac"),
-        ("US", "United States", "Nashville, Tennessee", "amenity=dentist"),
-        ("US", "United States", "San Antonio, Texas", "craft=electrician"),
-        ("US", "United States", "Las Vegas, Nevada", "craft=plumber"),
-        ("US", "United States", "Chicago, Illinois", "office=lawyer"),
-        ("US", "United States", "Seattle, Washington", "craft=hvac"),
-    ]
+    # Five-country B2B niche rotation. One Nominatim request per cycle respects
+    # the public service rate limit; workflow run number advances the rotation.
+    markets = OSM_MARKET_ROTATION
     try:
         run_number = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
     except (TypeError, ValueError):
@@ -646,7 +674,7 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 ),
                 "discovery_source": "openstreetmap_nominatim_search_api",
                 "is_verified_b2b": bool(
-                    code == "US"
+                    code in {"US", "GB", "CA", "AU", "AE"}
                     and _looks_like_us_commercial_entity(name, category or subscriber_type, "")
                     and email_source["source_type"] == "public_contact_page"
                 ),
