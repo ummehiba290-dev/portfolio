@@ -38,6 +38,16 @@ class WorkflowStabilityRegressionTests(unittest.TestCase):
         self.assertIn("python preflight.py", workflow)
         self.assertIn("python -m unittest discover", workflow)
 
+    def test_public_pages_preserve_registered_office_and_exclude_phone_or_whatsapp(self):
+        canonical_address = "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom"
+        for filename in ("index.html", "dashboard.html", "meeting.html"):
+            content = (ROOT / filename).read_text(encoding="utf-8").lower()
+            with self.subTest(filename=filename):
+                self.assertIn(canonical_address.lower(), content)
+                self.assertNotRegex(content, r"\\+92")
+                self.assertNotIn("https://wa.me/", content)
+                self.assertNotIn("whatsapp:", content)
+
     def test_raw_video_is_not_required_by_public_pages_or_scheduled_workflow(self):
         public_pages = [ROOT / name for name in ("index.html", "dashboard.html", "meeting.html")]
         workflow = ROOT / ".github" / "workflows" / "run.yml"
