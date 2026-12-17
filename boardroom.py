@@ -21,7 +21,7 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
                                package: str = "To be confirmed", message: str = "",
                                webhook_url: Optional[str] = None) -> bool:
     """Send a private red alert when a prospect reaches the payment-review stage."""
-    url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; alert not delivered.")
         return False
@@ -150,6 +150,7 @@ def _post_discord(url: str, payload: Dict[str, Any], label: str) -> bool:
         os.getenv("DEAL_LOCK_WEBHOOK", ""),
         os.getenv("BOSS_DISCORD", ""),
         os.getenv("BOSS_DISCORD_WEBHOOK", ""),
+        os.getenv("DISCORD_WEBHOOK_URL", ""),
     ]
     seen = set()
     ordered = []
