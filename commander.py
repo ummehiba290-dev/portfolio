@@ -142,7 +142,7 @@ class EmailCommander:
         body_text += canonical_footer()
         if body_html:
             body_html = re.sub(
-                r"<(?:p|div)\b[^>]*>.*?(?:71-75 shelton street|business postal address:|business mailing address:|this is an advertisement from ummehiba enterprises\\.|reply stop to opt out).*?</(?:p|div)>",
+                r"<(?:p|div)\b[^>]*>.*?(?:71-75 shelton street|business postal address:|business mailing address:|this is an advertisement from ummehiba enterprises\.|reply stop to opt out).*?</(?:p|div)>",
                 "", body_html, flags=re.IGNORECASE | re.DOTALL,
             )
             body_html = body_html.rstrip() + "<p>" + html_lib.escape(canonical_footer().strip()).replace("\n", "<br>") + "</p>"
