@@ -148,7 +148,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             print(f"[AI STRATEGIST] Model draft rejected ({type(exc).__name__}: {exc}); generic live send remains blocked.")
 
 
-    forbidden_contact_tokens = (chr(43) + "92", "what" + "sapp", "wa" + ".me")\n    assert not any(token.lower() in body.lower() for token in forbidden_contact_tokens)
+    forbidden_contact_tokens = (chr(43) + "92", "what" + "sapp", "wa" + ".me")
+    assert not any(token.lower() in body.lower() for token in forbidden_contact_tokens)
     return {"subject": subject, "body": body, "tier": tier, "ai_generated": ai_generated, "sendable": True, "pitch_source": pitch_source}
 
 
