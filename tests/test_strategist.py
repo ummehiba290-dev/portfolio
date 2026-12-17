@@ -19,7 +19,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertTrue(result["ai_generated"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
-        self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
+        self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", result["body"])
         self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
         self.assertNotIn("business solicitation/advertisement", result["body"].casefold())
         self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
@@ -39,7 +39,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("Example", result["body"])
         self.assertIn("example.com", result["body"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
-        self.assertIn("reply STOP", result["body"])  # rejected generic model draft falls back to lead-specific compliant copy
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])  # rejected generic model draft falls back to lead-specific compliant copy
 
     @patch("strategist.generate_text")
     def test_rejects_unapproved_brand_domains_and_emails(self, mocked):
@@ -86,7 +86,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("$349", result["body"])
         self.assertIn("$549", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
-        self.assertIn("reply STOP", result["body"])
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
         self.assertTrue(result["body"].endswith(canonical_footer()))
         self.assertIn("ummehiba290@gmail.com", result["body"])
         self.assertIn("Ummehiba Enterprises", result["body"])
