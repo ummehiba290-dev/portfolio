@@ -81,7 +81,8 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
         self.assertEqual(stats["qualified_replies"], 1)
 
     @patch("boardroom._post_discord", return_value=True)
-    def test_discord_cycle_summary_uses_factual_metrics(self, mocked_post):
+    @patch.dict("os.environ", {"INBOUND_INQUIRIES_PROCESSED": "3"})
+    def test_discord_cycle_summary_uses_factual_inbound_and_outbound_metrics(self, mocked_post):
         self.assertTrue(send_cycle_telemetry(
             {
                 "agency_status": "AUDIT_ONLY",
@@ -94,8 +95,12 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
         payload = mocked_post.call_args.args[1]
         self.assertEqual(
             payload["content"],
-            "Leads Found: 7 | Emails Dispatched: 2 | Qualified Replies: 1",
+            "Inbound Inquiries Processed: 3 | Leads Found: 7 | Emails Dispatched: 2 | Qualified Replies: 1",
         )
+        self.assertIn("Inbound Inquiries Processed: 3", payload["content"])
+        self.assertIn("Leads Found: 7", payload["content"])
+        self.assertIn("Emails Dispatched: 2", payload["content"])
+        self.assertIn("Qualified Replies: 1", payload["content"])
         self.assertNotIn("client_email", json.dumps(payload))
 
 
