@@ -51,7 +51,7 @@ def get_inquiry_by_id(inquiry_id: str):
         "limit": "1"})
     return rows[0] if isinstance(rows, list) and rows else None
 
-def send_client_email(recipient: str, subject: str, body: str) -> None:
+def send_client_email(recipient: str, subject: str, body: str) -> str:
     if not recipient or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", recipient): raise ValueError("Invalid client email")
     if any(ch in subject for ch in "\r\n") or not body.strip(): raise ValueError("Invalid email content")
     user, password = _env("GMAIL_USER"), _env("GMAIL_APP_PASSWORD")
@@ -66,6 +66,8 @@ def send_client_email(recipient: str, subject: str, body: str) -> None:
             smtp.login(user, password); smtp.send_message(message)
     except Exception as exc:
         raise PaymentRequestError(f"Gmail delivery failed ({type(exc).__name__})") from exc
+    print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
+    return message['Message-ID']
 
 def verify_nowpayments_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     if not raw_body or not signature or not secret: return False
