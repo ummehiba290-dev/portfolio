@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+<title id="title">Ummehiba Enterprises</title>
+<desc id="desc">Custom software, full-stack development and AI automation.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#090d1b"/><stop offset=".58" stop-color="#211447"/><stop offset="1" stop-color="#071b2c"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient><radialGradient id="glow"><stop stop-color="#7c3aed" stop-opacity=".45"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/><circle cx="1030" cy="120" r="390" fill="url(#glow)"/><path d="M0 520 Q360 410 720 550 T1200 470" fill="none" stroke="#22d3ee" stroke-opacity=".22" stroke-width="2"/><rect x="76" y="72" width="1048" height="486" rx="30" fill="none" stroke="#94a3b8" stroke-opacity=".25"/>
+<text x="120" y="235" fill="#f8fafc" font-family="Arial,Helvetica,sans-serif" font-size="72" font-weight="700" letter-spacing="2">UMMEHIBA</text><text x="120" y="320" fill="url(#accent)" font-family="Arial,Helvetica,sans-serif" font-size="72" font-weight="700" letter-spacing="2">ENTERPRISES</text><rect x="124" y="365" width="190" height="6" rx="3" fill="url(#accent)"/>
+<text x="120" y="430" fill="#dbeafe" font-family="Arial,Helvetica,sans-serif" font-size="30">Custom Software • AI Integration • Automation</text><text x="120" y="500" fill="#94a3b8" font-family="Arial,Helvetica,sans-serif" font-size="22">Engineering dependable digital systems for business.</text>
+</svg>
