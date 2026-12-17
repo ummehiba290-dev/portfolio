@@ -1,0 +1,40 @@
+name: Portfolio Inquiry Deal Pipeline
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Maximum inquiries to process
+        required: false
+        default: "10"
+  schedule:
+    - cron: "*/15 * * * *"
+permissions:
+  contents: read
+concurrency:
+  group: portfolio-inquiry-deal-pipeline
+  cancel-in-progress: false
+jobs:
+  process-inquiries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DEAL_PIPELINE_ENABLED: ${{ secrets.DEAL_PIPELINE_ENABLED }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Process new inquiries
+        if: env.DEAL_PIPELINE_ENABLED == 'true'
+        env:
+          INPUT_LIMIT: ${{ github.event.inputs.limit || '10' }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from deal_pipeline import process_new_inquiries
+          print(json.dumps(process_new_inquiries(int(os.getenv("INPUT_LIMIT", "10"))), sort_keys=True))
+          PY

@@ -27,7 +27,7 @@ A controlled B2B lead-research and outreach workflow for Ummehiba Enterprises.
 - Country compliance is fail-closed. A business country must be found in its public structured data and included in the operator-approved country allowlist. The engine implements conservative gates for the United States, Canada, the United Kingdom, Pakistan, Australia, the United Arab Emirates, Germany, France, Singapore, Saudi Arabia, and New Zealand. Australia, UAE, Germany, Singapore, Saudi Arabia, Canada, and Pakistan require recorded consent evidence; France requires documented role-relevant professional outreach, prior information, and no recorded objection. Countries outside this set remain held. These are conservative operational gates, not a substitute for country-specific legal review.
 - A valid business postal address is required before production mode can start.
 - Canada, Pakistan, Australia, UAE, Germany, Singapore, Saudi Arabia, and New Zealand require structured consent evidence (source, method, and recorded date) before any marketing email. France B2B outreach requires a verified professional recipient, relevance to their role, prior information, and a recorded absence of objection. UK outreach requires corporate-subscriber verification and a recorded legitimate-interests assessment. US commercial outreach must retain accurate sender identity, valid postal address, advertising disclosure, and a working opt-out.
-- Payment, invoice, bank details, final scope, and contract decisions remain human-controlled.
+- Final scope, approved amount and invoice issuance require an authenticated human approval; a verified NOWPayments IPN alone can move a deal to PAID.
 
 ## GitHub Actions modes
 
@@ -78,3 +78,21 @@ The public CRM/lead-data history was rewritten from a clean baseline. Existing l
 ```bash
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+
+## Portfolio deal payment lifecycle
+
+The hosted invoice generator is connected to the portfolio inquiry workflow through Vercel Python functions. The approval route is `POST /api/approve-deal` (Bearer token required); the NOWPayments callback is `POST /api/payment-ipn` (mandatory `x-nowpayments-sig` HMAC-SHA512 verification). Payment confirmation is performed by the transactional `confirm_portfolio_payment` database function. Duplicate callbacks do not repeat the Discord alert. Every deal status transition is recorded in `portfolio_deal_status_events`.
+
+### Deployment configuration (server-side only)
+
+Configure these Vercel environment variables before enabling payment operations:
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never expose the service key in browser code).
+- `DEAL_APPROVAL_TOKEN` (high-entropy secret used by the authorized operator to approve an invoice).
+- `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, and `NOWPAYMENTS_IPN_CALLBACK_URL` (the latter must equal the deployed HTTPS `/api/payment-ipn` URL).
+- `GMAIL_USER=ummehiba290@gmail.com` and `GMAIL_APP_PASSWORD`.
+- `DISCORD_BOSS_WEBHOOK` (or a supported fallback webhook).
+
+Configure GitHub Actions secrets `DEAL_PIPELINE_ENABLED`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_USER`, and `GMAIL_APP_PASSWORD`. Keep `DEAL_PIPELINE_ENABLED` unset/false until the operator has applied and verified the migration, configured credentials, and approved live proposal email processing. The workflow runs every 15 minutes only when the flag is true.
+
+Apply `supabase/migrations/202612170001_crypto_payment_lifecycle.sql` to the intended Supabase project using its migration process. This repository change does not itself apply a production database migration. Verify NOWPayments merchant payout routing and perform a controlled low-value test invoice before accepting customer payments.
