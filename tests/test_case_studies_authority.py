@@ -96,12 +96,12 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
         payload = mocked_post.call_args.args[1]
         self.assertEqual(
             payload["content"],
-            "Inbound Inquiries Processed: 3 | Leads Found: 7 | Emails Dispatched: 2 | Qualified Replies: 1",
+            "📊 Cycle Report — Discovered: 7 | MX Valid: 0 | Emails Sent: 2 (Message-IDs: none) | Quota Remaining: 24/24",
         )
-        self.assertIn("Inbound Inquiries Processed: 3", payload["content"])
-        self.assertIn("Leads Found: 7", payload["content"])
-        self.assertIn("Emails Dispatched: 2", payload["content"])
-        self.assertIn("Qualified Replies: 1", payload["content"])
+        self.assertIn("Discovered: 7", payload["content"])
+        self.assertIn("MX Valid: 0", payload["content"])
+        self.assertIn("Emails Sent: 2", payload["content"])
+        self.assertIn("Quota Remaining: 24/24", payload["content"])
         self.assertNotIn("client_email", json.dumps(payload))
 
 
