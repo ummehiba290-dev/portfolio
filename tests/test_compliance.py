@@ -22,6 +22,7 @@ class TestOutreachCompliance(unittest.TestCase):
             "country_code": "GB", "country_verified": True,
             "country_source": "openstreetmap_nominatim",
             "subscriber_type": "corporate",
+            "professional_role_relevance": True,
             "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
             "legitimate_interests_assessment": {
                 "status": "approved", "purpose": "Website performance audit outreach",
@@ -208,6 +209,7 @@ class TestOutreachCompliance(unittest.TestCase):
     def test_blocks_uk_boolean_lia_without_documented_assessment(self):
         lead = {"country": "GB", "country_code": "GB", "country_verified": True,
                 "country_source": "openstreetmap_nominatim", "subscriber_type": "corporate",
+                "professional_role_relevance": True,
                 "email": "contact@example.com", "email_mx_verified": True, "public_email_evidence": True,
                 "legitimate_interest_assessed": True}
         ok, reason = check_outreach_compliance(lead)
