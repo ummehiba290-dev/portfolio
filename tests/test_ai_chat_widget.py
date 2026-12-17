@@ -48,5 +48,5 @@ class AIChatWidgetRegressionTests(unittest.TestCase):
         self.assertNotRegex(combined, re.compile(r"\+92|wa\.me|api\.whatsapp\.com|whatsapp:", re.I))
         self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", self.html)
 
-if __html__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
