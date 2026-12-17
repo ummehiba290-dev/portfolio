@@ -17,15 +17,97 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
 <article class="featured"><h3>$2,500 — Full-Stack Scalable Web Platform</h3><p>Production-oriented web application, backend APIs, data model, authentication and deployment scope.</p></article>
 <article><h3>$5,000+ — Custom Enterprise AI Automation &amp; Multi-Agent Systems</h3><p>Custom integrations, governed AI workflows, multi-agent orchestration, observability and enterprise delivery.</p></article>
 </div>
-<section><h2>Project inquiry</h2><p>Share your business goals, required capabilities and preferred timeline by email. We will review the brief and return a written scope and quotation.</p><form id="inquiry-form"><label>Business name <input name="business" maxlength="120" required></label><label>Work email <input name="email" type="email" maxlength="180" required></label><label>Project brief <textarea name="brief" maxlength="3000" required></textarea></label><button class="button" type="submit">Prepare Email Inquiry</button><p id="inquiry-status" aria-live="polite"></p></form><p><small>Custom contracts and milestone retainers are invoiced securely in USD or USDT on BNB Smart Chain (BEP-20), subject to an approved written agreement. Payment links are issued only after scope approval.</small></p></section>
+<section><h2>Project inquiry</h2><p>Share your business goals, required capabilities and preferred timeline. Our team will review your brief and respond within 24 hours.</p>
+<form id="inquiry-form" method="post" action="#" novalidate>
+<label>Business name <input name="business_name" type="text" maxlength="120" minlength="2" autocomplete="organization" required></label>
+<label>Work email <input name="client_email" type="email" maxlength="254" autocomplete="email" required></label>
+<label>Project tier <select name="project_tier" required><option value="Rapid MVP & Performance Architecture">$1,000 — Rapid MVP & Performance Architecture</option><option value="Full-Stack Scalable Web Platform">$2,500 — Full-Stack Scalable Web Platform</option><option value="Custom / Enterprise" selected>$5,000+ — Custom / Enterprise</option></select></label>
+<label>Project brief <textarea name="project_brief" minlength="20" maxlength="3000" required></textarea></label>
+<div aria-hidden="true" style="display:none"><label>Leave this field empty <input type="text" name="bot_check" tabindex="-1" autocomplete="off"></label></div>
+<button class="button" id="inquiry-submit" type="submit">Submit Inquiry</button>
+<p id="inquiry-status" role="status" aria-live="polite"></p>
+</form>
+<p><small>Custom contracts and milestone retainers are invoiced securely in USD or USDT on BNB Smart Chain (BEP-20), subject to an approved written agreement. Payment links are issued only after scope approval.</small></p></section>
 </main><script>
-document.getElementById("inquiry-form").addEventListener("submit",function(event){
- event.preventDefault();
- const data=new FormData(event.currentTarget);
- const subject=encodeURIComponent("Project inquiry — "+String(data.get("business")||"").trim());
- const body=encodeURIComponent("Business: "+String(data.get("business")||"").trim()+"\\nWork email: "+String(data.get("email")||"").trim()+"\\nProject brief:\\n"+String(data.get("brief")||"").trim());
- const status=document.getElementById("inquiry-status");
- status.replaceChildren(document.createTextNode("Your email draft is ready. Review it in your email app before sending."));
- window.location.href="mailto:ummehiba290@gmail.com?subject="+subject+"&body="+body;
-});
+(() => {
+  const form = document.getElementById("inquiry-form");
+  if (!form) return;
+  const button = document.getElementById("inquiry-submit");
+  const status = document.getElementById("inquiry-status");
+  const endpoint = "https://miunbukzbfzhjpbtzmxa.supabase.co/rest/v1/portfolio_inquiries";
+  const publishableKey = "sb_publishable_hNbqVc9lCGxLK-VRz0w8-g_Qhc55CkS";
+  const setStatus = (message, kind) => {
+    status.textContent = message;
+    status.dataset.state = kind;
+    status.style.color = kind === "success" ? "#4ade80" : kind === "error" ? "#fca5a5" : "#cbd5e1";
+  };
+  const clean = value => String(value || "").normalize("NFC").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
+  const validEmail = value => {
+    if (value.length > 254 || /\s/.test(value)) return false;
+    const parts = value.split("@");
+    if (parts.length !== 2 || parts[0].length < 1 || parts[0].length > 64) return false;
+    const domain = parts[1].toLowerCase();
+    const personalDomains = new Set(["gmail.com","googlemail.com","yahoo.com","yahoo.co.uk","outlook.com","hotmail.com","live.com","icloud.com","me.com","aol.com","proton.me","protonmail.com"]);
+    if (personalDomains.has(domain)) return false;
+    return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(domain);
+  };
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (button.disabled) return;
+    const data = new FormData(form);
+    if (clean(data.get("bot_check"))) {
+      form.reset();
+      form.hidden = true;
+      setStatus("Thank you! Your project brief has been received. Our team will review and respond within 24 hours.", "success");
+      return;
+    }
+    const businessName = clean(data.get("business_name"));
+    const email = clean(data.get("client_email")).toLowerCase();
+    const tier = clean(data.get("project_tier")) || "Custom / Enterprise";
+    const brief = clean(data.get("project_brief"));
+    if (businessName.length < 2 || businessName.length > 120) {
+      setStatus("Please enter a business name between 2 and 120 characters.", "error"); return;
+    }
+    if (!validEmail(email)) {
+      setStatus("Please enter a valid work email address.", "error"); return;
+    }
+    if (brief.length < 20 || brief.length > 3000) {
+      setStatus("Please provide a project brief between 20 and 3,000 characters.", "error"); return;
+    }
+    if (tier.length > 80) {
+      setStatus("Please select a valid project tier.", "error"); return;
+    }
+    button.disabled = true;
+    const originalText = button.textContent;
+    button.textContent = "Transmitting Inquiry...";
+    setStatus("Securing your inquiry...", "loading");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        mode: "cors",
+        headers: {
+          "apikey": publishableKey,
+          "Authorization": "Bearer " + publishableKey,
+          "Content-Type": "application/json",
+          "Prefer": "return=minimal"
+        },
+        body: JSON.stringify({
+          business_name: businessName,
+          client_email: email,
+          project_tier: tier,
+          project_brief: brief
+        })
+      });
+      if (!response.ok) throw new Error("Inquiry submission rejected");
+      form.reset();
+      form.hidden = true;
+      setStatus("✓ Inquiry Received! Our engineering team will review your project brief and respond within 24 hours.", "success");
+    } catch (error) {
+      setStatus("Unable to submit right now. Please try again or reach out directly.", "error");
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  });
+})();
 </script><footer><p>Ummehiba Enterprises · ummehiba290@gmail.com</p><p>71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom</p></footer></body></html>
