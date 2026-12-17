@@ -147,7 +147,7 @@ jobs:
         run: python preflight.py
 
       - name: Process inbound deal pipeline
-        if: ${{ (github.event_name == 'schedule' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') }}
+        if: ${{ (github.event_name == 'schedule' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.test_mode == true) }}
         env:
           AUDIT_MODE: 'false'
         run: python deal_pipeline.py
