@@ -54,6 +54,32 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
             self.assertNotRegex(html, r"\+92")
             self.assertNotRegex(html.lower(), r"wa\.me|api\.whatsapp\.com|whatsapp:")
 
+    def test_inbound_pipeline_counts_only_replied_status_as_qualified(self):
+        from ai_os import process_inbound_replies
+
+        class FakeCommander:
+            def fetch_inbound_replies(self):
+                return [{
+                    "uid": "reply-1",
+                    "from": "buyer@example.org",
+                    "subject": "Re: Project",
+                    "body": "We would like to discuss the proposal",
+                }]
+
+            def send_email(self, *args, **kwargs):
+                return True
+
+        with patch("ai_os.process_inbound_reply", return_value={
+            "new_status": "REPLIED",
+            "intent": "PROPOSAL_REQUEST",
+            "closer_reply": {"reply_body": "Thank you. We will follow up."},
+        }):
+            stats = process_inbound_replies(
+                FakeCommander(),
+                {"leads": [{"email": "buyer@example.org"}]},
+            )
+        self.assertEqual(stats["qualified_replies"], 1)
+
     @patch("boardroom._post_discord", return_value=True)
     def test_discord_cycle_summary_uses_factual_metrics(self, mocked_post):
         self.assertTrue(send_cycle_telemetry(
