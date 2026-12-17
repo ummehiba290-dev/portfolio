@@ -775,6 +775,12 @@ def run_agency_cycle() -> Dict[str, Any]:
     daily_limit = min(configured_daily_cap, int(ramp_status["daily_cap"]))
     daily_remaining = max(0, daily_limit - attempts_last_24h)
     cycle_cap = min(cycle_cap, daily_remaining)
+    # Share the per-workflow-run first-contact ceiling with inbound proposal sends.
+    current_run_id = os.getenv("GITHUB_RUN_ID", "local")
+    prior_run_attempts = [item for item in outreach_attempts if isinstance(item, dict)
+                           and str(item.get("workflow_run_id", "")) == current_run_id
+                           and item.get("status") in {"ATTEMPTING", "SENT", "FAILED"}]
+    cycle_cap = min(cycle_cap, max(0, 2 - len(prior_run_attempts)))
 
     pitched_this_cycle = 0
     send_attempts_this_cycle = 0
@@ -1115,7 +1121,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Space live SMTP attempts by at least two minutes. This throttle is deliberately
         # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
         # Count failed/ambiguous attempts too, and never blindly retry SMTP.
-        if not commander.audit_mode and send_attempts_this_cycle > 1:
+        if not commander.audit_mode and (send_attempts_this_cycle > 1 or prior_run_attempts):
             print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
             try:
                 throttle_seconds = max(120, min(int(os.getenv("THROTTLE_SECONDS", "120")), 3600))
