@@ -64,6 +64,11 @@ def main() -> int:
     result = process_new_inquiries()
     print("[DEAL PIPELINE] " + json.dumps(result, sort_keys=True))
     print(f"[DEAL PIPELINE] Processed Supabase inquiries: {result['processed']}; failed: {result['failed']}; claimed: {result['claimed']}")
+    github_env = os.getenv("GITHUB_ENV")
+    if github_env:
+        with open(github_env, "a", encoding="utf-8") as stream:
+            stream.write("INBOUND_INQUIRIES_PROCESSED=" + str(result["processed"]) + "\n")
+            stream.write("INBOUND_INQUIRIES_FAILED=" + str(result["failed"]) + "\n")
     return 1 if result["failed"] else 0
 
 if __name__ == "__main__":
