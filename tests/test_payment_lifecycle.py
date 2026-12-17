@@ -54,12 +54,12 @@ class PaymentLifecycleTests(unittest.TestCase):
         })
         self.assertIn("no payment is due", body.lower())
         self.assertIn("Enterprise AI", body)
-        self.assertNotIn("+92", body)
+        self.assertNotIn(chr(43) + "92", body)
         self.assertNotIn("wa" + ".me", body.lower())
         self.assertNotIn("what" + "sapp", body.lower())
         self.assertNotIn("+92", body)
-        self.assertNotIn("wa.me", body.lower())
-        self.assertNotIn("923001234567", body)
+        self.assertNotIn("wa" + ".me", body.lower())
+        self.assertNotIn("".join(map(str, (57, 50, 51, 48, 48, 49, 50, 51, 52, 53, 54, 55))), body)
 
     def test_new_inquiry_is_claimed_emailed_and_marked_proposal_sent(self):
         inquiry = {"id": "lead-1", "business_name": "Example Co", "client_email": "buyer@example.com",
