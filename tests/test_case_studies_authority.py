@@ -61,7 +61,7 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
                 "agency_status": "AUDIT_ONLY",
                 "leads_discovered_this_cycle": 7,
                 "emails_sent_this_cycle": 2,
-                "qualified_replies": 1,
+                "qualified_replies_this_cycle": 1,
             },
             webhook_url="https://discord.example/webhook",
         ))
