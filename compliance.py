@@ -30,15 +30,30 @@ def _verified_osm_country(lead: dict) -> str:
     """Read ISO country data only when its OSM/Nominatim provenance is explicit."""
     evidence = lead.get("country_evidence")
     evidence = evidence if isinstance(evidence, dict) else {}
+    osm = lead.get("osm_metadata") if isinstance(lead.get("osm_metadata"), dict) else {}
     source = str(
-        lead.get("country_source")
+        lead.get("source")
+        or lead.get("discovery_source")
+        or lead.get("country_source")
         or evidence.get("source")
         or evidence.get("provider")
+        or osm.get("provider")
         or ""
     ).casefold()
-    verified = lead.get("country_verified") is True or evidence.get("verified") is True
+    osm_verified = (
+        lead.get("osm_metadata_verified") is True
+        and osm.get("verified") is True
+        and str(osm.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim"}
+        and bool(str(osm.get("business_name", "")).strip())
+        and bool(str(osm.get("city", "")).strip())
+        and bool(str(osm.get("domain", "")).strip())
+        and str(osm.get("domain", "")).strip().lower() == str(lead.get("domain", "")).strip().lower()
+        and str(osm.get("website", "")).strip().lower().find(str(osm.get("domain", "")).strip().lower()) >= 0
+    )
+    verified = lead.get("country_verified") is True or evidence.get("verified") is True or osm_verified
     code = (
         lead.get("country_code")
+        or osm.get("country_code")
         or evidence.get("country_code")
         or evidence.get("country")
         or ""
