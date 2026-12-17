@@ -111,7 +111,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             {"reachable": True, "ttfb_ms": 900, "mobile_viewport": True},
         )
         self.assertFalse(result["ai_generated"])
-        self.assertIn("reply STOP", result["body"])
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
 
     def test_crypto_guard_roundtrip(self):
         sample_data = {
