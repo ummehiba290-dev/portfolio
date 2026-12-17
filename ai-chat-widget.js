@@ -18,10 +18,10 @@
     const startLead=()=>{state.step="business";state.lead={business_name:"",client_email:"",project_brief:""};add("Great. I can qualify this project for our team. First, what is your business name?");};
     const faq=message=>{
       const q=message.toLowerCase();
-      if(/\b(service|services|offer|build|do you do)\b/.test(q))return "We deliver custom full-stack web platforms, production MVPs, AI agents, multi-agent systems, and enterprise workflow automation. Typical scopes start at $1,000 for an MVP, $2,500 for a full-stack platform, and $5,000+ for advanced AI automation.";
+      if(/timeline|how long|days|delivery/.test(q))return "Our typical turnkey delivery window is 7–21 days after the scope and access requirements are approved. Complex enterprise work may need a phased plan.";
       if(/next\.?js|full.?stack|how much|price|cost|budget|pricing/.test(q))return "A production-oriented Full-Stack Next.js application starts at $2,500. Final pricing depends on integrations, authentication, data architecture, and delivery requirements. Typical turnkey delivery is 7–21 days after scope approval.";
       if(/\b(ai agent|agents|automation|rag|llm|multi.?agent)\b/.test(q))return "Yes. We build custom AI agents, LLM/RAG pipelines, multi-agent orchestration, and governed workflow automation. Advanced AI automation scopes typically start at $5,000+, with delivery planned around a 7–21 day scope depending on complexity.";
-      if(/timeline|how long|days|delivery/.test(q))return "Our typical turnkey delivery window is 7–21 days after the scope and access requirements are approved. Complex enterprise work may need a phased plan.";
+      if(/\b(service|services|offer|build|do you do)\b/.test(q))return "We deliver custom full-stack web platforms, production MVPs, AI agents, multi-agent systems, and enterprise workflow automation. Typical scopes start at $1,000 for an MVP, $2,500 for a full-stack platform, and $5,000+ for advanced AI automation.";
       if(/usdt|bep.?20|crypto|payment|usd|contract|secure/.test(q))return "Commercial terms are confirmed in a written agreement. Invoices and approved payment instructions can be issued in USD or USDT on BNB Smart Chain (BEP-20), after scope approval.";
       if(/london|registered office|address|authority/.test(q))return "Ummehiba Enterprises lists its registered office at 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom.";
       if(/\b(hire|start a project|start project|work together|get started|need a quote|i want to|interested)\b/.test(q)){startLead();return null;}
