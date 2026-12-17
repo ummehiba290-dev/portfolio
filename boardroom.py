@@ -74,7 +74,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     run_replies = int(metrics.get("reply_emails_sent_this_cycle", 0) or 0)
     leads_found = max(0, int(metrics.get("leads_discovered_this_cycle", 0) or 0))
     emails_dispatched = max(0, int(metrics.get("emails_sent_this_cycle", run_cold + run_replies) or 0))
-    qualified_replies = max(0, int(metrics.get("qualified_replies", 0) or 0))
+    qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
     summary_content = (
         f"Leads Found: {leads_found} | Emails Dispatched: {emails_dispatched} "
         f"| Qualified Replies: {qualified_replies}"
