@@ -39,9 +39,10 @@ class TestDealPipelineWorkflow(unittest.TestCase):
         lead = {"id": "test-id", "business_name": "Test Co", "client_email": "test@example.com",
                 "project_tier": "Web app", "project_brief": "Build a test web application."}
         with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "true", "DEAL_PIPELINE_TEST_MODE": "false"}, clear=False):
-            with patch("deal_pipeline.supabase_request", side_effect=[[lead], [lead], [lead]]) as db:
-                with patch("deal_pipeline.send_client_email", return_value="<test-message-id@example.com>") as mail:
-                    result = deal_pipeline.process_new_inquiries()
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[lead], [lead], [lead]]) as db:
+                    with patch("deal_pipeline.send_client_email", return_value="<test-message-id@example.com>") as mail:
+                        result = deal_pipeline.process_new_inquiries()
         self.assertEqual(result["processed"], 1)
         self.assertEqual(result["failed"], 0)
         self.assertEqual(result["message_ids"], ["<test-message-id@example.com>"])
