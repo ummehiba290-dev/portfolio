@@ -1,0 +1,117 @@
+import hashlib
+import hmac
+import json
+import unittest
+from decimal import Decimal
+from unittest.mock import patch
+
+from payment_service import parse_positive_usd, verify_nowpayments_signature, mask_email, send_payment_red_alert
+from deal_pipeline import build_scope_proposal, process_new_inquiries
+from api.payment_ipn import process_verified_ipn
+
+
+class PaymentLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.payload = {
+            "invoice_id": "inv-123", "order_id": "lead-1", "payment_status": "finished", "pay_currency": "usdtbsc",
+            "price_currency": "usd", "price_amount": 1500.00, "payin_hash": "0xabc123",
+        }
+        self.raw = json.dumps(self.payload, separators=(",", ":")).encode()
+        self.secret = "test-ipn-secret"
+
+    def test_valid_signature_and_tamper_rejection(self):
+        canonical = json.dumps(self.payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        signature = hmac.new(self.secret.encode(), canonical, hashlib.sha512).hexdigest()
+        self.assertTrue(verify_nowpayments_signature(self.raw, signature, self.secret))
+        tampered = dict(self.payload, payin_hash="0xattacker")
+        tampered_canonical = json.dumps(tampered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        self.assertFalse(verify_nowpayments_signature(json.dumps(tampered).encode(), signature, self.secret))
+        # JSON whitespace is not a semantic payload change; NOWPayments signs canonical sorted JSON.
+        self.assertTrue(verify_nowpayments_signature(json.dumps(self.payload, indent=2).encode(), signature, self.secret))
+        self.assertFalse(verify_nowpayments_signature(self.raw, "", self.secret))
+
+    def test_sql_rpc_signature_matches_ipn_handler_and_binds_order_id(self):
+        with open("supabase/migrations/202612170001_crypto_payment_lifecycle.sql", encoding="utf-8") as migration:
+            sql = migration.read()
+        self.assertIn("p_invoice_id text, p_order_id text, p_payment_txid text, p_event_hash text,", sql)
+        self.assertIn("v_row.id::text <> coalesce(p_order_id, '')", sql)
+        self.assertIn("confirm_portfolio_payment(text,text,text,text,numeric,text)", sql)
+
+    def test_amount_validation(self):
+        self.assertEqual(parse_positive_usd("1500"), Decimal("1500.00"))
+        for value in ("999.99", "0", "-1", "NaN", "Infinity", "not-money"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_positive_usd(value)
+
+    def test_scope_proposal_is_nonbinding_and_safe(self):
+        _, body = build_scope_proposal({
+            "business_name": "Example Co", "project_tier": "Enterprise AI",
+            "project_brief": "Build a secure customer portal. WhatsApp https://wa.me/923001234567 +92 300 1234567",
+        })
+        self.assertIn("no payment is due", body.lower())
+        self.assertIn("Enterprise AI", body)
+        self.assertNotIn("+92", body)
+        self.assertNotIn("wa.me", body.lower())
+        self.assertNotIn("whatsapp", body.lower())
+        self.assertNotIn("+92", body)
+        self.assertNotIn("wa.me", body.lower())
+        self.assertNotIn("923001234567", body)
+
+    def test_new_inquiry_is_claimed_emailed_and_marked_proposal_sent(self):
+        inquiry = {"id": "lead-1", "business_name": "Example Co", "client_email": "buyer@example.com",
+                   "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
+        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+            with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
+                with patch("deal_pipeline.send_client_email") as mail:
+                    result = process_new_inquiries(1)
+        self.assertEqual(result["processed"], 1)
+        mail.assert_called_once()
+        self.assertEqual(db.call_count, 3)
+        self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "PROPOSAL_SENT"})
+
+    def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
+        with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False, "reason": "not_pending"}) as rpc:
+            with patch("api.payment_ipn.send_payment_red_alert") as alert:
+                result = process_verified_ipn(self.payload, self.raw)
+        self.assertEqual(result["status"], "duplicate_or_not_pending")
+        rpc.assert_called_once()
+        alert.assert_not_called()
+
+    def test_first_verified_ipn_triggers_red_alert_once(self):
+        rpc_result = {"confirmed": True, "approved_amount_usd": "1500.00", "business_name": "Example Co",
+                      "client_email": "buyer@example.com", "project_tier": "Enterprise"}
+        with patch("api.payment_ipn.supabase_request", return_value=rpc_result) as mock:
+            with patch("api.payment_ipn.send_payment_red_alert", return_value=True) as alert:
+                with patch("api.payment_ipn.record_alert_result") as record:
+                    result = process_verified_ipn(self.payload, self.raw)
+        self.assertEqual(result, {"status": "payment_confirmed", "alert_sent": True})
+        alert.assert_called_once()
+        record.assert_called_once_with("inv-123", True)
+        self.assertEqual(mock.call_args.kwargs["payload"]["p_order_id"], "lead-1")
+
+    def test_unapproved_currency_is_rejected_before_database_transition(self):
+        bad = dict(self.payload, pay_currency="usdttrc20")
+        with patch("api.payment_ipn.supabase_request") as rpc:
+            with self.assertRaises(ValueError):
+                process_verified_ipn(bad, json.dumps(bad).encode())
+        rpc.assert_not_called()
+
+    def test_masking_and_confirmed_payment_alert(self):
+        self.assertEqual(mask_email("buyer@example.com"), "b***@example.com")
+        with patch.dict("os.environ", {"DISCORD_BOSS_WEBHOOK": "https://discord.example/webhook"}):
+            with patch("payment_service._request_json", return_value=None) as post:
+                self.assertTrue(send_payment_red_alert({
+                    "business_name": "@everyone Example Co", "client_email": "buyer@example.com",
+                    "project_tier": "Enterprise",
+                }, Decimal("1500.00"), "0xabc"))
+        payload = post.call_args.kwargs["payload"]
+        self.assertIn("@everyone 🔥 BOSS PAYMENT ALERT! 🔥", payload["content"])
+        self.assertIn("PAYMENT CONFIRMED", payload["content"])
+        self.assertIn("b***@example.com", payload["content"])
+        self.assertEqual(payload["allowed_mentions"]["parse"], ["everyone"])
+        self.assertEqual(payload["content"].count("@everyone"), 1)
+        self.assertIn("@\u200beveryone Example Co", payload["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()
