@@ -46,8 +46,18 @@ def test_osm_rotation_uses_persistent_workflow_run_number(monkeypatch):
         assert expected[1].lower() in query["q"][0].lower()
 
 
-def test_public_corporate_switchboard_inboxes_are_role_relevant():
-    assert scraper._is_role_relevant_business_mailbox("info@practice.co.uk") is True
-    assert scraper._is_role_relevant_business_mailbox("contact@clinic.ae") is True
-    assert scraper._is_role_relevant_business_mailbox("office@firm.ca") is True
+def test_generic_switchboards_are_not_role_relevance_evidence():
+    for address in (
+        "info@practice.co.uk", "hello@clinic.ae", "contact@firm.ca",
+        "admin@practice.co.uk", "support@clinic.ae",
+    ):
+        assert scraper._is_role_relevant_business_mailbox(address) is False
+
+
+def test_specific_professional_roles_are_role_relevant_across_markets():
+    for address in (
+        "director@practice.co.uk", "owner@clinic.ae", "partner@firm.ca",
+        "marketing@practice.co.uk", "dr@clinic.ae", "office@firm.ca",
+    ):
+        assert scraper._is_role_relevant_business_mailbox(address) is True
     assert scraper._is_role_relevant_business_mailbox("person@gmail.com") is False
