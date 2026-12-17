@@ -5,7 +5,7 @@ import unittest
 from decimal import Decimal
 from unittest.mock import patch
 
-from payment_service import parse_positive_usd, verify_nowpayments_signature, mask_email, send_payment_red_alert
+from payment_service import parse_positive_usd, verify_nowpayments_signature, mask_email, send_payment_red_alert, PaymentRequestError
 from deal_pipeline import build_scope_proposal, process_new_inquiries
 from api.payment_ipn import process_verified_ipn
 
@@ -98,7 +98,8 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertEqual(result["claimed"], 0)
         self.assertEqual(result["available_slots"], 0)
         db.assert_not_called()
-\n    def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
+
+    def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
         with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False, "reason": "not_pending"}) as rpc:
             with patch("api.payment_ipn.send_payment_red_alert") as alert:
                 result = process_verified_ipn(self.payload, self.raw)
