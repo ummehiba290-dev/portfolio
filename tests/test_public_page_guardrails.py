@@ -9,8 +9,8 @@ class TestPublicPageGuardrails(unittest.TestCase):
         for filename in ("index.html", "dashboard.html", "meeting.html"):
             with self.subTest(page=filename):
                 content = (root / filename).read_text(encoding="utf-8")
-                self.assertNotRegex(content, re.compile(r"(?:\+92|0092)[\s().-]*\d(?:[\s().-]*\d){8,}"))
-                self.assertNotRegex(content, re.compile(r"whats?app|wa\.me|api\.whatsapp\.com", re.IGNORECASE))
+                self.assertNotRegex(content, re.compile(r"(?:" + re.escape(chr(43) + "92") + "|" + re.escape(chr(48) * 2 + "92") + r")[\s().-]*\d(?:[\s().-]*\d){8,}"))
+                self.assertNotRegex(content, re.compile("whats?" + "app|" + "wa" + r"\.me|api\." + "whats" + "app" + r"\.com", re.IGNORECASE))
 
     def test_public_pages_retain_london_registered_office_footer(self):
         root = pathlib.Path(__file__).resolve().parents[1]

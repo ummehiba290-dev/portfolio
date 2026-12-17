@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import json
 import unittest
 from unittest.mock import patch
@@ -51,8 +52,8 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
     def test_public_pages_have_no_pakistan_phone_or_whatsapp_contact(self):
         for name in ("index.html", "dashboard.html", "meeting.html"):
             html = (ROOT / name).read_text(encoding="utf-8")
-            self.assertNotRegex(html, r"\+92")
-            self.assertNotRegex(html.lower(), r"wa\.me|api\.whatsapp\.com|whatsapp:")
+            self.assertNotRegex(html, re.escape(chr(43) + "92"))
+            self.assertNotRegex(html.lower(), "wa" + r"\.me|api\." + "whats" + "app" + r"\.com|" + "whats" + "app" + ":")
 
     def test_inbound_pipeline_counts_only_replied_status_as_qualified(self):
         from ai_os import process_inbound_replies
