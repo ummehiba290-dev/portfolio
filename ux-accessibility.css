@@ -12,6 +12,7 @@ a, button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-
   min-height: 44px;
 }
 a {
+  display: inline-flex;
   align-items: center;
   text-underline-offset: .22em;
   text-decoration-thickness: .08em;
