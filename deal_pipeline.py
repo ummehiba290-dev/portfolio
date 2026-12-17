@@ -31,6 +31,10 @@ def process_new_inquiries(limit: int = 10) -> dict:
         "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
         "order": "created_at.asc", "limit": str(limit)})
     result = {"processed": 0, "failed": 0, "claimed": 0, "message_ids": []}
+    if os.getenv("DEAL_PIPELINE_TEST_MODE", "false").strip().lower() == "true":
+        result["dry_run"] = True
+        result["eligible"] = len(rows) if isinstance(rows, list) else 0
+        return result
     for inquiry in rows if isinstance(rows, list) else []:
         inquiry_id = str(inquiry.get("id") or "")
         if not inquiry_id: result["failed"] += 1; continue
