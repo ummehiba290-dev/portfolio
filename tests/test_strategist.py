@@ -95,5 +95,13 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertEqual(result["pitch_source"], "deterministic_fallback")
         self.assertIn("TTFB", result["body"])
 
+
+    @patch("strategist.generate_text", return_value=None)
+    def test_missing_business_or_domain_fails_closed_without_crashing(self, mocked):
+        result = generate_pitch({"business_name": "Example HVAC"}, {"reachable": True})
+        self.assertFalse(result["ai_generated"])
+        self.assertFalse(result["sendable"])
+        self.assertEqual(result["pitch_source"], "deterministic_fallback")
+
 if __name__ == "__main__":
     unittest.main()
