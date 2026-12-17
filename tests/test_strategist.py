@@ -22,9 +22,9 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
         self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
         self.assertNotIn("business solicitation/advertisement", result["body"].casefold())
-        self.assertIn("reply STOP", result["body"])
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
         self.assertNotIn("\\n", result["body"])
-        self.assertIn("\nUmmehiba Enterprises | Software & Automation", result["body"])
+        self.assertTrue(result["body"].endswith(canonical_footer()))
 
     @patch.dict("os.environ", {"BUSINESS_POSTAL_ADDRESS": "Registered Office, London, SW1A 1AA"})
     @patch("strategist.generate_text")
