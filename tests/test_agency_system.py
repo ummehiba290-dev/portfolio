@@ -11,7 +11,7 @@ from crypto_guard import CryptoGuard
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, discover_osm_b2b_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
 from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
-from commander import EmailCommander, _extract_bounced_recipient
+from commander import EmailCommander, _extract_bounced_recipient\nfrom email_policy import canonical_footer
 from researcher import audit_website
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 
@@ -679,15 +679,18 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", draft))
             body = smtp.send_message.call_args.args[0].get_content()
             self.assertEqual(body.count("71-75 Shelton Street"), 1)
-            self.assertEqual(body.count("Reply STOP to opt out."), 1)
+            self.assertEqual(body.count("Reply STOP to opt out of future performance insights."), 1)\n            self.assertTrue(body.rstrip().endswith(canonical_footer().strip()))
             self.assertIn("Useful original content.", body)
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "false"}, clear=False)
-    def test_live_email_blocks_without_verified_mailing_address(self):
+    def test_live_email_uses_fixed_registered_office_without_environment_override(self):
         cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
         with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
-            self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
-            mocked_smtp.assert_not_called()
+            smtp = mocked_smtp.return_value.__enter__.return_value
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
+            body = smtp.send_message.call_args.args[0].get_content()
+            self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", body)
+            self.assertTrue(body.rstrip().endswith(canonical_footer().strip()))
 
 
 
