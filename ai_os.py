@@ -764,7 +764,12 @@ def run_agency_cycle() -> Dict[str, Any]:
         print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
     ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
-    daily_limit = int(ramp_status["daily_cap"])
+    try:
+        configured_daily_cap = max(1, min(int(os.getenv("DAILY_EMAIL_CAP", "24")), 24))
+    except (TypeError, ValueError):
+        configured_daily_cap = 24
+    # Keep the deliverability protective cap authoritative when quality degrades.
+    daily_limit = min(configured_daily_cap, int(ramp_status["daily_cap"]))
     daily_remaining = max(0, daily_limit - attempts_last_24h)
     cycle_cap = min(cycle_cap, daily_remaining)
 
@@ -1109,7 +1114,11 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Count failed/ambiguous attempts too, and never blindly retry SMTP.
         if not commander.audit_mode and send_attempts_this_cycle > 1:
             print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
-            time.sleep(120)
+            try:
+                throttle_seconds = max(120, min(int(os.getenv("THROTTLE_SECONDS", "120")), 3600))
+            except (TypeError, ValueError):
+                throttle_seconds = 120
+            time.sleep(throttle_seconds)
         # SMTP dispatch is intentionally never auto-retried: an ambiguous network
         # failure could have been accepted remotely and a retry could duplicate mail.
         success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])

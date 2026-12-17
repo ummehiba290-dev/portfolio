@@ -2,7 +2,7 @@ name: B2B Agency Autonomous Sales Engine
 
 on:
   schedule:
-    - cron: '17 */2 * * *' # 12 scheduled opportunities per day; GitHub may delay scheduled runs
+    - cron: '42 */2 * * *' # 12 scheduled opportunities per day; GitHub may delay scheduled runs
   workflow_dispatch:
     inputs:
       mode:
@@ -154,6 +154,8 @@ jobs:
           UK_B2B_LIA_REVIEWER: ${{ vars.UK_B2B_LIA_REVIEWER }}
           UK_B2B_LIA_REVIEWED_AT: ${{ vars.UK_B2B_LIA_REVIEWED_AT }}
           MAX_SENDS_PER_CYCLE: '2'
+          THROTTLE_SECONDS: '120'
+          DAILY_EMAIL_CAP: '24'
           ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
           AUDIT_MODE: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'schedule' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true')) && 'false' || 'true' }}
         run: |
