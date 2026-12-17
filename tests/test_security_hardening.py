@@ -27,8 +27,8 @@ class GeminiCredentialHardeningTests(unittest.TestCase):
 class WorkflowStabilityRegressionTests(unittest.TestCase):
     def test_scheduled_workflow_is_non_cancelling_and_has_expected_cadence(self):
         workflow = (ROOT / ".github" / "workflows" / "run.yml").read_text(encoding="utf-8")
-        self.assertRegex(workflow, r"(?m)^\\s*cron:\\s*['\"]42 \\*/2 \\* \\* \\*['\"]")
-        self.assertRegex(workflow, r"(?m)^\\s*cancel-in-progress:\\s*false\\s*$")
+        self.assertIn("cron: '42 */2 * * *'", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
 
     def test_workflow_declares_required_production_credentials_and_audit_guard(self):
         workflow = (ROOT / ".github" / "workflows" / "run.yml").read_text(encoding="utf-8")
