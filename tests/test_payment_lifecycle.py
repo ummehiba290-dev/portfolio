@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import os
 import unittest
 from decimal import Decimal
 from unittest.mock import patch
@@ -64,7 +65,7 @@ class PaymentLifecycleTests(unittest.TestCase):
     def test_new_inquiry_is_claimed_emailed_and_marked_proposal_sent(self):
         inquiry = {"id": "lead-1", "business_name": "Example Co", "client_email": "buyer@example.com",
                    "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
-        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false", "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
             with patch("deal_pipeline.available_run_slots", return_value=1):
                 with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
                     with patch("deal_pipeline.send_client_email") as mail:
@@ -79,7 +80,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         inquiry = {"id": "lead-2", "business_name": "Example Co", "client_email": "bad@invalid.example",
                    "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
         db_results = [[inquiry], [inquiry], [inquiry]]
-        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false", "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
             with patch("deal_pipeline.available_run_slots", return_value=1) as quota:
                 with patch("deal_pipeline.supabase_request", side_effect=db_results) as db:
                     with patch("deal_pipeline.send_client_email", side_effect=PaymentRequestError("MX blocked")):
@@ -91,8 +92,34 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertEqual(result["released"], 1)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "NEW_LEAD"})
 
+    def test_inbound_pipeline_test_mode_is_no_send(self):
+        inquiry = {"id": "lead-test", "business_name": "Example Co", "client_email": "buyer@example.com",
+                   "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
+        with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "true", "DEAL_PIPELINE_TEST_MODE": "true",
+                                     "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.supabase_request", return_value=[inquiry]) as db:
+                with patch("deal_pipeline.available_run_slots") as quota:
+                    with patch("deal_pipeline.send_client_email") as mail:
+                        result = process_new_inquiries(1)
+        self.assertTrue(result["dry_run"])
+        self.assertEqual(result["processed"], 0)
+        self.assertEqual(result["eligible"], 1)
+        db.assert_called_once()
+        quota.assert_not_called()
+        mail.assert_not_called()
+
+    def test_inbound_pipeline_dry_run_alias_is_no_send(self):
+        with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "yes", "DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DRY_RUN": "1"}, clear=False):
+            with patch("deal_pipeline.supabase_request", return_value=[]) as db:
+                with patch("deal_pipeline.available_run_slots") as quota:
+                    result = process_new_inquiries(1)
+        self.assertTrue(result["dry_run"])
+        db.assert_called_once()
+        quota.assert_not_called()
+
     def test_inbound_pipeline_does_not_claim_when_quota_is_exhausted(self):
-        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false", "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
             with patch("deal_pipeline.available_run_slots", return_value=0):
                 with patch("deal_pipeline.supabase_request") as db:
                     result = process_new_inquiries(10)

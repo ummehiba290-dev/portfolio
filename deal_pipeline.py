@@ -6,6 +6,11 @@ from payment_service import PaymentConfigurationError, PaymentRequestError, send
 
 PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
 
+
+def _is_env_true(key: str, default: str = "false") -> bool:
+    """Parse workflow boolean flags without relying on truthy string values."""
+    return os.getenv(key, default).strip().lower() in {"true", "1", "yes"}
+
 def _safe_email_field(value: object, limit: int) -> str:
     text = str(value or "").strip()[:limit]
     host_pattern = r"(?:wa" + r"\.me|api\." + "whats" + r"app\.com|chat\." + "whats" + r"app\.com)"
@@ -39,7 +44,7 @@ def _release_claim(inquiry_id: str) -> bool:
         return False
 
 def process_new_inquiries(limit: int = 10) -> dict:
-    if os.getenv("DEAL_PIPELINE_ENABLED", "false").strip().lower() != "true":
+    if not _is_env_true("DEAL_PIPELINE_ENABLED"):
         return {"processed": 0, "failed": 0, "claimed": 0, "released": 0, "message_ids": [],
                 "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50:
@@ -47,7 +52,7 @@ def process_new_inquiries(limit: int = 10) -> dict:
     rows = supabase_request("portfolio_inquiries", params={"deal_status": "eq.NEW_LEAD",
         "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
         "order": "created_at.asc", "limit": str(min(int(limit), 2))})
-    if os.getenv("DEAL_PIPELINE_TEST_MODE", "false").strip().lower() == "true":
+    if _is_env_true("DEAL_PIPELINE_TEST_MODE") or _is_env_true("DRY_RUN"):
         return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
                 "message_ids": [], "available_slots": 2, "dry_run": True,
                 "eligible": len(rows) if isinstance(rows, list) else 0}
