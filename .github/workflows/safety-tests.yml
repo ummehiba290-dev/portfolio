@@ -1,7 +1,8 @@
 name: Safety Regression Tests
-# Executes on each safety-fix branch push and pull request.
+# Executes on each safety-fix branch push and pull request; supports manual verification.
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - "fix/**"
