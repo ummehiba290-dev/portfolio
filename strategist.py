@@ -67,7 +67,9 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "subject, body, and tier in the required JSON schema. Use only the facts supplied below. Never invent research, client results, case studies, "
         "performance problems, guarantees, integrations, prices, or delivery promises. The audit data, if present, "
         "is limited automated public-page data, not a full Core Web Vitals or security audit. "
-        "Ask one simple discovery question. Include the portfolio URL, company email, the exact disclosure line 'This is an advertisement from Ummehiba Enterprises.' and a reply-STOP opt-out. The postal address will be appended by the application, so do not request or invent one. "
+        "The draft MUST explicitly name the supplied business name and website domain in the body, and MUST identify the sender as Ummehiba Enterprises with the exact email ummehiba290@gmail.com. "
+        "Include the portfolio URL, the exact disclosure line 'This is an advertisement from Ummehiba Enterprises.' and an explicit reply STOP opt-out. "
+        "Do not substitute another sender name, email, website, or brand identity. The postal address will be appended by the application, so do not request or invent one. "
         "Do not include payment links, invoice instructions, fake urgency, or mass-marketing language. "
         "Keep the email under 130 words.\n\n"
         f"Business name: {biz_name}\nWebsite: {domain}\nMeasured findings: {findings}"
@@ -106,17 +108,23 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             found_emails = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", identity_text, re.I)
             if any(address.lower() != canonical_email for address in found_emails):
                 raise ValueError("draft contains an unapproved email identity")
+            if canonical_email not in [address.lower() for address in found_emails]:
+                raise ValueError("draft does not identify the approved sender email")
             domain_scan_text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", "", identity_text, flags=re.I)
             found_domains = re.findall(r"(?i)(?:https?://)?(?:www[.])?([a-z0-9-]+(?:[.][a-z0-9-]+)+)", domain_scan_text)
             if any(host.lower().removeprefix("www.") not in allowed_domains for host in found_domains):
                 raise ValueError("draft contains an unapproved domain or URL")
             # Require evidence of lead-specific content. A valid JSON object alone
             # is not enough to authorize a generic cold email.
-            personalization = domain.lower() in ai_body.lower() or (
-                biz_name.lower() not in ("", "your team") and biz_name.lower() in ai_body.lower()
-            )
+            if not biz_name or biz_name.lower() in ("your team", "your business") or not domain or domain.lower() == "your website":
+                raise ValueError("lead must include an explicit business name and website domain")
+            personalization = biz_name.casefold() in ai_body.casefold() and domain.casefold().removeprefix("www.") in ai_body.casefold()
             if not personalization:
-                raise ValueError("draft does not reference the supplied business or website")
+                raise ValueError("draft does not reference the supplied business and website")
+            if "this is an advertisement from ummehiba enterprises." not in ai_body.casefold():
+                raise ValueError("draft is missing the exact advertising disclosure")
+            if not re.search(r"reply\s+stop", ai_body, re.I):
+                raise ValueError("draft is missing the explicit reply STOP opt-out")
             ai_lower = ai_body.lower()
             if "payment link" in ai_lower or "invoice" in ai_lower:
                 raise ValueError("draft contains prohibited payment/invoice language")
