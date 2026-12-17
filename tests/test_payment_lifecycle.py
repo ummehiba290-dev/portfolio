@@ -98,7 +98,8 @@ class PaymentLifecycleTests(unittest.TestCase):
                     result = process_new_inquiries(10)
         self.assertEqual(result["claimed"], 0)
         self.assertEqual(result["available_slots"], 0)
-        self.assertEqual(db.call_count, 1)\n        self.assertNotEqual(db.call_args.kwargs.get("method"), "PATCH")
+        self.assertEqual(db.call_count, 1)
+        self.assertNotEqual(db.call_args.kwargs.get("method"), "PATCH")
 
     def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
         with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False, "reason": "not_pending"}) as rpc:
