@@ -9,6 +9,7 @@ from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
 from discovery_fallback import duckduckgo_search_payload
+from overpass_discovery import discover_overpass_b2b_leads
 from country_verification import country_hint_from_domain, country_hint_from_search_query, public_postal_address_from_jsonld, verify_business_country
 
 FREE_EMAIL_DOMAINS = {
@@ -352,15 +353,33 @@ def discover_verified_leads(
 ) -> List[Dict[str, Any]]:
     """Discover real public business websites; use SerpAPI only when its quota was reserved."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip() if use_serpapi else ""
-    if not api_key:
-        print("[LEAD DISCOVERY] SERPAPI_API_KEY missing; using keyless DuckDuckGo HTML fallback.")
     try:
         limit = max(1, min(int(limit), 10))
     except (TypeError, ValueError):
         limit = 10
+    overpass_results = []
+    if api_key:
+        account = get_serpapi_account_info()
+        remaining_values = [
+            account.get("total_searches_left"),
+            account.get("plan_searches_left"),
+        ]
+        known_remaining = [int(v) for v in remaining_values if v is not None]
+        remaining = min(known_remaining) if known_remaining else None
+        if remaining is None or remaining <= 20:
+            print("[SerpApi Guard] Quota <= 20 remaining. Routed to zero-cost Overpass engine.")
+            api_key = ""
+            try:
+                overpass_results = discover_overpass_b2b_leads(limit=limit)
+            except Exception as exc:
+                print(f"[OVERPASS] Discovery failed safely ({type(exc).__name__}).")
+    if not api_key:
+        print("[LEAD DISCOVERY] SerpAPI disabled; using zero-cost/keyless discovery.")
     queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
     queries = queries[:MAX_SEARCH_QUERIES]
-    results, seen_domains, seen_emails = [], set(), set()
+    results = list(overpass_results[:limit])
+    seen_domains = {str(x.get("domain", "")).lower() for x in results if x.get("domain")}
+    seen_emails = {str(x.get("email", "")).lower() for x in results if x.get("email")}
     for search_query in queries:
         if len(results) >= limit or len(seen_domains) >= MAX_DOMAIN_CANDIDATES:
             break
