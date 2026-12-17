@@ -256,7 +256,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertEqual(result["failed"], 1)
         self.assertEqual(result["released"], 0)
         self.assertEqual(db.call_count, 3)
-        self.assertIn("manual reconciliation", "\\n".join(captured.output))
+        self.assertIn("manual reconciliation", captured.getvalue())
 
     def test_proposal_transport_contract_keeps_canonical_sender_footer_and_optout(self):
         from email_policy import BUSINESS_ADDRESS, STOP, canonical_footer
@@ -270,6 +270,33 @@ class PaymentLifecycleTests(unittest.TestCase):
                          "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom")
         self.assertEqual(PORTFOLIO_URL, "https://ummehiba290-dev.github.io/portfolio/")
 
+
+
+    def test_client_email_transport_uses_canonical_sender_and_required_footer(self):
+        from email_policy import BUSINESS_ADDRESS, DISCLOSURE, STOP
+        from payment_service import send_client_email
+
+        class FakeSMTP:
+            sent = None
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def login(self, user, password):
+                self.user = user
+            def send_message(self, message):
+                FakeSMTP.sent = message
+
+        env = {"GMAIL_USER": "ummehiba290@gmail.com", "GMAIL_APP_PASSWORD": "test-app-password"}
+        with patch.dict(os.environ, env, clear=False):
+            with patch("payment_service.authorize_and_reserve", return_value="reservation"):
+                with patch("payment_service.finish_reservation") as finish:
+                    with patch("payment_service.smtplib.SMTP_SSL", return_value=FakeSMTP()):
+                        send_client_email("buyer@example.com", "Subject", "Proposal body")
+        message = FakeSMTP.sent
+        self.assertEqual(message["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
+        self.assertIn(BUSINESS_ADDRESS, message.get_content())
+        self.assertIn(DISCLOSURE, message.get_content())
+        self.assertIn(STOP, message.get_content())
+        self.assertEqual(finish.call_args.args[1], "SENT")
 
 if __name__ == "__main__":
     unittest.main()
