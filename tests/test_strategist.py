@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from strategist import generate_pitch
+from email_policy import canonical_footer
 
 
 class TestGeminiDraftNormalization(unittest.TestCase):
@@ -18,12 +19,12 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertTrue(result["ai_generated"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
-        self.assertIn("Registered Office, London, SW1A 1AA", result["body"])
+        self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", result["body"])
         self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
         self.assertNotIn("business solicitation/advertisement", result["body"].casefold())
-        self.assertIn("reply STOP", result["body"])
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
         self.assertNotIn("\\n", result["body"])
-        self.assertIn("\nUmmehiba Enterprises | Software & Automation", result["body"])
+        self.assertTrue(result["body"].endswith(canonical_footer()))
 
     @patch.dict("os.environ", {"BUSINESS_POSTAL_ADDRESS": "Registered Office, London, SW1A 1AA"})
     @patch("strategist.generate_text")
@@ -38,7 +39,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("Example", result["body"])
         self.assertIn("example.com", result["body"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
-        self.assertIn("reply STOP", result["body"])  # rejected generic model draft falls back to lead-specific compliant copy
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])  # rejected generic model draft falls back to lead-specific compliant copy
 
     @patch("strategist.generate_text")
     def test_rejects_unapproved_brand_domains_and_emails(self, mocked):
@@ -85,8 +86,28 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("$349", result["body"])
         self.assertIn("$549", result["body"])
         self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
-        self.assertIn("reply STOP", result["body"])
-        self.assertIn("Verified Business Address", result["body"])
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
+        self.assertTrue(result["body"].endswith(canonical_footer()))
+        self.assertIn("ummehiba290@gmail.com", result["body"])
+        self.assertIn("Ummehiba Enterprises", result["body"])
+
+    @patch("strategist.generate_text", side_effect=RuntimeError("Gemini HTTP 429 quota exhausted"))
+    def test_gemini_429_fallback_is_canonical_personalized_and_sendable(self, mocked):
+        # A quota failure must select deterministic copy and return normally;
+        # the test runner therefore exits cleanly rather than propagating ValueError.
+        result = generate_pitch(
+            {"business_name": "Northstar Dental Group", "domain": "northstardental.example"},
+            {"reachable": False},
+        )
+        self.assertFalse(result["ai_generated"])
+        self.assertTrue(result["sendable"])
+        self.assertEqual(result["pitch_source"], "deterministic_fallback")
+        self.assertIn("Northstar Dental Group", result["body"])
+        self.assertIn("northstardental.example", result["body"])
+        self.assertIn("Ummehiba Enterprises (ummehiba290@gmail.com)", result["body"])
+        self.assertTrue(result["body"].endswith(canonical_footer()))
+        self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
+        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
 
     @patch("strategist.generate_text", return_value=None)
     def test_missing_gemini_response_uses_deterministic_pitch(self, mocked):

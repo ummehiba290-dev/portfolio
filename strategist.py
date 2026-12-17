@@ -4,6 +4,7 @@ import os
 import re
 
 from ai_gateway import generate_text
+from email_policy import canonical_footer
 
 STRICT_JSON_SYSTEM_PROMPT = (
     "Return exactly one valid JSON object and no markdown or surrounding text. "
@@ -42,7 +43,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
     subject = f"Website and automation options for {domain}"
     body = (
         f"Hello {biz_name} team,\n\n"
-        "I’m reaching out from Ummehiba Enterprises. We build business websites, client portals, "
+        "I’m reaching out from Ummehiba Enterprises (ummehiba290@gmail.com). We build business websites, client portals, "
         "and AI-assisted workflows.\n\n"
         f"{findings}"
         "If you are reviewing your website or internal workflows, our starting options are "
@@ -50,11 +51,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "Final deliverables are confirmed against your requirements before any agreement.\n\n"
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
         "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
-        "This is an advertisement from Ummehiba Enterprises.\n"
-        f"Business postal address: {postal_address}\n\n"
-        "Best regards,\nUmmehiba Enterprises | Software & Automation\n"
-        "ummehiba290@gmail.com\n\n"
-        "If this is not relevant, reply STOP and we will not contact you again."
+        + canonical_footer()
     )
 
     ai_generated = False
@@ -137,16 +134,11 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                     "reply stop", "ummehiba enterprises | software",
                 ))
             ).strip()
-            footer = (
-                "\n\nUmmehiba Enterprises | Software & Automation"
-                "\nummehiba290@gmail.com"
+            identity_footer = (
+                "\n\nUmmehiba Enterprises (ummehiba290@gmail.com)"
                 "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
-                "\nThis is an advertisement from Ummehiba Enterprises."
             )
-            if postal_address:
-                footer += f"\nBusiness postal address: {postal_address}"
-            footer += "\nIf this is not relevant, reply STOP and we will not contact you again."
-            ai_body = ai_body.rstrip() + footer
+            ai_body = ai_body.rstrip() + identity_footer + canonical_footer()
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
                 raise ValueError("draft plus mandatory compliance footer exceeds limits")
             subject, body, ai_generated = ai_subject[:120], ai_body, True
