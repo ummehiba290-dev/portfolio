@@ -144,21 +144,33 @@ def _email_sources_from_site(base_url: str) -> list:
 
 
 def _is_role_relevant_business_mailbox(address: str) -> bool:
-    """Recognise public functional inboxes relevant to technical/business outreach."""
-    if not isinstance(address, str) or "@" not in address:
+    """Return True only for a specific functional or professional role mailbox.
+
+    Generic triage/switchboard inboxes (info@, hello@, contact@, admin@,
+    support@, etc.) are deliberately not role-relevance evidence. UK corporate
+    subscriber status and a documented campaign LIA remain separate mandatory
+    checks in compliance.check_outreach_compliance().
+    """
+    if not isinstance(address, str) or address.count("@") != 1:
         return False
     local = address.rsplit("@", 1)[0].split("+", 1)[0].casefold()
     local = re.sub(r"[._-]+", "", local)
-    relevant_mailboxes = {
+
+    generic_triage_prefixes = (
+        "info", "hello", "contact", "admin", "support", "enquir",
+        "reception", "general", "customerservice", "help", "sales",
+    )
+    if local.startswith(generic_triage_prefixes):
+        return False
+
+    role_prefixes = (
+        "director", "owner", "cto", "ceo", "founder", "partner",
+        "marketing", "dr", "clinic", "office", "practice", "law",
         "it", "technology", "tech", "digital", "web", "webmaster",
-        "security", "cybersecurity", "infosec", "digitalteam", "operations", "business",
-        "marketing", "ecommerce", "ecommerce",
-        # Public company switchboard inboxes can be role-relevant when the
-        # surrounding record independently proves a corporate subscriber.
-        "info", "contact", "office", "enquiries", "enquiry", "admin",
-        "reception", "hello", "general",
-    }
-    return local in relevant_mailboxes
+        "security", "cybersecurity", "infosec", "operations", "business",
+        "ecommerce",
+    )
+    return local.startswith(role_prefixes)
 
 
 def _emails_from_site(base_url: str) -> list:
