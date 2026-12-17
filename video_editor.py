@@ -54,7 +54,7 @@ def analyze_speech_with_gemini(audio_file):
         - For 'popups', suggest 2-3 visual 3D sticker/graphic moments based on the main keywords spoken.
         """
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
         payload = {
             "contents": [{
                 "parts": [
@@ -64,7 +64,7 @@ def analyze_speech_with_gemini(audio_file):
             }]
         }
 
-        resp = requests.post(url, json=payload, timeout=40)
+        resp = requests.post(url, headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY}, json=payload, timeout=40)
         if resp.status_code == 200:
             raw = resp.json()['candidates'][0]['content']['parts'][0]['text']
             clean = re.sub(r'```json\s*|\s*```', '', raw).strip()
