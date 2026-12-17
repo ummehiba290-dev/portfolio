@@ -11,6 +11,7 @@ h1{font-size:24px;margin:0}.muted{color:#9aa4bd}.grid{display:grid;grid-template
 .card{background:#141a2a;border:1px solid #2b3550;border-radius:14px;padding:18px}.label{color:#aab5ce;font-size:13px}.value{font-size:28px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums}.status{padding:14px;border:1px solid #394766;border-radius:12px;background:#11182a}
 a{color:#b6a4ff}small{color:#9aa4bd}.status[data-state="fallback"]{border-color:#75633b}.status[data-state="success"]{border-color:#315d4b}
 </style>
+<link rel="stylesheet" href="./ux-accessibility.css">
 <meta name="description" content="Evidence-based operational metrics and sales workflow status for Ummehiba Enterprises.">
 <link rel="canonical" href="https://ummehiba290-dev.github.io/portfolio/dashboard.html">
 <meta property="og:title" content="Ummehiba Enterprises | Sales Command Center">
@@ -25,8 +26,13 @@ a{color:#b6a4ff}small{color:#9aa4bd}.status[data-state="fallback"]{border-color:
 <meta name="twitter:image" content="https://ummehiba290-dev.github.io/portfolio/og-image.svg">
 <link rel="icon" type="image/svg+xml" href="https://ummehiba290-dev.github.io/portfolio/favicon.svg">
 <link rel="apple-touch-icon" href="https://ummehiba290-dev.github.io/portfolio/favicon.svg">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://miunbukzbfzhjpbtzmxa.supabase.co; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 </head>
-<body><main>
+<body><nav class="site-nav" aria-label="Primary navigation">
+<a href="./" >Home</a>
+<a href="./dashboard.html" aria-current="page">Live Operations Dashboard</a>
+<a href="./meeting.html" >Scope Call</a>
+</nav><main>
 <div class="top"><div><h1>Ummehiba Enterprises</h1><div class="muted">Sales Command Center • Evidence-based metrics</div></div><a href="https://github.com/ummehiba290-dev/portfolio/actions">Workflow runs</a></div>
 <p class="muted" id="updated" aria-live="polite">Loading latest aggregate metrics…</p>
 <div class="grid" aria-label="Operational metrics">
@@ -41,7 +47,7 @@ a{color:#b6a4ff}small{color:#9aa4bd}.status[data-state="fallback"]{border-color:
 <strong>CRM privacy:</strong> Client names, emails, conversations and deal notes are encrypted before being saved in a workflow artifact. This public dashboard displays aggregate metrics only.
 <br><small>SMTP acceptance is not proof of inbox delivery. MX validation is not mailbox verification. A deal is counted only after explicit written acceptance; payment is never requested or processed automatically.</small>
 </div>
-</main><footer style="max-width:1000px;margin:28px auto 0;padding:20px 0;border-top:1px solid #2b3550;color:#9aa4bd">Ummehiba Enterprises · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom</footer>
+</main><footer style="max-width:1000px;margin:28px auto 0;padding:20px 0;border-top:1px solid #2b3550;color:#9aa4bd">Ummehiba Enterprises · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom<nav class="site-footer-nav" aria-label="Footer navigation"><a href="./">Home</a><a href="./dashboard.html" aria-current="page">Live Operations Dashboard</a><a href="./meeting.html">Scope Call</a></nav></footer>
 <script>
 (() => {
   "use strict";
