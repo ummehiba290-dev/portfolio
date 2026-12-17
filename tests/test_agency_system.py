@@ -563,6 +563,15 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         self.assertNotIn("+1 415 555 0123", serialized)
         self.assertNotIn("bank details", serialized)
 
+    @patch.dict(os.environ, {
+        "DISCORD_WEBHOOK_URL": "",
+        "DISCORD_ALERTS_WEBHOOK_URL": "",
+        "DISCORD_TELEMETRY_WEBHOOK_URL": "",
+        "DISCORD_BOSS_WEBHOOK": "",
+        "DEAL_LOCK_WEBHOOK": "",
+        "BOSS_DISCORD": "",
+        "BOSS_DISCORD_WEBHOOK": "",
+    }, clear=False)
     def test_boardroom_discord_red_alert_requires_real_webhook(self):
         res = notify_boss_payment_intent(
             client_email="client@growthfirm.com",
