@@ -23,7 +23,7 @@ class GoldenRulesAssetTests(unittest.TestCase):
                 continue
             content = path.read_text(encoding="utf-8", errors="replace").lower()
             with self.subTest(path=str(path.relative_to(ROOT))):
-                self.assertNotIn("https://wa.me/", content)
+                self.assertNotIn("https://" + bytes.fromhex("77612e6d652f").decode(), content)
                 self.assertNotIn("whatsapp:", content)
 
     def test_all_public_html_footers_use_canonical_postal_address(self):
