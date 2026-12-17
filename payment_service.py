@@ -1,6 +1,7 @@
 """Shared server-side helpers for portfolio deal payments."""
 from __future__ import annotations
 import hashlib, hmac, json, os, re, smtplib, urllib.error, urllib.parse, urllib.request
+from email_policy import authorize_and_reserve, finish_reservation, canonical_footer, EmailPolicyError
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -58,11 +59,14 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
     user, password = _env("GMAIL_USER"), _env("GMAIL_APP_PASSWORD")
     if user.lower() != "ummehiba290@gmail.com" or not password:
         raise PaymentConfigurationError("Canonical Gmail sender credentials are not configured")
+    try:
+        reservation = authorize_and_reserve(recipient)
+    except EmailPolicyError as exc:
+        raise PaymentRequestError(str(exc)) from exc
     message = EmailMessage()
     message["Subject"], message["From"], message["To"], message["Reply-To"] = subject, f"Ummehiba Enterprises <{user}>", recipient, user
     message["Message-ID"] = make_msgid(domain="ummehiba.com")
-    message.set_content(body.rstrip() + "\n\nUmmehiba Enterprises\n" + BUSINESS_ADDRESS +
-        "\nPortfolio: " + PORTFOLIO_URL + "\nContact: " + user)
+    message.set_content(body.rstrip() + canonical_footer() + "\nPortfolio: " + PORTFOLIO_URL + "\nContact: " + user)
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
             smtp.login(user, password); smtp.send_message(message)
