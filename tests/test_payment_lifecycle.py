@@ -85,7 +85,8 @@ class PaymentLifecycleTests(unittest.TestCase):
                     with patch("deal_pipeline.send_client_email", side_effect=PaymentRequestError("MX blocked")):
                         result = process_new_inquiries(10)
         quota.assert_called_once_with()
-        self.assertEqual(db.call_args_list[0].kwargs["params"]["limit"], "2")\n        self.assertEqual(sum(1 for call in db.call_args_list if call.kwargs.get("method") == "PATCH"), 2)
+        self.assertEqual(db.call_args_list[0].kwargs["params"]["limit"], "2")
+        self.assertEqual(sum(1 for call in db.call_args_list if call.kwargs.get("method") == "PATCH"), 2)
         self.assertEqual(result["claimed"], 1)
         self.assertEqual(result["released"], 1)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "NEW_LEAD"})
