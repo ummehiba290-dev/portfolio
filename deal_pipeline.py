@@ -17,6 +17,8 @@ PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
 PERMANENT_RECIPIENT_ERRORS = (
     "invalid recipient",
     "no valid dns mx route",
+    "suppression list",
+    "recipient is on central crm suppression list",
 )
 
 
