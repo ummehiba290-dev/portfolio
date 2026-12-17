@@ -5,6 +5,11 @@ on:
     - cron: '42 */2 * * *' # 12 scheduled opportunities per day; GitHub may delay scheduled runs
   workflow_dispatch:
     inputs:
+      test_mode:
+        description: 'Run inbound pipeline in safe no-send test mode'
+        required: false
+        default: false
+        type: boolean
       mode:
         description: 'Engine Execution Mode'
         required: true
@@ -29,6 +34,16 @@ jobs:
     timeout-minutes: 20
     env:
       ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://miunbukzbfzhjpbtzmxa.supabase.co' }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
+      NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
+      NOWPAYMENTS_IPN_CALLBACK_URL: 'https://agency-client-preview.vercel.app/api/payment-ipn'
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_BOSS_WEBHOOK }}
+      DEAL_PIPELINE_ENABLED: 'true'
+      DEAL_PIPELINE_TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode && 'true' || 'false' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -130,6 +145,12 @@ jobs:
           ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
           PREFLIGHT_ALLOW_ENABLED: 'true'
         run: python preflight.py
+
+      - name: Process inbound deal pipeline
+        if: ${{ (github.event_name == 'schedule' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'production' && env.ENABLE_AUTONOMOUS_OUTREACH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.test_mode == true) }}
+        env:
+          AUDIT_MODE: 'false'
+        run: python deal_pipeline.py
 
       - name: Execute Autonomous Sales Cycle
         if: github.event_name != 'workflow_dispatch' || (github.event.inputs.mode != 'preflight' && github.event.inputs.mode != 'delivery-test')

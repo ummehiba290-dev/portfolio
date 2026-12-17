@@ -1,6 +1,6 @@
 """Inbound portfolio inquiry proposal pipeline; live SMTP is explicit and fail-closed."""
 from __future__ import annotations
-import os, re
+import json, os, re
 from payment_service import PaymentConfigurationError, PaymentRequestError, send_client_email, supabase_request
 
 PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
@@ -10,8 +10,8 @@ def _safe_email_field(value: object, limit: int) -> str:
     text = re.sub(r"https?://(?:www\.)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\S*", "[contact link omitted]", text, flags=re.IGNORECASE)
     text = re.sub(r"(?:\+92|0092)[\s().-]*\d(?:[\s().-]*\d){8,}", "[phone omitted]", text)
     return re.sub(r"whats?app", "[messaging omitted]", text, flags=re.IGNORECASE)
+
 def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
-    # Do not echo phone numbers or WhatsApp links into outbound email templates.
     business = _safe_email_field(inquiry.get("business_name") or "your business", 120)
     tier = _safe_email_field(inquiry.get("project_tier") or "Custom / Enterprise", 80)
     brief = _safe_email_field(inquiry.get("project_brief") or "", 3000)
@@ -25,12 +25,16 @@ def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
 
 def process_new_inquiries(limit: int = 10) -> dict:
     if os.getenv("DEAL_PIPELINE_ENABLED", "false").strip().lower() != "true":
-        return {"processed": 0, "skipped": "DEAL_PIPELINE_ENABLED is not true"}
+        return {"processed": 0, "failed": 0, "claimed": 0, "message_ids": [], "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50: raise ValueError("limit must be between 1 and 50")
     rows = supabase_request("portfolio_inquiries", params={"deal_status": "eq.NEW_LEAD",
         "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
         "order": "created_at.asc", "limit": str(limit)})
-    result = {"processed": 0, "failed": 0, "claimed": 0}
+    result = {"processed": 0, "failed": 0, "claimed": 0, "message_ids": []}
+    if os.getenv("DEAL_PIPELINE_TEST_MODE", "false").strip().lower() == "true":
+        result["dry_run"] = True
+        result["eligible"] = len(rows) if isinstance(rows, list) else 0
+        return result
     for inquiry in rows if isinstance(rows, list) else []:
         inquiry_id = str(inquiry.get("id") or "")
         if not inquiry_id: result["failed"] += 1; continue
@@ -41,9 +45,8 @@ def process_new_inquiries(limit: int = 10) -> dict:
         result["claimed"] += 1
         try:
             subject, body = build_scope_proposal(inquiry)
-            send_client_email(str(inquiry.get("client_email") or ""), subject, body)
+            message_id = send_client_email(str(inquiry.get("client_email") or ""), subject, body)
         except (ValueError, PaymentConfigurationError, PaymentRequestError):
-            # SMTP failures can be ambiguous (accepted before a timeout); avoid duplicate sends.
             result["failed"] += 1
             continue
         try:
@@ -52,10 +55,21 @@ def process_new_inquiries(limit: int = 10) -> dict:
             }, payload={"deal_status": "PROPOSAL_SENT"}, prefer="return=representation")
             if updated:
                 result["processed"] += 1
-            else:
-                result["failed"] += 1
-        except (PaymentConfigurationError, PaymentRequestError):
-            # Email may already have been accepted by SMTP; keep SCOPE_REVIEW
-            # for reconciliation instead of resetting and risking a duplicate send.
-            result["failed"] += 1
+                result["message_ids"].append(message_id or "not-returned-by-smtp-library")
+            else: result["failed"] += 1
+        except (PaymentConfigurationError, PaymentRequestError): result["failed"] += 1
     return result
+
+def main() -> int:
+    result = process_new_inquiries()
+    print("[DEAL PIPELINE] " + json.dumps(result, sort_keys=True))
+    print(f"[DEAL PIPELINE] Processed Supabase inquiries: {result['processed']}; failed: {result['failed']}; claimed: {result['claimed']}")
+    github_env = os.getenv("GITHUB_ENV")
+    if github_env:
+        with open(github_env, "a", encoding="utf-8") as stream:
+            stream.write("INBOUND_INQUIRIES_PROCESSED=" + str(result["processed"]) + "\n")
+            stream.write("INBOUND_INQUIRIES_FAILED=" + str(result["failed"]) + "\n")
+    return 1 if result["failed"] else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

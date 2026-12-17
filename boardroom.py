@@ -21,7 +21,7 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
                                package: str = "To be confirmed", message: str = "",
                                webhook_url: Optional[str] = None) -> bool:
     """Send a private red alert when a prospect reaches the payment-review stage."""
-    url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; alert not delivered.")
         return False
@@ -46,7 +46,7 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
 def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[str, Any]] = None,
                          webhook_url: Optional[str] = None) -> bool:
     """Send a factual per-run report. Counts are taken from CRM send records."""
-    url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK")
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; cycle report not delivered.")
         return False
@@ -75,9 +75,10 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     leads_found = max(0, int(metrics.get("leads_discovered_this_cycle", 0) or 0))
     emails_dispatched = max(0, int(metrics.get("emails_sent_this_cycle", run_cold + run_replies) or 0))
     qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
+    inbound_processed = max(0, int(os.getenv("INBOUND_INQUIRIES_PROCESSED", "0") or 0))
     summary_content = (
-        f"Leads Found: {leads_found} | Emails Dispatched: {emails_dispatched} "
-        f"| Qualified Replies: {qualified_replies}"
+        f"Inbound Inquiries Processed: {inbound_processed} | Leads Found: {leads_found} "
+        f"| Emails Dispatched: {emails_dispatched} | Qualified Replies: {qualified_replies}"
     )
     used = int(details.get("attempts_last_24h", 0) or 0)
     limit = int(details.get("daily_attempt_limit", 15) or 15)
@@ -150,6 +151,7 @@ def _post_discord(url: str, payload: Dict[str, Any], label: str) -> bool:
         os.getenv("DEAL_LOCK_WEBHOOK", ""),
         os.getenv("BOSS_DISCORD", ""),
         os.getenv("BOSS_DISCORD_WEBHOOK", ""),
+        os.getenv("DISCORD_WEBHOOK_URL", ""),
     ]
     seen = set()
     ordered = []
