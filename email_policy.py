@@ -58,3 +58,27 @@ def finish_reservation(token, status, message_id=''):
             if status == 'SENT': item['sent_at'] = datetime.now(timezone.utc).isoformat()
             break
     _save(state)
+
+
+def available_run_slots(max_per_run: int = 2) -> int:
+    """Fail closed; reserve no more than the remaining shared per-run quota."""
+    state = _state()
+    run_id = os.getenv('GITHUB_RUN_ID', 'local')
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=24)
+    recent = []
+    for item in state.get('outreach_attempts', []):
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(item.get('attempted_at', '')).replace('Z', '+00:00'))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            if cutoff <= stamp.astimezone(timezone.utc) <= now:
+                recent.append(item)
+        except (TypeError, ValueError):
+            continue
+    rolling = len(recent)
+    same_run = sum(1 for item in recent if str(item.get('workflow_run_id', 'local')) == run_id
+                   and item.get('status') in {'ATTEMPTING', 'SENT', 'FAILED'})
+    return max(0, min(2, int(max_per_run), 24 - rolling, 2 - same_run))
