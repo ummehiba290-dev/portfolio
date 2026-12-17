@@ -241,6 +241,7 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
     processed_ids = set(crm_data.setdefault("processed_reply_ids", []))
     leads_by_email = {lead.get("email", "").lower(): lead for lead in crm_data.get("leads", [])}
     processed_count = 0
+    qualified_replies = 0
     duplicate_count = 0
     auto_replies_sent = 0
     bounce_count = 0
@@ -337,6 +338,8 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
         lead["last_intent"] = str(result["intent"])
         processed_ids.add(stable_id)
         processed_count += 1
+        if result["new_status"] == "REPLIED":
+            qualified_replies += 1
         # Continue the sales conversation automatically; payment actions remain human-only.
         if result.get("closer_reply") and result["new_status"] == "REPLIED":
             reply_body = result["closer_reply"].get("reply_body", "")
@@ -345,7 +348,7 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
                 if commander.send_email(sender, subject if subject.lower().startswith("re:") else "Re: " + subject, reply_body):
                     auto_replies_sent += 1
     crm_data["processed_reply_ids"] = list(processed_ids)[-5000:]
-    return {"replies_processed": processed_count, "duplicates_skipped": duplicate_count, "auto_replies_sent": auto_replies_sent, "bounces_processed": bounce_count}
+    return {"replies_processed": processed_count, "qualified_replies": qualified_replies, "duplicates_skipped": duplicate_count, "auto_replies_sent": auto_replies_sent, "bounces_processed": bounce_count}
 
 
 def merge_discovered_prospects(
@@ -1208,6 +1211,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["total_reply_emails_sent"] = int(metrics.get("total_reply_emails_sent", 0) or 0) + inbound_stats["auto_replies_sent"]
     metrics["total_mails_sent"] = sum(1 for item in outreach_attempts if isinstance(item, dict) and item.get("status") == "SENT") + metrics["total_reply_emails_sent"]
     metrics["inbound_replies_this_cycle"] = inbound_stats["replies_processed"]
+    metrics["qualified_replies_this_cycle"] = inbound_stats["qualified_replies"]
     metrics["bounces_this_cycle"] = inbound_stats["bounces_processed"]
     metrics["ghost_bounces_reset_this_cycle"] = ghost_bounces_reset
 
