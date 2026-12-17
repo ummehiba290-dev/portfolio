@@ -11,7 +11,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
     def test_accepts_backup_style_fenced_json_and_appends_required_footer(self, mocked):
         mocked.return_value = 'Backup model response:\n```json\n' + json.dumps({
             "subject": "Website support for example.com",
-            "body": "Hello Example team, we noticed example.com and wanted to ask whether a new business portal or workflow automation is on your roadmap.",
+            "body": "Hello Example team, we noticed example.com and wanted to ask whether a new business portal or workflow automation is on your roadmap. Contact ummehiba290@gmail.com. This is an advertisement from Ummehiba Enterprises. Reply STOP to opt out.",
             "tier": "Custom scope"
         }) + '\n```'
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
@@ -35,7 +35,10 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         })
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertFalse(result["ai_generated"])
-        self.assertIn("reply STOP", result["body"])  # safe fallback contains the mandatory opt-out; it is not AI-approved for live sending
+        self.assertIn("Example", result["body"])
+        self.assertIn("example.com", result["body"])
+        self.assertIn("ummehiba290@gmail.com", result["body"])
+        self.assertIn("reply STOP", result["body"])  # rejected generic model draft falls back to lead-specific compliant copy
 
     @patch("strategist.generate_text")
     def test_rejects_unapproved_brand_domains_and_emails(self, mocked):
@@ -54,7 +57,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
     def test_allows_only_canonical_brand_identity_and_lead_domain(self, mocked):
         mocked.return_value = json.dumps({
             "subject": "Website question for example.com",
-            "body": "Hello Example team, I noticed example.com and wanted to ask about your website roadmap. Portfolio: https://ummehiba290-dev.github.io/portfolio/ Contact: ummehiba290@gmail.com",
+            "body": "Hello Example team, I noticed example.com and wanted to ask about your website roadmap. Portfolio: https://ummehiba290-dev.github.io/portfolio/ Contact: ummehiba290@gmail.com. This is an advertisement from Ummehiba Enterprises. Reply STOP to opt out.",
             "tier": "Custom scope"
         })
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
@@ -91,6 +94,14 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertTrue(result["sendable"])
         self.assertEqual(result["pitch_source"], "deterministic_fallback")
         self.assertIn("TTFB", result["body"])
+
+
+    @patch("strategist.generate_text", return_value=None)
+    def test_missing_business_or_domain_fails_closed_without_crashing(self, mocked):
+        result = generate_pitch({"business_name": "Example HVAC"}, {"reachable": True})
+        self.assertFalse(result["ai_generated"])
+        self.assertFalse(result["sendable"])
+        self.assertEqual(result["pitch_source"], "deterministic_fallback")
 
 if __name__ == "__main__":
     unittest.main()
