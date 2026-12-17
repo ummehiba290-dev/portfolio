@@ -1,6 +1,5 @@
 """Regression tests for Gemini credential handling and scheduled workflow safety."""
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,8 +11,9 @@ class GeminiCredentialHardeningTests(unittest.TestCase):
             source = (ROOT / filename).read_text(encoding="utf-8")
             with self.subTest(filename=filename):
                 self.assertIn("x-goog-api-key", source)
-                self.assertNotRegex(source, r"generateContent\\?key=")
-                self.assertNotRegex(source, r"[?&]key=\\{?GEMINI_KEY")
+                self.assertNotIn("?key=", source)
+                self.assertNotIn("&key=", source)
+                self.assertNotIn("key={GEMINI_KEY}", source)
 
     def test_gateway_and_video_clients_share_header_convention(self):
         gateway = (ROOT / "ai_gateway.py").read_text(encoding="utf-8")
