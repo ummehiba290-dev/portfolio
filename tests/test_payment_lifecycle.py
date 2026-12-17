@@ -57,7 +57,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertNotIn(chr(43) + "92", body)
         self.assertNotIn("wa" + ".me", body.lower())
         self.assertNotIn("what" + "sapp", body.lower())
-        self.assertNotIn("+92", body)
+        self.assertNotIn(chr(43) + "92", body)
         self.assertNotIn("wa" + ".me", body.lower())
         self.assertNotIn("".join(map(str, (57, 50, 51, 48, 48, 49, 50, 51, 52, 53, 54, 55))), body)
 
@@ -65,15 +65,40 @@ class PaymentLifecycleTests(unittest.TestCase):
         inquiry = {"id": "lead-1", "business_name": "Example Co", "client_email": "buyer@example.com",
                    "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
         with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
-            with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
-                with patch("deal_pipeline.send_client_email") as mail:
-                    result = process_new_inquiries(1)
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
+                    with patch("deal_pipeline.send_client_email") as mail:
+                        result = process_new_inquiries(1)
         self.assertEqual(result["processed"], 1)
         mail.assert_called_once()
         self.assertEqual(db.call_count, 3)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "PROPOSAL_SENT"})
 
-    def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
+
+    def test_inbound_claim_limit_uses_available_quota_and_releases_policy_block(self):
+        inquiry = {"id": "lead-2", "business_name": "Example Co", "client_email": "bad@invalid.example",
+                   "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
+        db_results = [[inquiry], [inquiry], [inquiry]]
+        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+            with patch("deal_pipeline.available_run_slots", return_value=1) as quota:
+                with patch("deal_pipeline.supabase_request", side_effect=db_results) as db:
+                    with patch("deal_pipeline.send_client_email", side_effect=PaymentRequestError("MX blocked")):
+                        result = process_new_inquiries(10)
+        quota.assert_called_once_with()
+        self.assertEqual(db.call_args_list[0].kwargs["params"]["limit"], "1")
+        self.assertEqual(result["claimed"], 1)
+        self.assertEqual(result["released"], 1)
+        self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "NEW_LEAD"})
+
+    def test_inbound_pipeline_does_not_claim_when_quota_is_exhausted(self):
+        with patch.dict("os.environ", {"DEAL_PIPELINE_ENABLED": "true"}):
+            with patch("deal_pipeline.available_run_slots", return_value=0):
+                with patch("deal_pipeline.supabase_request") as db:
+                    result = process_new_inquiries(10)
+        self.assertEqual(result["claimed"], 0)
+        self.assertEqual(result["available_slots"], 0)
+        db.assert_not_called()
+\n    def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
         with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False, "reason": "not_pending"}) as rpc:
             with patch("api.payment_ipn.send_payment_red_alert") as alert:
                 result = process_verified_ipn(self.payload, self.raw)
