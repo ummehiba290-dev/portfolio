@@ -50,6 +50,10 @@ def _verified_osm_country(lead: dict) -> str:
         and str(osm.get("domain", "")).strip().lower() == str(lead.get("domain", "")).strip().lower()
         and re.sub(r"^www\\.", "", re.sub(r"^https?://", "", str(osm.get("website", "")).strip().lower()).split("/", 1)[0]) == re.sub(r"^www\\.", "", str(osm.get("domain", "")).strip().lower())
     )
+    # A record explicitly claiming OSM provenance must pass the full OSM/domain binding check;
+    # legacy country flags must not rescue malformed or cross-domain OSM metadata.
+    if "osm_nominatim" in source and not osm_verified:
+        return ""
     verified = lead.get("country_verified") is True or evidence.get("verified") is True or osm_verified
     code = (
         lead.get("country_code")
