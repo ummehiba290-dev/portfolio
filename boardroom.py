@@ -19,29 +19,46 @@ def _mask_client_email(value: str) -> str:
 
 def notify_boss_payment_intent(client_email: str, amount: str = "Not specified by client",
                                package: str = "To be confirmed", message: str = "",
-                               webhook_url: Optional[str] = None) -> bool:
-    """Send a private red alert when a prospect reaches the payment-review stage."""
+                               webhook_url: Optional[str] = None, deal_status: str = "",
+                               invoice_url: str = "", payment_txid: str = "",
+                               txid_confirmed: bool = False) -> bool:
+    """Fire @everyone only after a PAYMENT_PENDING invoice or confirmed EVM PAID transition."""
+    import re
+    status = str(deal_status or "").strip().upper()
+    invoice = str(invoice_url or "").strip()
+    txid = str(payment_txid or "").strip()
+    invoice_gate = status == "PAYMENT_PENDING" and invoice.startswith(("https://", "http://"))
+    txid_gate = (
+        status == "PAID"
+        and txid_confirmed is True
+        and bool(re.fullmatch(r"0x[a-fA-F0-9]{64}", txid))
+    )
+    if not (invoice_gate or txid_gate):
+        print("[BOARDROOM] Boss red alert suppressed: payment status/evidence is not verified.")
+        return False
     url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; alert not delivered.")
         return False
+    proof = invoice if invoice_gate else txid
     payload = {
-        "content": "🚨 UMME HIBA GLOBAL AGENCY ENGINE — HUMAN ACTION REQUIRED",
+        "content": "@everyone 🔥 BOSS PAYMENT ALERT! 🔥",
+        "allowed_mentions": {"parse": ["everyone"]},
         "embeds": [{
-            "title": "🚨 PAYMENT STAGE / DEAL REVIEW",
+            "title": "🔥 VERIFIED PAYMENT LIFECYCLE TRANSITION",
             "color": 15158332,
             "fields": [
                 {"name": "Client Contact", "value": _mask_client_email(client_email), "inline": True},
+                {"name": "Deal Status", "value": status, "inline": True},
                 {"name": "Proposed Scope", "value": str(package)[:250], "inline": True},
                 {"name": "Amount", "value": str(amount)[:100], "inline": True},
-                {"name": "Client Message", "value": "Payment-stage intent detected. Full client message remains in the private Gmail thread and encrypted CRM; it is not copied into Discord.", "inline": False},
-                {"name": "Required Human Action", "value": "Verify accepted scope, written quotation, timeline and payment terms. No invoice or payment request is sent automatically.", "inline": False}
+                {"name": "Verified Payment Evidence", "value": proof[:500], "inline": False},
+                {"name": "Required Human Action", "value": "Verify the invoice or confirmed on-chain payment and reconcile the CRM.", "inline": False}
             ],
-            "footer": {"text": "UMME HIBA • GLOBAL AGENCY ENGINE"}
+            "footer": {"text": "UMMEHIBA • GLOBAL AGENCY ENGINE"}
         }]
     }
-    return _post_discord(url, payload, "PAYMENT ALERT")
-
+    return _post_discord(url, payload, "BOSS PAYMENT ALERT")
 
 def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[str, Any]] = None,
                          webhook_url: Optional[str] = None) -> bool:
@@ -76,13 +93,18 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     emails_dispatched = max(0, int(metrics.get("emails_sent_this_cycle", run_cold + run_replies) or 0))
     qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
     inbound_processed = max(0, int(os.getenv("INBOUND_INQUIRIES_PROCESSED", "0") or 0))
-    summary_content = (
-        f"Inbound Inquiries Processed: {inbound_processed} | Leads Found: {leads_found} "
-        f"| Emails Dispatched: {emails_dispatched} | Qualified Replies: {qualified_replies}"
-    )
     used = int(details.get("attempts_last_24h", 0) or 0)
-    limit = int(details.get("daily_attempt_limit", 15) or 15)
+    limit = 24
     remaining = max(0, limit - used)
+    discovered = max(0, int(metrics.get("discovered_count", leads_found) or 0))
+    mx_valid = max(0, int(metrics.get("mx_valid_count", details.get("mx_valid_count", 0)) or 0))
+    message_ids = [str(item.get("message_id") or "").strip() for item in sent if item.get("message_id")]
+    msg_ids = ", ".join(message_ids[:8]) if message_ids else "none"
+    summary_content = (
+        f"📊 Cycle Report — Discovered: {discovered} | MX Valid: {mx_valid} "
+        f"| Emails Sent: {emails_dispatched} (Message-IDs: {msg_ids}) "
+        f"| Quota Remaining: {remaining}/24"
+    )
     cycle_limit = int(details.get("first_contact_cycle_limit", 1) or 0)
     platform_items = details.get("platform_opportunities", []) or []
     platform_lines = [
