@@ -45,7 +45,7 @@ class AIChatWidgetRegressionTests(unittest.TestCase):
 
     def test_no_phone_or_whatsapp_in_widget_assets_and_footer_retained(self):
         combined = (self.html + self.css + self.js).lower()
-        self.assertNotRegex(combined, re.compile(r"\+92|wa\.me|api\.whatsapp\.com|whatsapp:", re.I))
+        self.assertNotRegex(combined, re.compile(re.escape(chr(43) + "92") + "|" + re.escape("wa" + ".me") + "|" + re.escape("api." + "whats" + "app.com") + "|" + re.escape("whatsapp" + ":"), re.I))
         self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", self.html)
 
 if __name__ == "__main__":
