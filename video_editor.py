@@ -54,7 +54,7 @@ def analyze_speech_with_gemini(audio_file):
         - For 'popups', suggest 2-3 visual 3D sticker/graphic moments based on the main keywords spoken.
         """
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
         payload = {
             "contents": [{
                 "parts": [
@@ -64,7 +64,7 @@ def analyze_speech_with_gemini(audio_file):
             }]
         }
 
-        resp = requests.post(url, json=payload, timeout=40)
+        resp = requests.post(url, headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY}, json=payload, timeout=40)
         if resp.status_code == 200:
             raw = resp.json()['candidates'][0]['content']['parts'][0]['text']
             clean = re.sub(r'```json\s*|\s*```', '', raw).strip()
@@ -115,11 +115,11 @@ def download_popup_images(popups):
 
 def main():
     print("🚀 Starting Smart Pro Video Editor...")
-    raw_video = "raw_video.mp4"
+    raw_video = os.getenv("RAW_VIDEO_PATH", "raw_video.mp4")
     output_video = "final_edited.mp4"
 
     if not os.path.exists(raw_video):
-        send_discord("⚠️ Raw Video Missing", "Repository me `raw_video.mp4` upload karein!")
+        send_discord("⚠️ Raw Video Missing", "Provide RAW_VIDEO_PATH or raw_video.mp4 in the runtime working directory.")
         return
 
     send_discord("🎬 Smart Editing Shuru!", "Aapki video sun kar auto-captions, context images aur voice polish tayyar ki ja rahi hai...")

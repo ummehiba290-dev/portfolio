@@ -18,8 +18,8 @@ def run():
     scripts="1. I Built AI Company $0\n2. AI Receptionist Live Test\n3. $549 Website Demo\n4. Dubai Client Hunt\n5. AI Team Talks"
     if GEMINI_KEY:
         try:
-            url=f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
-            r=requests.post(url, json={"contents":[{"parts":[{"text":prompt}]}]}, timeout=25)
+            url="https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
+            r=requests.post(url, headers={"Content-Type":"application/json", "x-goog-api-key":GEMINI_KEY}, json={"contents":[{"parts":[{"text":prompt}]}]}, timeout=25)
             scripts=r.json()["candidates"][0]["content"]["parts"][0]["text"][:2500]
         except Exception as e: print(e)
     tasks["video"]=scripts[:400]
