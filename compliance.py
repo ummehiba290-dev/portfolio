@@ -48,7 +48,7 @@ def _verified_osm_country(lead: dict) -> str:
         and bool(str(osm.get("city", "")).strip())
         and bool(str(osm.get("domain", "")).strip())
         and str(osm.get("domain", "")).strip().lower() == str(lead.get("domain", "")).strip().lower()
-        and str(osm.get("website", "")).strip().lower().find(str(osm.get("domain", "")).strip().lower()) >= 0
+        and re.sub(r"^www\\.", "", re.sub(r"^https?://", "", str(osm.get("website", "")).strip().lower()).split("/", 1)[0]) == re.sub(r"^www\\.", "", str(osm.get("domain", "")).strip().lower())
     )
     verified = lead.get("country_verified") is True or evidence.get("verified") is True or osm_verified
     code = (
