@@ -153,6 +153,10 @@ def _is_role_relevant_business_mailbox(address: str) -> bool:
         "it", "technology", "tech", "digital", "web", "webmaster",
         "security", "cybersecurity", "infosec", "digitalteam", "operations", "business",
         "marketing", "ecommerce", "ecommerce",
+        # Public company switchboard inboxes can be role-relevant when the
+        # surrounding record independently proves a corporate subscriber.
+        "info", "contact", "office", "enquiries", "enquiry", "admin",
+        "reception", "hello", "general",
     }
     return local in relevant_mailboxes
 
@@ -659,7 +663,7 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 "discovery_source": "openstreetmap_nominatim_search_api",
                 "is_verified_b2b": bool(
                     code in {"US", "GB", "CA", "AU", "AE"}
-                    and bool(name and website and address)
+                    and _looks_like_us_commercial_entity(name, category or subscriber_type, "")
                     and email_source["source_type"] == "public_contact_page"
                 ),
             })
