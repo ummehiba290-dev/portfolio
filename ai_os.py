@@ -810,7 +810,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     prospects_reviewed_this_cycle = 0
     compliance_skips_this_cycle = 0
     compliance_skip_reasons = {}
-    # Bounded same-run recovery rotates through US commercial service niches.
+    # Bounded same-run recovery rotates through all five approved commercial markets.
     # It never loops indefinitely or treats a business address as marketing consent.
     recovery_queries = [
         "dental practices New York NY official website public contact",
@@ -871,12 +871,12 @@ def run_agency_cycle() -> Dict[str, Any]:
     leads_discovered = recover_until_compliant(
         rotated_queries, _discover_query, _passes_discovery_compliance,
         target=min(2, max(0, cycle_cap)), max_queries=5, events=supervisor_events, label="Hunter recovery"
-    ) if run_lead_search else []
+    ) if run_lead_search and cycle_cap > 0 else []
     crm_state["lead_search_cursor"] = (recovery_cursor + 3) % len(recovery_queries)
     osm_discoveries = discover_with_fallback(
         lambda: discover_osm_b2b_leads(limit=10), lambda: [],
         supervisor_events, "Nominatim"
-    )
+    ) if cycle_cap > 0 else []
     discovery_stats["discovered_count"] += sum(1 for item in osm_discoveries if isinstance(item, dict))
     discovery_stats["mx_valid_count"] += sum(
         1 for item in osm_discoveries if isinstance(item, dict) and item.get("email_mx_verified") is True
