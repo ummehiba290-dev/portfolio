@@ -71,7 +71,9 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
             smtp.login(user, password); smtp.send_message(message)
     except Exception as exc:
+        finish_reservation(reservation, "FAILED")
         raise PaymentRequestError(f"Gmail delivery failed ({type(exc).__name__})") from exc
+    finish_reservation(reservation, "SENT", str(message["Message-ID"]))
     print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
     return message["Message-ID"]
 
