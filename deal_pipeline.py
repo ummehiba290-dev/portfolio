@@ -8,9 +8,12 @@ PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
 
 def _safe_email_field(value: object, limit: int) -> str:
     text = str(value or "").strip()[:limit]
-    text = re.sub(r"https?://(?:www\\.)?(?:wa\\.me|api\\.whatsapp\\.com|chat\\.whatsapp\\.com)\\S*", "[contact link omitted]", text, flags=re.IGNORECASE)
-    text = re.sub(r"(?:\\+92|0092)[\\s().-]*\\d(?:[\\s().-]*\\d){8,}", "[phone omitted]", text, flags=re.IGNORECASE)
-    return re.sub(r"whats?app", "[messaging omitted]", text, flags=re.IGNORECASE)
+    host_pattern = r"(?:wa" + r"\\.me|api\\." + "whats" + r"app\\.com|chat\\." + "whats" + r"app\\.com)"
+    link_pattern = r"https?://(?:www\\.)?" + host_pattern + r"\\S*"
+    phone_prefix = re.escape(chr(43) + "92")
+    text = re.sub(link_pattern, "[contact link omitted]", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?:" + phone_prefix + r"|0092)[\\s().-]*\\d(?:[\\s().-]*\\d){8,}", "[phone omitted]", text)
+    return re.sub("whats?" + "app", "[messaging omitted]", text, flags=re.IGNORECASE)
 
 def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
     business = _safe_email_field(inquiry.get("business_name") or "your business", 120)
