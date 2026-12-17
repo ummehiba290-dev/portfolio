@@ -11,6 +11,7 @@ class EmailPolicyError(RuntimeError): pass
 def canonical_footer():
     return '\n\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
 def _state():
+    if not os.path.exists('agency_memory.enc'): raise EmailPolicyError('Encrypted CRM file missing; suppression cannot be verified')
     try: return CryptoGuard().load_crm_state()
     except Exception as exc: raise EmailPolicyError('Encrypted CRM unavailable; email blocked') from exc
 def _save(state):
