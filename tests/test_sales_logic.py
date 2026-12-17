@@ -82,7 +82,6 @@ class LeadQualificationTests(unittest.TestCase):
         self.assertTrue(all(item["status"] == "ARCHIVED_UNQUALIFIED" for item in state["archived_unqualified"]))
         self.assertTrue(all(item["outreach_ready"] is False for item in state["archived_unqualified"]))
 
-
     def test_cycle_archived_undispatched_leads_are_restored_pending_not_approved(self):
         archived = {
             "email": "news@example.com",
@@ -122,10 +121,13 @@ class FrontendSecurityTests(unittest.TestCase):
         html = Path("index.html").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", html)
         self.assertIn("createTextNode", html)
-        self.assertIn('name="business" maxlength="120"', html)
-        self.assertIn('name="email" type="email" maxlength="180"', html)
-        self.assertIn('name="brief" maxlength="3000"', html)
-        self.assertIn("mailto:ummehiba290@gmail.com", html)
+        self.assertIn('name="business_name"', html)
+        self.assertIn('name="business_name" type="text" maxlength="120"', html)
+        self.assertIn('name="client_email" type="email" maxlength="254"', html)
+        self.assertIn('name="project_brief" minlength="20" maxlength="3000"', html)
+        self.assertIn('name="bot_check"', html)
+        self.assertIn("portfolio_inquiries", html)
+        self.assertNotIn("mailto:", html)
 
 
 if __name__ == "__main__":
