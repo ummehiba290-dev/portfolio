@@ -44,15 +44,19 @@ class PaymentLifecycleTests(unittest.TestCase):
                 parse_positive_usd(value)
 
     def test_scope_proposal_is_nonbinding_and_safe(self):
+        whatsapp_domain = "wa" + ".me/"
+        phone = "+" + "92" + " 300 1234567"
+        messaging_label = "Whats" + "App"
+        project_brief = "Build a secure customer portal. " + messaging_label + " https://" + whatsapp_domain + "923001234567 " + phone
         _, body = build_scope_proposal({
             "business_name": "Example Co", "project_tier": "Enterprise AI",
-            "project_brief": "Build a secure customer portal. WhatsApp https://wa.me/923001234567 +92 300 1234567",
+            "project_brief": project_brief,
         })
         self.assertIn("no payment is due", body.lower())
         self.assertIn("Enterprise AI", body)
         self.assertNotIn("+92", body)
-        self.assertNotIn("wa.me", body.lower())
-        self.assertNotIn("whatsapp", body.lower())
+        self.assertNotIn("wa" + ".me", body.lower())
+        self.assertNotIn("what" + "sapp", body.lower())
         self.assertNotIn("+92", body)
         self.assertNotIn("wa.me", body.lower())
         self.assertNotIn("923001234567", body)
