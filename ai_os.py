@@ -835,11 +835,16 @@ def run_agency_cycle() -> Dict[str, Any]:
             and str(lead.get("country_code") or lead.get("country") or "").upper() in {"US", "GB", "CA", "AU", "AE"}
             and check_outreach_compliance(lead)[0]
         )
+    discovery_stats = {"discovered_count": 0, "mx_valid_count": 0}
     def _discover_query(query):
         batch = discover_with_fallback(
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=lead_search_use_serpapi),
             lambda: discover_verified_leads(query=query, limit=8, use_serpapi=False),
             supervisor_events, "Hunter"
+        )
+        discovery_stats["discovered_count"] += sum(1 for item in batch if isinstance(item, dict))
+        discovery_stats["mx_valid_count"] += sum(
+            1 for item in batch if isinstance(item, dict) and item.get("email_mx_verified") is True
         )
         # Explain why search results do not become dispatch-ready, without
         # logging prospect email addresses or weakening any compliance gate.
@@ -872,6 +877,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         lambda: discover_osm_b2b_leads(limit=10), lambda: [],
         supervisor_events, "Nominatim"
     )
+    discovery_stats["discovered_count"] += sum(1 for item in osm_discoveries if isinstance(item, dict))
+    discovery_stats["mx_valid_count"] += sum(
+        1 for item in osm_discoveries if isinstance(item, dict) and item.get("email_mx_verified") is True
+    )
     osm_compliant = [lead for lead in osm_discoveries if isinstance(lead, dict) and _passes_discovery_compliance(lead)]
     if osm_discoveries and not osm_compliant:
         supervisor_events.append(f"Nominatim returned {len(osm_discoveries)} candidate(s), but 0 passed compliance; none queued.")
@@ -881,8 +890,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         "HEALTHY" if leads_discovered else "DEGRADED",
         f"{len(leads_discovered)} sourced candidate(s); discovery gates unchanged"
     )
-    discovered_count = len(leads_discovered)
-    mx_valid_count = sum(1 for item in leads_discovered if isinstance(item, dict) and item.get("email_mx_verified") is True)
+    discovered_count = discovery_stats["discovered_count"]
+    mx_valid_count = discovery_stats["mx_valid_count"]
     if cycle_cap <= 0:
         supervisor_events.append("Hunter refill skipped: available run quota is 0 under rolling 24-hour/run caps.")
     elif discovered_count == 0:
@@ -940,6 +949,10 @@ def run_agency_cycle() -> Dict[str, Any]:
             "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
         )
         fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
+        discovery_stats["discovered_count"] += sum(1 for item in fresh_targets if isinstance(item, dict))
+        discovery_stats["mx_valid_count"] += sum(
+            1 for item in fresh_targets if isinstance(item, dict) and item.get("email_mx_verified") is True
+        )
         fresh_targets = [
             lead for lead in fresh_targets
             if lead.get("country_verified") is True
