@@ -1,24 +1,56 @@
 """Inbound portfolio inquiry proposal pipeline; quota-aligned and fail-closed."""
 from __future__ import annotations
-import json, os, re
+
+import json
+import os
+import re
+
 from email_policy import available_run_slots
-from payment_service import PaymentConfigurationError, PaymentRequestError, send_client_email, supabase_request
+from payment_service import (
+    PaymentConfigurationError,
+    PaymentRequestError,
+    send_client_email,
+    supabase_request,
+)
 
 PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
+PERMANENT_RECIPIENT_ERRORS = (
+    "invalid recipient",
+    "no valid dns mx route",
+    "suppression list",
+    "recipient is on central crm suppression list",
+)
 
 
 def _is_env_true(key: str, default: str = "false") -> bool:
     """Parse workflow boolean flags without relying on truthy string values."""
     return os.getenv(key, default).strip().lower() in {"true", "1", "yes"}
 
+
 def _safe_email_field(value: object, limit: int) -> str:
+    """Remove phone numbers and messaging links from customer-provided copy."""
     text = str(value or "").strip()[:limit]
-    host_pattern = r"(?:wa" + r"\.me|api\." + "whats" + r"app\.com|chat\." + "whats" + r"app\.com)"
-    link_pattern = r"https?://(?:www\.)?" + host_pattern + r"\S*"
-    phone_prefix = re.escape(chr(43) + "92")
-    text = re.sub(link_pattern, "[contact link omitted]", text, flags=re.IGNORECASE)
-    text = re.sub(r"(?:" + phone_prefix + r"|0092)[\s().-]*\d(?:[\s().-]*\d){8,}", "[phone omitted]", text)
-    return re.sub("whats?" + "app", "[messaging omitted]", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"https?://(?:www\.)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)/\S*",
+        "[contact link omitted]",
+        text,
+        flags=re.IGNORECASE,
+    )
+    # Strip international/national phone-like sequences with at least 8 digits.
+    text = re.sub(r"(?<!\w)(?:\+?\d[\d().\s-]{6,}\d)(?!\w)",
+                  "[phone omitted]", text)
+    text = re.sub(r"whats?app", "[messaging omitted]", text, flags=re.IGNORECASE)
+    return text
+
+
+def _masked_email(value: object) -> str:
+    """Keep logs useful without exposing a customer's complete email address."""
+    address = str(value or "").strip()
+    if "@" not in address:
+        return "[invalid-or-missing]"
+    local, domain = address.rsplit("@", 1)
+    return f"{(local[:1] or '*')}***@{domain[:120]}"
+
 
 def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
     business = _safe_email_field(inquiry.get("business_name") or "your business", 120)
@@ -26,32 +58,68 @@ def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
     brief = _safe_email_field(inquiry.get("project_brief") or "", 3000)
     if not brief:
         raise ValueError("Inquiry is missing its project brief")
-    body = (f"Hello {business} team,\n\nThank you for contacting Ummehiba Enterprises. We have reviewed the initial project brief "
+    body = (
+        f"Hello {business} team.\n\n"
+        "Thank you for contacting Ummehiba Enterprises. We have reviewed the initial project brief "
         "and are preparing the detailed scope, delivery milestones and commercial proposal.\n\n"
         f"Requested scope: {tier}\nYour brief:\n{brief}\n\n"
-        "A member of our team will confirm the deliverables, timeline and written quotation before any contract or invoice is issued. "
-        "No payment is due at this review stage.\n\nKind regards,\nUmmehiba Enterprises")
+        "A member of our team will confirm the deliverables, timeline and written quotation before "
+        "any contract or invoice is issued. No payment is due at this review stage.\n\n"
+        "Kind regards,\nUmmehiba Enterprises"
+    )
+    # The transport layer appends the canonical sender, London address and STOP footer.
     return PROPOSAL_SUBJECT, body
 
+
+def _set_claim_status(inquiry_id: str, status: str) -> bool:
+    """Change only a row still owned by this pipeline claim."""
+    updated = supabase_request(
+        "portfolio_inquiries",
+        method="PATCH",
+        params={"id": f"eq.{inquiry_id}", "deal_status": "eq.SCOPE_REVIEW"},
+        payload={"deal_status": status},
+        prefer="return=representation",
+    )
+    return bool(updated)
+
+
 def _release_claim(inquiry_id: str) -> bool:
-    """Return a policy-blocked inquiry to the NEW_LEAD queue."""
+    """Return a retryable inquiry to NEW_LEAD and report release failures."""
     try:
-        released = supabase_request("portfolio_inquiries", method="PATCH",
-            params={"id": f"eq.{inquiry_id}", "deal_status": "eq.SCOPE_REVIEW"},
-            payload={"deal_status": "NEW_LEAD"}, prefer="return=representation")
-        return bool(released)
-    except (PaymentConfigurationError, PaymentRequestError):
+        return _set_claim_status(inquiry_id, "NEW_LEAD")
+    except Exception as exc:
+        print(
+            f"[INBOUND PIPELINE ERROR] Failed releasing inquiry id={inquiry_id}: "
+            f"{type(exc).__name__}: {exc}"
+        )
         return False
+
+
+def _log_inquiry_error(inquiry: dict, exc: Exception, stage: str) -> None:
+    inquiry_id = str(inquiry.get("id") or "[missing]")
+    email = _masked_email(inquiry.get("client_email"))
+    print(
+        f"[INBOUND PIPELINE ERROR] Failed processing inquiry id={inquiry_id} "
+        f"client_email={email} stage={stage}: {type(exc).__name__}: {exc}"
+    )
+
 
 def process_new_inquiries(limit: int = 10) -> dict:
     if not _is_env_true("DEAL_PIPELINE_ENABLED"):
-        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0, "message_ids": [],
-                "skipped": "DEAL_PIPELINE_ENABLED is not true"}
+        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
+                "message_ids": [], "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50:
         raise ValueError("limit must be between 1 and 50")
-    rows = supabase_request("portfolio_inquiries", params={"deal_status": "eq.NEW_LEAD",
-        "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
-        "order": "created_at.asc", "limit": str(min(int(limit), 2))})
+
+    rows = supabase_request(
+        "portfolio_inquiries",
+        params={
+            "deal_status": "eq.NEW_LEAD",
+            "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
+            "order": "created_at.asc",
+            "limit": str(min(int(limit), 2)),
+        },
+    )
     if _is_env_true("DEAL_PIPELINE_TEST_MODE") or _is_env_true("DRY_RUN"):
         return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
                 "message_ids": [], "available_slots": 2, "dry_run": True,
@@ -59,52 +127,108 @@ def process_new_inquiries(limit: int = 10) -> dict:
     if not isinstance(rows, list) or not rows:
         return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
                 "message_ids": [], "available_slots": 0}
+
     slots = min(2, available_run_slots())
-    result = {"processed": 0, "failed": 0, "claimed": 0, "released": 0, "message_ids": [], "available_slots": slots}
+    result = {
+        "processed": 0, "failed": 0, "claimed": 0, "released": 0,
+        "message_ids": [], "available_slots": slots,
+    }
     if slots <= 0:
         result["skipped"] = "No shared per-run or rolling quota remains"
         return result
-    rows = rows[:slots]
-    for inquiry in rows if isinstance(rows, list) else []:
+
+    for inquiry in rows[:slots]:
         inquiry_id = str(inquiry.get("id") or "")
         if not inquiry_id:
             result["failed"] += 1
+            print("[INBOUND PIPELINE ERROR] Inquiry without id skipped: ValueError: missing inquiry id")
             continue
-        claimed = supabase_request("portfolio_inquiries", method="PATCH",
-            params={"id": f"eq.{inquiry_id}", "deal_status": "eq.NEW_LEAD"},
-            payload={"deal_status": "SCOPE_REVIEW"}, prefer="return=representation")
+
+        # Claim errors are batch-level database errors, but do not hide the exception.
+        try:
+            claimed = supabase_request(
+                "portfolio_inquiries",
+                method="PATCH",
+                params={"id": f"eq.{inquiry_id}", "deal_status": "eq.NEW_LEAD"},
+                payload={"deal_status": "SCOPE_REVIEW"},
+                prefer="return=representation",
+            )
+        except Exception as exc:
+            result["failed"] += 1
+            _log_inquiry_error(inquiry, exc, "claim")
+            continue
         if not claimed:
             continue
+
         result["claimed"] += 1
+        stage = "draft"
+        mail_accepted = False
         try:
             subject, body = build_scope_proposal(inquiry)
-            message_id = send_client_email(str(inquiry.get("client_email") or ""), subject, body)
-        except (ValueError, PaymentConfigurationError, PaymentRequestError):
+            stage = "smtp_dispatch"
+            message_id = send_client_email(
+                str(inquiry.get("client_email") or ""), subject, body
+            )
+            mail_accepted = True
+            stage = "supabase_status_update"
+            if not _set_claim_status(inquiry_id, "PROPOSAL_SENT"):
+                raise PaymentRequestError(
+                    "Supabase did not confirm PROPOSAL_SENT status update after SMTP accepted the message"
+                )
+            result["processed"] += 1
+            result["message_ids"].append(message_id or "not-returned-by-smtp-library")
+        except Exception as exc:
             result["failed"] += 1
+            _log_inquiry_error(inquiry, exc, stage)
+
+            # Once SMTP accepts a message, keep SCOPE_REVIEW for reconciliation:
+            # releasing it could send a duplicate proposal on the next run.
+            if mail_accepted:
+                print(
+                    f"[INBOUND PIPELINE] Inquiry id={inquiry_id} remains in "
+                    "SCOPE_REVIEW for manual reconciliation; SMTP accepted the message."
+                )
+                continue
+
+            message = str(exc).lower()
+            permanent = isinstance(exc, ValueError) or any(
+                marker in message for marker in PERMANENT_RECIPIENT_ERRORS
+            )
+            if permanent:
+                try:
+                    if _set_claim_status(inquiry_id, "INVALID_LEAD"):
+                        print(
+                            f"[INBOUND PIPELINE] Inquiry id={inquiry_id} "
+                            f"skipped/rejected: {exc}"
+                        )
+                    else:
+                        print(
+                            f"[INBOUND PIPELINE] Inquiry id={inquiry_id} could not be "
+                            "marked INVALID_LEAD; claim retained for review."
+                        )
+                except Exception as status_exc:
+                    _log_inquiry_error(inquiry, status_exc, "mark_invalid_lead")
+                continue
+
             if _release_claim(inquiry_id):
                 result["released"] += 1
-            continue
-        try:
-            updated = supabase_request("portfolio_inquiries", method="PATCH", params={
-                "id": f"eq.{inquiry_id}", "deal_status": "eq.SCOPE_REVIEW"},
-                payload={"deal_status": "PROPOSAL_SENT"}, prefer="return=representation")
-            if updated:
-                result["processed"] += 1
-                result["message_ids"].append(message_id or "not-returned-by-smtp-library")
             else:
-                result["failed"] += 1
-                if _release_claim(inquiry_id):
-                    result["released"] += 1
-        except (PaymentConfigurationError, PaymentRequestError):
-            result["failed"] += 1
-            if _release_claim(inquiry_id):
-                result["released"] += 1
+                print(
+                    f"[INBOUND PIPELINE] Inquiry id={inquiry_id} remains in "
+                    "SCOPE_REVIEW because claim release could not be confirmed."
+                )
+
     return result
+
 
 def main() -> int:
     result = process_new_inquiries()
     print("[DEAL PIPELINE] " + json.dumps(result, sort_keys=True))
-    print(f"[DEAL PIPELINE] Processed Supabase inquiries: {result['processed']}; failed: {result['failed']}; claimed: {result['claimed']}; released: {result['released']}")
+    print(
+        f"[DEAL PIPELINE] Processed Supabase inquiries: {result['processed']}; "
+        f"failed: {result['failed']}; claimed: {result['claimed']}; "
+        f"released: {result['released']}"
+    )
     github_env = os.getenv("GITHUB_ENV")
     if github_env:
         with open(github_env, "a", encoding="utf-8") as stream:
@@ -112,6 +236,7 @@ def main() -> int:
             stream.write("INBOUND_INQUIRIES_FAILED=" + str(result["failed"]) + "\n")
             stream.write("INBOUND_INQUIRIES_RELEASED=" + str(result["released"]) + "\n")
     return 1 if result["failed"] else 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

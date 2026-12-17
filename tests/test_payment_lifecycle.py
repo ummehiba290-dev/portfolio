@@ -1,8 +1,10 @@
 import hashlib
+import io
 import hmac
 import json
 import os
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -198,6 +200,103 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertEqual(payload["content"].count("@everyone"), 1)
         self.assertIn("@\u200beveryone Example Co", payload["content"])
 
+
+    def test_pipeline_logs_specific_dispatch_exception_and_releases_retryable_lead(self):
+        inquiry = {"id": "lead-diag", "business_name": "Example Co",
+                   "client_email": "buyer@example.com", "project_tier": "Enterprise",
+                   "project_brief": "Build a secure portal."}
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]):
+                    with patch("deal_pipeline.send_client_email",
+                               side_effect=PaymentRequestError("SMTP authentication rejected")):
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
+                            result = process_new_inquiries(1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["released"], 1)
+        output = captured.getvalue()
+        self.assertIn("PaymentRequestError", output)
+        self.assertIn("stage=smtp_dispatch", output)
+        self.assertIn("b***@example.com", output)
+        self.assertIn("SMTP authentication rejected", output)
+
+    def test_pipeline_marks_permanently_unroutable_recipient_invalid(self):
+        inquiry = {"id": "lead-invalid", "business_name": "Example Co",
+                   "client_email": "bad@example.invalid", "project_tier": "Enterprise",
+                   "project_brief": "Build a secure portal."}
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
+                    with patch("deal_pipeline.send_client_email",
+                               side_effect=PaymentRequestError("Recipient domain has no valid DNS MX route")):
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
+                            result = process_new_inquiries(1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["released"], 0)
+        self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "INVALID_LEAD"})
+        self.assertIn("skipped/rejected", captured.getvalue())
+
+    def test_pipeline_does_not_release_after_smtp_acceptance_if_status_update_fails(self):
+        inquiry = {"id": "lead-uncertain", "business_name": "Example Co",
+                   "client_email": "buyer@example.com", "project_tier": "Enterprise",
+                   "project_brief": "Build a secure portal."}
+        # Initial select, claim, then the PROPOSAL_SENT update returns no representation.
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], []]) as db:
+                    with patch("deal_pipeline.send_client_email", return_value="<msg-id>"):
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
+                            result = process_new_inquiries(1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["released"], 0)
+        self.assertEqual(db.call_count, 3)
+        self.assertIn("manual reconciliation", captured.getvalue())
+
+    def test_proposal_transport_contract_keeps_canonical_sender_footer_and_optout(self):
+        from email_policy import BUSINESS_ADDRESS, STOP, canonical_footer
+        from payment_service import PORTFOLIO_URL
+        footer = canonical_footer()
+        self.assertIn("Ummehiba Enterprises", footer)
+        self.assertIn(BUSINESS_ADDRESS, footer)
+        self.assertIn("Reply STOP to opt out of future performance insights.", STOP)
+        self.assertIn(STOP, footer)
+        self.assertEqual(BUSINESS_ADDRESS,
+                         "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom")
+        self.assertEqual(PORTFOLIO_URL, "https://ummehiba290-dev.github.io/portfolio/")
+
+
+
+    def test_client_email_transport_uses_canonical_sender_and_required_footer(self):
+        from email_policy import BUSINESS_ADDRESS, DISCLOSURE, STOP
+        from payment_service import send_client_email
+
+        class FakeSMTP:
+            sent = None
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def login(self, user, password):
+                self.user = user
+            def send_message(self, message):
+                FakeSMTP.sent = message
+
+        env = {"GMAIL_USER": "ummehiba290@gmail.com", "GMAIL_APP_PASSWORD": "test-app-password"}
+        with patch.dict(os.environ, env, clear=False):
+            with patch("payment_service.authorize_and_reserve", return_value="reservation"):
+                with patch("payment_service.finish_reservation") as finish:
+                    with patch("payment_service.smtplib.SMTP_SSL", return_value=FakeSMTP()):
+                        send_client_email("buyer@example.com", "Subject", "Proposal body")
+        message = FakeSMTP.sent
+        self.assertEqual(message["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
+        self.assertIn(BUSINESS_ADDRESS, message.get_content())
+        self.assertIn(DISCLOSURE, message.get_content())
+        self.assertIn(STOP, message.get_content())
+        self.assertEqual(finish.call_args.args[1], "SENT")
 
 if __name__ == "__main__":
     unittest.main()
