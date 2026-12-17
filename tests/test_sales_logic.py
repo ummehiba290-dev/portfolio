@@ -118,12 +118,14 @@ class LeadQualificationTests(unittest.TestCase):
 
 
 class FrontendSecurityTests(unittest.TestCase):
-    def test_public_chat_demo_uses_safe_text_nodes(self):
+    def test_public_inquiry_form_uses_safe_text_nodes_and_bounded_fields(self):
         html = Path("index.html").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", html)
         self.assertIn("createTextNode", html)
-        self.assertIn("maxlength=\"500\"", html)
-        self.assertIn("front-end demonstration only", html)
+        self.assertIn('name="business" maxlength="120"', html)
+        self.assertIn('name="email" type="email" maxlength="180"', html)
+        self.assertIn('name="brief" maxlength="3000"', html)
+        self.assertIn("mailto:ummehiba290@gmail.com", html)
 
 
 if __name__ == "__main__":
