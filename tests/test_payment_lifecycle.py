@@ -240,7 +240,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertEqual(result["opted_out"], 0)
         self.assertEqual(result["released"], 0)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "INVALID_LEAD"})
-        self.assertIn("skipped/rejected", captured.getvalue())
+        self.assertIn("handled as INVALID_LEAD", captured.getvalue())
 
     def test_pipeline_marks_suppressed_recipient_opted_out_without_batch_failure(self):
         inquiry = {"id": "lead-opted-out", "business_name": "Example Co",
