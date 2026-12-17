@@ -37,7 +37,7 @@ class TestUnifiedTelemetry(unittest.TestCase):
         def fake_post(url, payload, label):
             captured['payload'] = payload
             return True
-        with patch('boardroom._post_discord', side_effect=fake_post), patch.dict(os.environ, {'INBOUND_INQUIRIES_PROCESSED':'3','GITHUB_RUN_NUMBER':'85'}):
+        with patch('boardroom._post_discord', side_effect=fake_post), patch.dict(os.environ, {'INBOUND_INQUIRIES_PROCESSED':'3','GITHUB_RUN_NUMBER':'85','DISCORD_WEBHOOK_URL':'https://discord.com/api/webhooks/test/token'}):
             self.assertTrue(send_cycle_telemetry({'agency_status':'PRODUCTION','total_mails_sent':0}, {'attempts_last_24h':0,'daily_attempt_limit':24,'first_contact_cycle_limit':2}))
         self.assertEqual(captured['payload']['content'], 'Inbound Inquiries Processed: 3 | Leads Found: 0 | Emails Dispatched: 0 | Qualified Replies: 0')
 
