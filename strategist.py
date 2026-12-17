@@ -135,8 +135,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                 ))
             ).strip()
             identity_footer = (
-                "\\n\\nUmmehiba Enterprises (ummehiba290@gmail.com)"
-                "\\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
+                "\n\nUmmehiba Enterprises (ummehiba290@gmail.com)"
+                "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
             )
             ai_body = ai_body.rstrip() + identity_footer + canonical_footer()
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
