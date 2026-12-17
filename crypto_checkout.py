@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 NOWPAYMENTS_INVOICE_URL = "https://api.nowpayments.io/v1/invoice"
 SETTLEMENT_CURRENCY = "usdtbsc"
+DEFAULT_IPN_CALLBACK_URL = "https://agency-client-preview.vercel.app/api/payment-ipn"
 
 
 class InvoiceConfigurationError(RuntimeError):
@@ -19,7 +20,7 @@ class InvoiceCreationError(RuntimeError):
     pass
 
 
-def build_invoice_payload(price_amount, *, order_id: str, order_description: str, ipn_callback_url: str) -> dict:
+def build_invoice_payload(price_amount, *, order_id: str, order_description: str, ipn_callback_url: str | None = None) -> dict:
     """Build a validated USD-priced hosted invoice settled in USDT on BNB Smart Chain."""
     try:
         amount = Decimal(str(price_amount))
@@ -27,19 +28,21 @@ def build_invoice_payload(price_amount, *, order_id: str, order_description: str
         raise ValueError("price_amount must be a positive decimal amount") from exc
     if not amount.is_finite() or amount <= 0:
         raise ValueError("price_amount must be a positive decimal amount")
-    if not order_id or not order_description or not ipn_callback_url.startswith("https://"):
+    callback_url = (ipn_callback_url or os.getenv("NOWPAYMENTS_IPN_CALLBACK_URL", "").strip()
+                    or DEFAULT_IPN_CALLBACK_URL)
+    if not order_id or not order_description or not callback_url.startswith("https://"):
         raise ValueError("order_id, order_description and an HTTPS IPN callback URL are required")
     return {
         "price_amount": float(amount),
         "price_currency": "usd",
         "pay_currency": SETTLEMENT_CURRENCY,
-        "ipn_callback_url": ipn_callback_url,
+        "ipn_callback_url": callback_url,
         "order_id": str(order_id),
         "order_description": str(order_description)[:500],
     }
 
 
-def create_invoice(price_amount, *, order_id: str, order_description: str, ipn_callback_url: str, api_key: str | None = None, timeout: int = 15) -> dict:
+def create_invoice(price_amount, *, order_id: str, order_description: str, ipn_callback_url: str | None = None, api_key: str | None = None, timeout: int = 15) -> dict:
     """Create a hosted invoice using the merchant API key; never accepts a private key or payout wallet."""
     key = (api_key or os.getenv("NOWPAYMENTS_API_KEY", "")).strip()
     if not key:
