@@ -44,3 +44,10 @@ def test_osm_rotation_uses_persistent_workflow_run_number(monkeypatch):
         query = parse_qs(urlparse(requests[-1].full_url).query)
         assert query["countrycodes"][0] == expected[0]
         assert expected[1].lower() in query["q"][0].lower()
+
+
+def test_public_corporate_switchboard_inboxes_are_role_relevant():
+    assert scraper._is_role_relevant_business_mailbox("info@practice.co.uk") is True
+    assert scraper._is_role_relevant_business_mailbox("contact@clinic.ae") is True
+    assert scraper._is_role_relevant_business_mailbox("office@firm.ca") is True
+    assert scraper._is_role_relevant_business_mailbox("person@gmail.com") is False
