@@ -20,6 +20,14 @@ PERMANENT_RECIPIENT_ERRORS = (
     "suppression list",
     "recipient is on central crm suppression list",
 )
+OPT_OUT_ERRORS = (
+    "suppression list",
+    "recipient is on central crm suppression list",
+    "recipient has opted out",
+    "recipient opted out",
+    "unsubscribe request",
+    "opted out",
+)
 
 
 def _is_env_true(key: str, default: str = "false") -> bool:
@@ -106,8 +114,9 @@ def _log_inquiry_error(inquiry: dict, exc: Exception, stage: str) -> None:
 
 def process_new_inquiries(limit: int = 10) -> dict:
     if not _is_env_true("DEAL_PIPELINE_ENABLED"):
-        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
-                "message_ids": [], "skipped": "DEAL_PIPELINE_ENABLED is not true"}
+        return {"processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
+                "claimed": 0, "released": 0, "message_ids": [],
+                "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50:
         raise ValueError("limit must be between 1 and 50")
 
@@ -121,17 +130,18 @@ def process_new_inquiries(limit: int = 10) -> dict:
         },
     )
     if _is_env_true("DEAL_PIPELINE_TEST_MODE") or _is_env_true("DRY_RUN"):
-        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
-                "message_ids": [], "available_slots": 2, "dry_run": True,
+        return {"processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
+                "claimed": 0, "released": 0, "message_ids": [],
+                "available_slots": 2, "dry_run": True,
                 "eligible": len(rows) if isinstance(rows, list) else 0}
     if not isinstance(rows, list) or not rows:
-        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
-                "message_ids": [], "available_slots": 0}
+        return {"processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
+                "claimed": 0, "released": 0, "message_ids": [], "available_slots": 0}
 
     slots = min(2, available_run_slots())
     result = {
-        "processed": 0, "failed": 0, "claimed": 0, "released": 0,
-        "message_ids": [], "available_slots": slots,
+        "processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
+        "claimed": 0, "released": 0, "message_ids": [], "available_slots": slots,
     }
     if slots <= 0:
         result["skipped"] = "No shared per-run or rolling quota remains"
@@ -178,12 +188,12 @@ def process_new_inquiries(limit: int = 10) -> dict:
             result["processed"] += 1
             result["message_ids"].append(message_id or "not-returned-by-smtp-library")
         except Exception as exc:
-            result["failed"] += 1
             _log_inquiry_error(inquiry, exc, stage)
 
             # Once SMTP accepts a message, keep SCOPE_REVIEW for reconciliation:
             # releasing it could send a duplicate proposal on the next run.
             if mail_accepted:
+                result["failed"] += 1
                 print(
                     f"[INBOUND PIPELINE] Inquiry id={inquiry_id} remains in "
                     "SCOPE_REVIEW for manual reconciliation; SMTP accepted the message."
@@ -195,21 +205,32 @@ def process_new_inquiries(limit: int = 10) -> dict:
                 marker in message for marker in PERMANENT_RECIPIENT_ERRORS
             )
             if permanent:
+                target_status = (
+                    "OPTED_OUT"
+                    if any(marker in message for marker in OPT_OUT_ERRORS)
+                    else "INVALID_LEAD"
+                )
+                counter = "opted_out" if target_status == "OPTED_OUT" else "invalid"
+                stage_name = "mark_opted_out" if target_status == "OPTED_OUT" else "mark_invalid_lead"
                 try:
-                    if _set_claim_status(inquiry_id, "INVALID_LEAD"):
+                    if _set_claim_status(inquiry_id, target_status):
+                        result[counter] += 1
                         print(
                             f"[INBOUND PIPELINE] Inquiry id={inquiry_id} "
-                            f"skipped/rejected: {exc}"
+                            f"handled as {target_status}: {exc}"
                         )
                     else:
+                        result["failed"] += 1
                         print(
-                            f"[INBOUND PIPELINE] Inquiry id={inquiry_id} could not be "
-                            "marked INVALID_LEAD; claim retained for review."
+                            f"[INBOUND PIPELINE ERROR] Inquiry id={inquiry_id} could not be "
+                            f"marked {target_status}; claim retained for review."
                         )
                 except Exception as status_exc:
-                    _log_inquiry_error(inquiry, status_exc, "mark_invalid_lead")
+                    result["failed"] += 1
+                    _log_inquiry_error(inquiry, status_exc, stage_name)
                 continue
 
+            result["failed"] += 1
             if _release_claim(inquiry_id):
                 result["released"] += 1
             else:
@@ -226,7 +247,8 @@ def main() -> int:
     print("[DEAL PIPELINE] " + json.dumps(result, sort_keys=True))
     print(
         f"[DEAL PIPELINE] Processed Supabase inquiries: {result['processed']}; "
-        f"failed: {result['failed']}; claimed: {result['claimed']}; "
+        f"failed: {result['failed']}; invalid: {result.get('invalid', 0)}; "
+        f"opted_out: {result.get('opted_out', 0)}; claimed: {result['claimed']}; "
         f"released: {result['released']}"
     )
     github_env = os.getenv("GITHUB_ENV")
@@ -234,6 +256,8 @@ def main() -> int:
         with open(github_env, "a", encoding="utf-8") as stream:
             stream.write("INBOUND_INQUIRIES_PROCESSED=" + str(result["processed"]) + "\n")
             stream.write("INBOUND_INQUIRIES_FAILED=" + str(result["failed"]) + "\n")
+            stream.write("INBOUND_INQUIRIES_INVALID=" + str(result.get("invalid", 0)) + "\n")
+            stream.write("INBOUND_INQUIRIES_OPTED_OUT=" + str(result.get("opted_out", 0)) + "\n")
             stream.write("INBOUND_INQUIRIES_RELEASED=" + str(result["released"]) + "\n")
     return 1 if result["failed"] else 0
 

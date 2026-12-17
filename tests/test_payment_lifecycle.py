@@ -9,7 +9,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from payment_service import parse_positive_usd, verify_nowpayments_signature, mask_email, send_payment_red_alert, PaymentRequestError
-from deal_pipeline import build_scope_proposal, process_new_inquiries
+from deal_pipeline import build_scope_proposal, main, process_new_inquiries
 from api.payment_ipn import process_verified_ipn
 
 
@@ -235,10 +235,64 @@ class PaymentLifecycleTests(unittest.TestCase):
                         captured = io.StringIO()
                         with redirect_stdout(captured):
                             result = process_new_inquiries(1)
-        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["invalid"], 1)
+        self.assertEqual(result["opted_out"], 0)
         self.assertEqual(result["released"], 0)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "INVALID_LEAD"})
-        self.assertIn("skipped/rejected", captured.getvalue())
+        self.assertIn("handled as INVALID_LEAD", captured.getvalue())
+
+    def test_pipeline_marks_suppressed_recipient_opted_out_without_batch_failure(self):
+        inquiry = {"id": "lead-opted-out", "business_name": "Example Co",
+                   "client_email": "buyer@example.com", "project_tier": "Enterprise",
+                   "project_brief": "Build a secure portal."}
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request",
+                           side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
+                    with patch("deal_pipeline.send_client_email",
+                               side_effect=PaymentRequestError(
+                                   "Recipient is on central CRM suppression list")):
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
+                            result = process_new_inquiries(1)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["invalid"], 0)
+        self.assertEqual(result["opted_out"], 1)
+        self.assertEqual(result["released"], 0)
+        self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "OPTED_OUT"})
+        self.assertIn("handled as OPTED_OUT", captured.getvalue())
+
+    def test_main_returns_zero_for_handled_invalid_or_opted_out_inquiries(self):
+        handled = {"processed": 0, "failed": 0, "invalid": 1, "opted_out": 1,
+                   "claimed": 2, "released": 0, "message_ids": []}
+        with patch("deal_pipeline.process_new_inquiries", return_value=handled):
+            captured = io.StringIO()
+            with redirect_stdout(captured):
+                exit_code = main()
+        self.assertEqual(exit_code, 0)
+        self.assertIn("invalid: 1", captured.getvalue())
+        self.assertIn("opted_out: 1", captured.getvalue())
+
+    def test_main_returns_nonzero_for_operational_pipeline_failure(self):
+        failed = {"processed": 0, "failed": 1, "invalid": 0, "opted_out": 0,
+                  "claimed": 1, "released": 1, "message_ids": []}
+        with patch("deal_pipeline.process_new_inquiries", return_value=failed):
+            with redirect_stdout(io.StringIO()):
+                exit_code = main()
+        self.assertEqual(exit_code, 1)
+
+    def test_status_migration_allows_invalid_and_opted_out(self):
+        with open("supabase/migrations/202612180001_allow_invalid_lead_status.sql",
+                  encoding="utf-8") as migration:
+            sql = migration.read()
+        self.assertIn("'INVALID_LEAD'", sql)
+        self.assertIn("'OPTED_OUT'", sql)
+        for status in ("NEW_LEAD", "SCOPE_REVIEW", "PROPOSAL_SENT",
+                       "PAYMENT_PENDING", "PAID", "DELIVERING", "COMPLETED"):
+            with self.subTest(status=status):
+                self.assertIn(f"'{status}'", sql)
 
     def test_pipeline_does_not_release_after_smtp_acceptance_if_status_update_fails(self):
         inquiry = {"id": "lead-uncertain", "business_name": "Example Co",
