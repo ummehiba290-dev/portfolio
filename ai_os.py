@@ -1121,7 +1121,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Space live SMTP attempts by at least two minutes. This throttle is deliberately
         # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
         # Count failed/ambiguous attempts too, and never blindly retry SMTP.
-        if not commander.audit_mode and send_attempts_this_cycle > 1:
+        if not commander.audit_mode and (send_attempts_this_cycle > 1 or prior_run_attempts):
             print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
             try:
                 throttle_seconds = max(120, min(int(os.getenv("THROTTLE_SECONDS", "120")), 3600))
