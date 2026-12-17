@@ -4,6 +4,7 @@ import hashlib, hmac, json, os, re, smtplib, urllib.error, urllib.parse, urllib.
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import make_msgid
 from typing import Any
 
 BUSINESS_ADDRESS = "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom"
@@ -59,6 +60,7 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
         raise PaymentConfigurationError("Canonical Gmail sender credentials are not configured")
     message = EmailMessage()
     message["Subject"], message["From"], message["To"], message["Reply-To"] = subject, f"Ummehiba Enterprises <{user}>", recipient, user
+    message["Message-ID"] = make_msgid(domain="ummehiba.com")
     message.set_content(body.rstrip() + "\n\nUmmehiba Enterprises\n" + BUSINESS_ADDRESS +
         "\nPortfolio: " + PORTFOLIO_URL + "\nContact: " + user)
     try:
@@ -66,6 +68,8 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
             smtp.login(user, password); smtp.send_message(message)
     except Exception as exc:
         raise PaymentRequestError(f"Gmail delivery failed ({type(exc).__name__})") from exc
+    print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
+    return message["Message-ID"]
     print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
     return message['Message-ID']
 
