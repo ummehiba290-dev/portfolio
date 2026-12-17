@@ -70,10 +70,6 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
         raise PaymentRequestError(f"Gmail delivery failed ({type(exc).__name__})") from exc
     print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
     return message["Message-ID"]
-    print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
-    return message["Message-ID"]
-    print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
-    return message['Message-ID']
 
 def verify_nowpayments_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     if not raw_body or not signature or not secret: return False
