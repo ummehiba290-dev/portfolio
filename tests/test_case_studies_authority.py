@@ -51,8 +51,8 @@ class CaseStudiesAuthorityRegressionTests(unittest.TestCase):
     def test_public_pages_have_no_pakistan_phone_or_whatsapp_contact(self):
         for name in ("index.html", "dashboard.html", "meeting.html"):
             html = (ROOT / name).read_text(encoding="utf-8")
-            self.assertNotRegex(html, r"\\+92")
-            self.assertNotRegex(html.lower(), r"wa\\.me|api\\.whatsapp\\.com|whatsapp:")
+            self.assertNotRegex(html, r"\+92")
+            self.assertNotRegex(html.lower(), r"wa\.me|api\.whatsapp\.com|whatsapp:")
 
     @patch("boardroom._post_discord", return_value=True)
     def test_discord_cycle_summary_uses_factual_metrics(self, mocked_post):
