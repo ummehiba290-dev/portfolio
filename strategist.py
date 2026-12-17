@@ -134,16 +134,11 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                     "reply stop", "ummehiba enterprises | software",
                 ))
             ).strip()
-            footer = (
-                "\n\nUmmehiba Enterprises | Software & Automation"
-                "\nummehiba290@gmail.com"
-                "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
-                "\nThis is an advertisement from Ummehiba Enterprises."
+            identity_footer = (
+                "\\n\\nUmmehiba Enterprises (ummehiba290@gmail.com)"
+                "\\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
             )
-            if postal_address:
-                footer += f"\nBusiness postal address: {postal_address}"
-            footer += "\nIf this is not relevant, reply STOP and we will not contact you again."
-            ai_body = ai_body.rstrip() + footer
+            ai_body = ai_body.rstrip() + identity_footer + canonical_footer()
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
                 raise ValueError("draft plus mandatory compliance footer exceeds limits")
             subject, body, ai_generated = ai_subject[:120], ai_body, True
