@@ -179,6 +179,53 @@ def _apply_country_refresh_result(lead: dict, refreshed_country: dict) -> None:
         lead["country_tld_hint_only"] = True
 
 
+def _restore_verified_osm_geo_metadata(lead: dict) -> bool:
+    """Restore a previously persisted, internally consistent OSM geo record.
+
+    OSM verifies the mapped place and country metadata only; it does not prove
+    legal registration, consent, corporate subscriber status, or marketing permission.
+    """
+    if not isinstance(lead, dict):
+        return False
+    meta = lead.get("osm_metadata") if isinstance(lead.get("osm_metadata"), dict) else {}
+    domain = str(lead.get("domain", "")).strip().lower()
+    meta_domain = str(meta.get("domain", "")).strip().lower()
+    country = str(meta.get("country_code", "")).strip().upper()
+    if not (
+        lead.get("osm_metadata_verified") is True
+        and meta.get("verified") is True
+        and str(meta.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim"}
+        and domain and meta_domain == domain
+        and str(meta.get("business_name", "")).strip()
+        and str(meta.get("city", "")).strip()
+        and country in {"US", "GB", "CA", "AU", "AE"}
+    ):
+        return False
+    lead.update({
+        "business_name": lead.get("business_name") or meta.get("business_name"),
+        "website": lead.get("website") or meta.get("website"),
+        "country": country,
+        "country_code": country,
+        "country_name": meta.get("country_name", ""),
+        "city": lead.get("city") or meta.get("city", ""),
+        "state": lead.get("state") or meta.get("state", ""),
+        "postal_code": lead.get("postal_code") or meta.get("postal_code", ""),
+        "category": lead.get("category") or meta.get("category", "commercial_business"),
+        "source": "osm_nominatim_verified",
+        "country_verified": True,
+        "country_source": "openstreetmap_nominatim_search_api_public_business_address",
+        "country_evidence": {
+            **(lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}),
+            "verified": True,
+            "country_code": country,
+            "source": "openstreetmap_nominatim_search_api_public_business_address",
+            "osm_id": meta.get("osm_id", ""),
+            "osm_type": meta.get("osm_type", ""),
+        },
+    })
+    return True
+
+
 def _country_gate_reason(lead: dict, verified_country: str) -> str:
     if lead.get("country_verified") is not True:
         return "business country remains unverified after public address/phone and Nominatim checks"
@@ -1002,6 +1049,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
+        # Restore internally consistent OSM country metadata before any retry/TTL
+        # decision so a valid persisted mapped-place record is not re-geocoded.
+        _restore_verified_osm_geo_metadata(lead)
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         if (
@@ -1053,6 +1103,7 @@ def run_agency_cycle() -> Dict[str, Any]:
                     print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
                     crm_state["prospect_pool"] = prospect_pool
                     continue
+        _restore_verified_osm_geo_metadata(lead)
         verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
         verified_country = {
             "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",

@@ -643,10 +643,31 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                     or not is_valid_email_and_mx(email_addr, check_dns=True)):
                 continue
             seen_emails.add(email_addr)
+            osm_metadata = {
+                "verified": True,
+                "provider": "openstreetmap_nominatim",
+                "osm_type": str(place.get("osm_type", "")),
+                "osm_id": str(place.get("osm_id", "")),
+                "country_code": code,
+                "country_name": country_name,
+                "city": locality,
+                "state": region,
+                "postal_code": postcode,
+                "business_name": name[:120],
+                "category": str(tags.get("amenity") or tags.get("office") or tags.get("shop") or tags.get("craft") or category or "commercial_business"),
+                "website": base_url,
+                "domain": domain,
+                "address": address[:500],
+                "source_url": "https://www.openstreetmap.org/" + str(place.get("osm_type", "node")) + "/" + str(place.get("osm_id", "")),
+            }
             results.append({
                 "business_name": name[:120], "source_title": name,
-                "business_category": category or subscriber_type, "category": category or subscriber_type,
+                "business_category": osm_metadata["category"], "category": osm_metadata["category"],
                 "domain": domain, "email": email_addr,
+                "website": base_url, "country": code, "city": locality,
+                "state": region, "postal_code": postcode,
+                "source": "osm_nominatim_verified", "discovery_source": "osm_nominatim_verified",
+                "osm_metadata_verified": True, "osm_metadata": osm_metadata,
                 "source_url": base_url, "source_title": name,
                 "email_source_url": email_source["source_url"],
                 "email_source_type": email_source["source_type"],
@@ -660,7 +681,7 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 ),
                 "country": code, "country_code": code, "country_name": country_name,
                 "country_verified": True, "country_source": evidence["source"],
-                "country_evidence": evidence, "country_tld_hint": country_hint_from_domain(domain),
+                "country_evidence": {**evidence, "verified": True, "country_code": code}, "country_tld_hint": country_hint_from_domain(domain),
                 "country_tld_hint_only": False, "structured_country": code,
                 "public_business_address": address[:500],
                 "public_business_address_source_url": (
