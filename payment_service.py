@@ -94,7 +94,8 @@ def mask_email(value: str) -> str:
     return _discord_safe((local[:1] or "*") + "***@" + domain, 180)
 
 def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str) -> bool:
-    webhook = _env("DISCORD_BOSS_WEBHOOK") or _env("DEAL_LOCK_WEBHOOK") or _env("BOSS_DISCORD_WEBHOOK")
+    webhook = (_env("DISCORD_BOSS_WEBHOOK") or _env("DEAL_LOCK_WEBHOOK") or
+               _env("BOSS_DISCORD_WEBHOOK") or _env("DISCORD_WEBHOOK_URL"))
     if not webhook: return False
     content = ("@everyone 🔥 BOSS PAYMENT ALERT! 🔥\n"
         f"💰 Amount: ${amount:,.2f} USD (USDT BEP-20)\n"
