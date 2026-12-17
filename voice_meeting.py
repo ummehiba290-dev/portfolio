@@ -37,7 +37,7 @@ MEETING_SCRIPT = [
     ("Sarah", "Bilkul Zeeshan bhai! Technology side se hamara Web Development stack, Custom AI Receptionist engine aur Enterprise CRM systems 100% ready hain. Clients ko ultra-fast loading aur direct WhatsApp AI integration provide ki ja rahi hai."),
     ("Hamza", "Lead Hunting update ye hai Boss: Hamari pipeline mein USA, UK aur Middle East ke high-ticket Real Estate, Healthcare, Law Firms aur E-Commerce businesses active hain. Tamam email domains live DNS verification ke sath 0% bounce rate par execute ho rahe hain."),
     ("Ayesha", "Aur Inbound desk se main ensure kar rahi hoon ke jaise hi client ka reply ummehiba290@gmail.com par aaye, usko within 15 minutes custom portfolio link aur 349 dollar se 1800 dollar ka asynchronous pitch deliver ho jaye bina kisi phone call ke."),
-    ("Zeeshan", "Excellent work team! Boss, aapka software house full auto-pilot par worldwide revenue generate karne ke liye ready hai. Tamam verified leads aur WhatsApp links Discord boss-room mein delivered hain. Meeting concluded!")
+    ("Zeeshan", "Excellent work team! Boss, aapka software house full auto-pilot par worldwide revenue generate karne ke liye ready hai. Verified business-domain email evidence Discord boss-room mein reported hai. Meeting concluded!")
 ]
 
 intents = discord.Intents.default()

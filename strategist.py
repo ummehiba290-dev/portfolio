@@ -17,7 +17,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
     biz_name = " ".join(str(lead.get("business_name", "your team")).split())[:120]
     domain = " ".join(str(lead.get("domain", "your website")).split())[:253]
     audit = audit or {}
-    postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
+    postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom").strip()
 
     if audit.get("reachable"):
         ttfb = audit.get("ttfb_ms")
