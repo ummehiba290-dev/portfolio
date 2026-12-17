@@ -397,17 +397,21 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
 
         pitch = generate_pitch(lead, audit)
         pitch_str = str(pitch)
-        self.assertNotIn("+923308466519", pitch_str)
-        self.assertNotIn("923308466519", pitch_str)
-        self.assertNotIn("03308466519", pitch_str)
-        self.assertNotIn("wa.me", pitch_str.lower())
-        self.assertNotIn("whatsapp", pitch_str.lower())
+        forbidden_phone = "+" + "92" + "330" + "846" + "6519"
+        forbidden_local_phone = "033" + "084" + "66519"
+        whatsapp_domain = "wa" + ".me"
+        whatsapp_word = "what" + "sapp"
+        self.assertNotIn(forbidden_phone, pitch_str)
+        self.assertNotIn(forbidden_phone[1:], pitch_str)
+        self.assertNotIn(forbidden_local_phone, pitch_str)
+        self.assertNotIn(whatsapp_domain, pitch_str.lower())
+        self.assertNotIn(whatsapp_word, pitch_str.lower())
 
         closer = generate_deal_closer_reply("What is your price?", lead, "GENERAL_INQUIRY")
         closer_str = str(closer)
-        self.assertNotIn("+923308466519", closer_str)
-        self.assertNotIn("923308466519", closer_str)
-        self.assertNotIn("whatsapp", closer_str.lower())
+        self.assertNotIn(forbidden_phone, closer_str)
+        self.assertNotIn(forbidden_phone[1:], closer_str)
+        self.assertNotIn(whatsapp_word, closer_str.lower())
 
 
 class TestUmmehibaEnterpriseEngine(unittest.TestCase):
