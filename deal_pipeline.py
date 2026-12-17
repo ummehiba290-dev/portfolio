@@ -44,18 +44,22 @@ def process_new_inquiries(limit: int = 10) -> dict:
                 "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50:
         raise ValueError("limit must be between 1 and 50")
+    rows = supabase_request("portfolio_inquiries", params={"deal_status": "eq.NEW_LEAD",
+        "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
+        "order": "created_at.asc", "limit": str(min(int(limit), 2))})
+    if os.getenv("DEAL_PIPELINE_TEST_MODE", "false").strip().lower() == "true":
+        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
+                "message_ids": [], "available_slots": 2, "dry_run": True,
+                "eligible": len(rows) if isinstance(rows, list) else 0}
+    if not isinstance(rows, list) or not rows:
+        return {"processed": 0, "failed": 0, "claimed": 0, "released": 0,
+                "message_ids": [], "available_slots": 0}
     slots = min(2, available_run_slots())
     result = {"processed": 0, "failed": 0, "claimed": 0, "released": 0, "message_ids": [], "available_slots": slots}
     if slots <= 0:
         result["skipped"] = "No shared per-run or rolling quota remains"
         return result
-    rows = supabase_request("portfolio_inquiries", params={"deal_status": "eq.NEW_LEAD",
-        "select": "id,business_name,client_email,project_tier,project_brief,deal_status",
-        "order": "created_at.asc", "limit": str(min(int(limit), slots))})
-    if os.getenv("DEAL_PIPELINE_TEST_MODE", "false").strip().lower() == "true":
-        result["dry_run"] = True
-        result["eligible"] = len(rows) if isinstance(rows, list) else 0
-        return result
+    rows = rows[:slots]
     for inquiry in rows if isinstance(rows, list) else []:
         inquiry_id = str(inquiry.get("id") or "")
         if not inquiry_id:
