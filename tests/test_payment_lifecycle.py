@@ -14,7 +14,7 @@ class PaymentLifecycleTests(unittest.TestCase):
     def setUp(self):
         self.payload = {
             "invoice_id": "inv-123", "order_id": "lead-1", "payment_status": "finished", "pay_currency": "usdtbsc",
-            "price_currency": "usd", "price_amount": 1500.00, "payin_hash": "0xabc123",
+            "price_currency": "usd", "price_amount": 1500.00, "payin_hash": "0x" + "a" * 64,
         }
         self.raw = json.dumps(self.payload, separators=(",", ":")).encode()
         self.secret = "test-ipn-secret"
@@ -93,12 +93,39 @@ class PaymentLifecycleTests(unittest.TestCase):
         record.assert_called_once_with("inv-123", True)
         self.assertEqual(mock.call_args.kwargs["payload"]["p_order_id"], "lead-1")
 
+    def test_confirmed_ipn_rejects_missing_or_invalid_txid(self):
+        for field_value in (None, "", "   ", "0xabc123", "not-a-hash"):
+            with self.subTest(txid=field_value):
+                bad = dict(self.payload, payin_hash=field_value)
+                with patch("api.payment_ipn.supabase_request") as rpc:
+                    with self.assertLogs("root", level="WARNING") as captured:
+                        with self.assertRaisesRegex(ValueError, "missing valid blockchain TxID"):
+                            process_verified_ipn(bad, json.dumps(bad).encode())
+                rpc.assert_not_called()
+                self.assertIn("Rejected: Confirmed payment missing valid blockchain TxID.", captured.output[0])
+
+    def test_payment_txid_alias_is_accepted(self):
+        payload = dict(self.payload)
+        payload.pop("payin_hash")
+        payload["payment_txid"] = "0x" + "b" * 64
+        raw = json.dumps(payload).encode()
+        with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False}) as rpc:
+            process_verified_ipn(payload, raw)
+        self.assertEqual(rpc.call_args.kwargs["payload"]["p_payment_txid"], payload["payment_txid"])
+
     def test_unapproved_currency_is_rejected_before_database_transition(self):
         bad = dict(self.payload, pay_currency="usdttrc20")
         with patch("api.payment_ipn.supabase_request") as rpc:
             with self.assertRaises(ValueError):
                 process_verified_ipn(bad, json.dumps(bad).encode())
         rpc.assert_not_called()
+
+    def test_standard_discord_webhook_url_alias_is_supported(self):
+        with patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": "https://discord.example/webhook"}, clear=True):
+            with patch("payment_service._request_json", return_value=None) as post:
+                self.assertTrue(send_payment_red_alert({"business_name": "Example", "client_email": "a@b.com"},
+                                                       Decimal("1500.00"), "0x" + "a" * 64))
+        self.assertEqual(post.call_args.args[0], "https://discord.example/webhook")
 
     def test_masking_and_confirmed_payment_alert(self):
         self.assertEqual(mask_email("buyer@example.com"), "b***@example.com")
@@ -107,7 +134,7 @@ class PaymentLifecycleTests(unittest.TestCase):
                 self.assertTrue(send_payment_red_alert({
                     "business_name": "@everyone Example Co", "client_email": "buyer@example.com",
                     "project_tier": "Enterprise",
-                }, Decimal("1500.00"), "0xabc"))
+                }, Decimal("1500.00"), "0x" + "a" * 64))
         payload = post.call_args.kwargs["payload"]
         self.assertIn("@everyone 🔥 BOSS PAYMENT ALERT! 🔥", payload["content"])
         self.assertIn("PAYMENT CONFIRMED", payload["content"])

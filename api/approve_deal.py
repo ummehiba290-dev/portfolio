@@ -2,7 +2,7 @@
 from __future__ import annotations
 import hmac, json, os, re
 from http.server import BaseHTTPRequestHandler
-from crypto_checkout import create_invoice, InvoiceCreationError, InvoiceConfigurationError
+from crypto_checkout import create_invoice, InvoiceCreationError, InvoiceConfigurationError, DEFAULT_IPN_CALLBACK_URL
 from payment_service import PaymentConfigurationError, PaymentRequestError, get_inquiry_by_id, parse_positive_usd, send_client_email, supabase_request
 
 def _response(handler, status: int, payload: dict) -> None:
@@ -30,7 +30,7 @@ class handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", inquiry_id):
                 return _response(self, 400, {"error": "Invalid inquiry_id"})
             amount = parse_positive_usd(data.get("approved_amount_usd"))
-            callback = os.getenv("NOWPAYMENTS_IPN_CALLBACK_URL", "").strip()
+            callback = os.getenv("NOWPAYMENTS_IPN_CALLBACK_URL", "").strip() or DEFAULT_IPN_CALLBACK_URL
             if not callback.startswith("https://"):
                 raise PaymentConfigurationError("NOWPAYMENTS_IPN_CALLBACK_URL must be HTTPS")
             inquiry = get_inquiry_by_id(inquiry_id)

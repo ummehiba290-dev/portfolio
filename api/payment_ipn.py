@@ -1,6 +1,6 @@
 """Public NOWPayments callback; every state change requires a valid HMAC signature."""
 from __future__ import annotations
-import hashlib, json, os
+import hashlib, json, logging, os, re
 from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler
 from payment_service import PaymentConfigurationError, PaymentRequestError, record_alert_result, send_payment_red_alert, supabase_request, verify_nowpayments_signature
@@ -17,7 +17,10 @@ def process_verified_ipn(payload: dict, raw: bytes) -> dict:
     try: paid_amount = Decimal(str(payload.get("price_amount")))
     except (InvalidOperation, TypeError, ValueError) as exc: raise ValueError("Invalid payment amount") from exc
     if not paid_amount.is_finite() or paid_amount <= 0: raise ValueError("Invalid payment amount")
-    txid = str(payload.get("payin_hash") or "").strip()[:180]
+    txid = str(payload.get("payin_hash") or payload.get("payment_txid") or "").strip()
+    if not re.fullmatch(r"0x[a-fA-F0-9]{64}", txid):
+        logging.warning("Rejected: Confirmed payment missing valid blockchain TxID.")
+        raise ValueError("Confirmed payment missing valid blockchain TxID")
     result = supabase_request("confirm_portfolio_payment", method="POST", rpc=True, payload={
         "p_invoice_id": invoice_id, "p_order_id": str(payload.get("order_id") or ""), "p_payment_txid": txid,
         "p_event_hash": hashlib.sha256(raw).hexdigest(),

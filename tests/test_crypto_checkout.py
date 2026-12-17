@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from crypto_checkout import (
-    InvoiceConfigurationError, build_invoice_payload, create_invoice,
+    DEFAULT_IPN_CALLBACK_URL, InvoiceConfigurationError, build_invoice_payload, create_invoice,
 )
 
 
@@ -18,6 +18,13 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         self.assertEqual(payload["price_currency"], "usd")
         self.assertEqual(payload["pay_currency"], "usdtbsc")
         self.assertEqual(payload["ipn_callback_url"], "https://example.com/api/nowpayments/ipn")
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_default_ipn_callback_is_used_when_unset(self):
+        payload = build_invoice_payload(1250, order_id="contract-default", order_description="Milestone")
+        self.assertEqual(payload["ipn_callback_url"], DEFAULT_IPN_CALLBACK_URL)
+        self.assertEqual(DEFAULT_IPN_CALLBACK_URL,
+                         "https://agency-client-preview.vercel.app/api/payment-ipn")
 
     @patch.dict(os.environ, {}, clear=True)
     def test_missing_api_key_fails_closed(self):
