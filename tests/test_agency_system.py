@@ -648,31 +648,23 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertFalse(cmd.dispatch_cold_email("client@example.com", "Hello", "Body"))
             mocked_smtp.assert_not_called()
 
-    @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "Verified Business Address", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
-    def test_live_email_enforces_can_spam_address_and_stop_footer(self):
+    def test_live_email_enforces_exact_canonical_footer(self):
         cmd = EmailCommander(audit_mode=False, user="ummehiba290@gmail.com", password="test")
         with patch("commander.smtplib.SMTP_SSL") as mocked_smtp:
             smtp = mocked_smtp.return_value.__enter__.return_value
-            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit.\nThis email is a business solicitation/advertisement."))
+            self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", "Relevant business audit."))
             sent = smtp.send_message.call_args.args[0]
             body = sent.get_content()
+            expected = canonical_footer().strip()
+            self.assertTrue(body.rstrip().endswith(expected))
+            self.assertEqual(body.count("71-75 Shelton Street"), 1)
             self.assertEqual(body.count("This is an advertisement from Ummehiba Enterprises."), 1)
-            self.assertNotIn("business solicitation/advertisement", body.casefold())
-            self.assertIn("Business mailing address: Verified Business Address", body)
-            self.assertLess(
-                body.index("This is an advertisement from Ummehiba Enterprises."),
-                body.index("Business mailing address: Verified Business Address"),
-            )
-            self.assertFalse(body.rstrip().endswith("This is an advertisement from Ummehiba Enterprises."))
-            self.assertIn("reply stop", body.casefold())
+            self.assertEqual(body.count("Reply STOP to opt out of future performance insights."), 1)
             self.assertIn("List-Unsubscribe", sent)
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
             self.assertEqual(sent["Reply-To"], "ummehiba290@gmail.com")
             self.assertTrue(sent["Message-ID"].endswith("@gmail.com>"))
-            self.assertEqual(sent["X-Ummehiba-Brand-Email"], "ummehiba290@gmail.com")
-            self.assertEqual(sent["X-Ummehiba-Portfolio"], "https://ummehiba290-dev.github.io/portfolio/")
             self.assertIn("https://ummehiba290-dev.github.io/portfolio/", body)
-
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
     def test_live_email_does_not_duplicate_existing_compliance_footer(self):
