@@ -8,6 +8,7 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 
 from crypto_guard import CryptoGuard
+from compliance import check_outreach_compliance, _verified_osm_country
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, discover_osm_b2b_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
 from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
@@ -36,6 +37,56 @@ class CountryRefreshEvidenceRegressionTests(unittest.TestCase):
         _apply_country_refresh_result(lead, {"country_verified": False, "country_tld_hint": ""})
         self.assertFalse(lead.get("country_verified", False))
         self.assertEqual(lead["market_country_hint"], "US")
+
+    def test_osm_metadata_restores_country_but_does_not_bypass_local_marketing_gates(self):
+        lead = {
+            "domain": "exampleclinic.com",
+            "email": "clinic@exampleclinic.com",
+            "email_mx_verified": True,
+            "public_email_evidence": True,
+            "osm_metadata_verified": True,
+            "source": "osm_nominatim_verified",
+            "osm_metadata": {
+                "verified": True,
+                "provider": "openstreetmap_nominatim",
+                "country_code": "CA",
+                "country_name": "Canada",
+                "business_name": "Example Clinic",
+                "city": "Toronto",
+                "domain": "exampleclinic.com",
+                "website": "https://exampleclinic.com",
+            },
+        }
+        self.assertEqual(_verified_osm_country(lead), "canada")
+        # Geo metadata is not consent evidence; Canada remains held without it.
+        with patch.dict(os.environ, {
+            "OUTREACH_APPROVED_COUNTRIES": "US,GB,CA,AU,AE",
+            "BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, London",
+            "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+        }):
+            passed, reason = check_outreach_compliance(lead)
+        self.assertFalse(passed)
+        self.assertIn("consent", reason.lower())
+
+    def test_osm_metadata_rejects_domain_mismatch(self):
+        lead = {
+            "domain": "realclinic.com",
+            "country": "US",
+            "country_code": "US",
+            "country_verified": True,
+            "source": "osm_nominatim_verified",
+            "osm_metadata_verified": True,
+            "osm_metadata": {
+                "verified": True,
+                "provider": "openstreetmap_nominatim",
+                "country_code": "US",
+                "business_name": "Other Clinic",
+                "city": "New York",
+                "domain": "differentclinic.com",
+                "website": "https://differentclinic.com",
+            },
+        }
+        self.assertEqual(_verified_osm_country(lead), "")
 
     def test_unverified_country_has_accurate_hold_reason(self):
         self.assertIn("unverified", _country_gate_reason({"country_verified": False}, ""))
