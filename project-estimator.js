@@ -24,7 +24,8 @@
     if (unknown.length) throw new RangeError("Unknown project add-on");
     const addonTotal = keys.reduce((sum, key) => sum + ADDONS[key].price, 0);
     const subtotal = architecture.base + addonTotal;
-    const investment = accelerated ? Math.round(subtotal * 1.25) : subtotal;
+    const accelerationFee = accelerated ? Math.round(subtotal * 0.25) : 0;
+    const investment = subtotal + accelerationFee;
     const days = accelerated ? Math.max(1, Math.ceil(architecture.days * 0.6)) : architecture.days;
     return {
       architecture: architecture.label,
@@ -32,6 +33,7 @@
       base: architecture.base,
       addons: keys.map(key => ADDONS[key].label),
       addonTotal,
+      accelerationFee,
       accelerated: Boolean(accelerated),
       investment,
       days
@@ -88,6 +90,7 @@
         "Add-Ons: " + addonText,
         "Base Investment: " + formatCurrency(estimate.base),
         "Add-On Investment: " + formatCurrency(estimate.addonTotal),
+        "Accelerated Sprint Premium: " + formatCurrency(estimate.accelerationFee),
         "Estimated Investment: " + formatCurrency(estimate.investment),
         "Target Delivery: " + estimate.days + (estimate.days === 1 ? " Day" : " Days")
       ].join(". ");
