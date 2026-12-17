@@ -1049,6 +1049,9 @@ def run_agency_cycle() -> Dict[str, Any]:
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
+        # Restore internally consistent OSM country metadata before any retry/TTL
+        # decision so a valid persisted mapped-place record is not re-geocoded.
+        _restore_verified_osm_geo_metadata(lead)
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         if (
