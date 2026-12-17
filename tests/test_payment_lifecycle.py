@@ -1,8 +1,10 @@
 import hashlib
+import io
 import hmac
 import json
 import os
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -209,14 +211,15 @@ class PaymentLifecycleTests(unittest.TestCase):
                 with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]):
                     with patch("deal_pipeline.send_client_email",
                                side_effect=PaymentRequestError("SMTP authentication rejected")):
-                        with self.assertLogs() as captured:
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
                             result = process_new_inquiries(1)
         self.assertEqual(result["failed"], 1)
         self.assertEqual(result["released"], 1)
-        output = "\\n".join(captured.output)
+        output = captured.getvalue()
         self.assertIn("PaymentRequestError", output)
         self.assertIn("stage=smtp_dispatch", output)
-        self.assertIn("buyer@example.com", output)  # masked local-part still identifies the recipient domain
+        self.assertIn("b***@example.com", output)
         self.assertIn("SMTP authentication rejected", output)
 
     def test_pipeline_marks_permanently_unroutable_recipient_invalid(self):
@@ -229,12 +232,13 @@ class PaymentLifecycleTests(unittest.TestCase):
                 with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
                     with patch("deal_pipeline.send_client_email",
                                side_effect=PaymentRequestError("Recipient domain has no valid DNS MX route")):
-                        with self.assertLogs() as captured:
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
                             result = process_new_inquiries(1)
         self.assertEqual(result["failed"], 1)
         self.assertEqual(result["released"], 0)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "INVALID_LEAD"})
-        self.assertIn("skipped/rejected", "\\n".join(captured.output))
+        self.assertIn("skipped/rejected", captured.getvalue())
 
     def test_pipeline_does_not_release_after_smtp_acceptance_if_status_update_fails(self):
         inquiry = {"id": "lead-uncertain", "business_name": "Example Co",
@@ -246,7 +250,8 @@ class PaymentLifecycleTests(unittest.TestCase):
             with patch("deal_pipeline.available_run_slots", return_value=1):
                 with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], []]) as db:
                     with patch("deal_pipeline.send_client_email", return_value="<msg-id>"):
-                        with self.assertLogs() as captured:
+                        captured = io.StringIO()
+                        with redirect_stdout(captured):
                             result = process_new_inquiries(1)
         self.assertEqual(result["failed"], 1)
         self.assertEqual(result["released"], 0)
