@@ -44,7 +44,7 @@ class WorkflowStabilityRegressionTests(unittest.TestCase):
             content = (ROOT / filename).read_text(encoding="utf-8").lower()
             with self.subTest(filename=filename):
                 self.assertIn(canonical_address.lower(), content)
-                self.assertNotRegex(content, r"\\+92")
+                self.assertNotIn("+92", content)
                 self.assertNotIn("https://wa.me/", content)
                 self.assertNotIn("whatsapp:", content)
 
