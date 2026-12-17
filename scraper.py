@@ -41,6 +41,34 @@ def is_business_email_for_domain(email: str, website_domain: str) -> bool:
 
 SEARCH_ENDPOINT = "https://serpapi.com/search.json"
 
+OSM_MARKET_ROTATION = [
+    ("US", "United States", "New York, New York", "amenity=dentist"),
+    ("US", "United States", "Los Angeles, California", "office=lawyer"),
+    ("US", "United States", "Chicago, Illinois", "amenity=clinic"),
+    ("US", "United States", "Houston, Texas", "craft=hvac"),
+    ("US", "United States", "Phoenix, Arizona", "craft=roofer"),
+    ("US", "United States", "Dallas, Texas", "amenity=dentist"),
+    ("US", "United States", "Miami, Florida", "office=lawyer"),
+    ("US", "United States", "Atlanta, Georgia", "amenity=clinic"),
+    ("GB", "United Kingdom", "London, England", "amenity=dentist"),
+    ("GB", "United Kingdom", "Birmingham, England", "office=lawyer"),
+    ("GB", "United Kingdom", "Manchester, England", "amenity=clinic"),
+    ("GB", "United Kingdom", "Leeds, England", "craft=hvac"),
+    ("GB", "United Kingdom", "Glasgow, Scotland", "craft=roofer"),
+    ("GB", "United Kingdom", "Bristol, England", "amenity=dentist"),
+    ("CA", "Canada", "Toronto, Ontario", "amenity=dentist"),
+    ("CA", "Canada", "Vancouver, British Columbia", "office=lawyer"),
+    ("CA", "Canada", "Montreal, Quebec", "amenity=clinic"),
+    ("CA", "Canada", "Calgary, Alberta", "craft=hvac"),
+    ("CA", "Canada", "Ottawa, Ontario", "craft=roofer"),
+    ("AU", "Australia", "Sydney, New South Wales", "amenity=dentist"),
+    ("AU", "Australia", "Melbourne, Victoria", "office=lawyer"),
+    ("AU", "Australia", "Brisbane, Queensland", "amenity=clinic"),
+    ("AU", "Australia", "Perth, Western Australia", "craft=hvac"),
+    ("AE", "United Arab Emirates", "Dubai", "amenity=dentist"),
+    ("AE", "United Arab Emirates", "Abu Dhabi", "office=lawyer"),
+]
+
 
 def extract_actual_domain(url_or_redirect: str) -> str:
     if not url_or_redirect or not isinstance(url_or_redirect, str):
@@ -518,33 +546,7 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     # One request per workflow cycle respects the public Nominatim usage policy.
     # Five-country B2B niche rotation. One Nominatim request per cycle respects
     # the public service rate limit; workflow run number advances the rotation.
-    markets = [
-        ("US", "United States", "New York, New York", "amenity=dentist"),
-        ("US", "United States", "Los Angeles, California", "office=lawyer"),
-        ("US", "United States", "Chicago, Illinois", "amenity=clinic"),
-        ("US", "United States", "Houston, Texas", "craft=hvac"),
-        ("US", "United States", "Phoenix, Arizona", "craft=roofer"),
-        ("US", "United States", "Dallas, Texas", "amenity=dentist"),
-        ("US", "United States", "Miami, Florida", "office=lawyer"),
-        ("US", "United States", "Atlanta, Georgia", "amenity=clinic"),
-        ("GB", "United Kingdom", "London, England", "amenity=dentist"),
-        ("GB", "United Kingdom", "Birmingham, England", "office=lawyer"),
-        ("GB", "United Kingdom", "Manchester, England", "amenity=clinic"),
-        ("GB", "United Kingdom", "Leeds, England", "craft=hvac"),
-        ("GB", "United Kingdom", "Glasgow, Scotland", "craft=roofer"),
-        ("GB", "United Kingdom", "Bristol, England", "amenity=dentist"),
-        ("CA", "Canada", "Toronto, Ontario", "amenity=dentist"),
-        ("CA", "Canada", "Vancouver, British Columbia", "office=lawyer"),
-        ("CA", "Canada", "Montreal, Quebec", "amenity=clinic"),
-        ("CA", "Canada", "Calgary, Alberta", "craft=hvac"),
-        ("CA", "Canada", "Ottawa, Ontario", "craft=roofer"),
-        ("AU", "Australia", "Sydney, New South Wales", "amenity=dentist"),
-        ("AU", "Australia", "Melbourne, Victoria", "office=lawyer"),
-        ("AU", "Australia", "Brisbane, Queensland", "amenity=clinic"),
-        ("AU", "Australia", "Perth, Western Australia", "craft=hvac"),
-        ("AE", "United Arab Emirates", "Dubai", "amenity=dentist"),
-        ("AE", "United Arab Emirates", "Abu Dhabi", "office=lawyer"),
-    ]
+    markets = OSM_MARKET_ROTATION
     try:
         run_number = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
     except (TypeError, ValueError):
