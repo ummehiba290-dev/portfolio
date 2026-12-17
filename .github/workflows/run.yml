@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      ENABLE_AUTONOMOUS_OUTREACH: ${{ secrets.ENABLE_AUTONOMOUS_OUTREACH }}
+      ENABLE_AUTONOMOUS_OUTREACH: 'true'
       SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://miunbukzbfzhjpbtzmxa.supabase.co' }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
@@ -43,6 +43,9 @@ jobs:
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_BOSS_WEBHOOK }}
       DEAL_PIPELINE_ENABLED: 'true'
+      CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
+      BUSINESS_POSTAL_ADDRESS: ${{ secrets.BUSINESS_POSTAL_ADDRESS }}
+      BUSINESS_POSTAL_ADDRESS_VERIFIED: ${{ vars.BUSINESS_POSTAL_ADDRESS_VERIFIED || secrets.BUSINESS_POSTAL_ADDRESS_VERIFIED }}
       DEAL_PIPELINE_TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode && 'true' || 'false' }}
     steps:
       - name: Checkout Repository
