@@ -72,6 +72,13 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     total_mails = int(metrics.get("total_mails_sent", 0) or 0)
     run_cold = int(metrics.get("cold_emails_sent_this_cycle", 0) or 0)
     run_replies = int(metrics.get("reply_emails_sent_this_cycle", 0) or 0)
+    leads_found = max(0, int(metrics.get("leads_discovered_this_cycle", 0) or 0))
+    emails_dispatched = max(0, int(metrics.get("emails_sent_this_cycle", run_cold + run_replies) or 0))
+    qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
+    summary_content = (
+        f"Leads Found: {leads_found} | Emails Dispatched: {emails_dispatched} "
+        f"| Qualified Replies: {qualified_replies}"
+    )
     used = int(details.get("attempts_last_24h", 0) or 0)
     limit = int(details.get("daily_attempt_limit", 15) or 15)
     remaining = max(0, limit - used)
@@ -125,7 +132,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
             "• Invoice/payment requests remain human-approved"
         ), "inline": False}
     ]
-    payload = {"embeds": [{
+    payload = {"content": summary_content, "embeds": [{
         "title": "UMME HIBA GLOBAL AGENCY ENGINE REPORT",
         "description": "Per-run operational report • verified CRM and execution data only",
         "color": 3447003 if status == "PRODUCTION" else 15844367,

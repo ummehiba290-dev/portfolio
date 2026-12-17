@@ -89,6 +89,8 @@ class CryptoGuard:
             "cold_emails_sent_this_cycle": raw_metrics.get("cold_emails_sent_this_cycle", 0),
             "reply_emails_sent_this_cycle": raw_metrics.get("reply_emails_sent_this_cycle", 0),
             "inbound_replies_this_cycle": raw_metrics.get("inbound_replies_this_cycle", 0),
+            "qualified_replies": raw_metrics.get("qualified_replies", 0),
+            "qualified_replies_this_cycle": raw_metrics.get("qualified_replies_this_cycle", 0),
             "payment_action_required": raw_metrics.get("payment_action_required", 0),
             "bounces_this_cycle": raw_metrics.get("bounces_this_cycle", 0),
             "platform_opportunities_discovered_this_cycle": raw_metrics.get("platform_opportunities_discovered_this_cycle", 0),
