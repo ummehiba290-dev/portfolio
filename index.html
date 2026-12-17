@@ -37,7 +37,7 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
   const endpoint = "https://miunbukzbfzhjpbtzmxa.supabase.co/rest/v1/portfolio_inquiries";
   const publishableKey = "sb_publishable_hNbqVc9lCGxLK-VRz0w8-g_Qhc55CkS";
   const setStatus = (message, kind) => {
-    status.textContent = message;
+    status.replaceChildren(document.createTextNode(message));
     status.dataset.state = kind;
     status.style.color = kind === "success" ? "#4ade80" : kind === "error" ? "#fca5a5" : "#cbd5e1";
   };
