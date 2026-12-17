@@ -127,7 +127,34 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
 <p id="inquiry-status" role="status" aria-live="polite"></p>
 </form>
 <p><small>Custom contracts and milestone retainers are invoiced securely in USD or USDT on BNB Smart Chain (BEP-20), subject to an approved written agreement. Payment links are issued only after scope approval.</small></p></section>
-</main><script>
+</main>
+<section class="ai-chat" id="ai-chat" aria-label="Ummehiba AI Operations Chief">
+  <button class="ai-chat-fab" id="ai-chat-open" type="button" aria-haspopup="dialog" aria-controls="ai-chat-panel" aria-expanded="false">
+    <span aria-hidden="true">💬</span> Talk to AI Architect
+  </button>
+  <section class="ai-chat-panel" id="ai-chat-panel" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" aria-hidden="true" hidden>
+    <header class="ai-chat-header">
+      <div><h2 id="ai-chat-title">Ummehiba AI Operations Chief</h2><p><span class="ai-chat-online" aria-hidden="true"></span> Online · Enterprise AI</p></div>
+      <button class="ai-chat-close" id="ai-chat-close" type="button" aria-label="Close chat">×</button>
+    </header>
+    <div class="ai-chat-messages" id="ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions text">
+      <p class="ai-chat-message ai-chat-bot">Welcome. I can explain our services, outline a delivery scope, and help qualify your project. What would you like to build?</p>
+    </div>
+    <div class="ai-chat-quick" id="ai-chat-quick" aria-label="Quick questions">
+      <button type="button" data-prompt="What services do you offer?">What services do you offer?</button>
+      <button type="button" data-prompt="How much does a Next.js app cost?">How much does a Next.js app cost?</button>
+      <button type="button" data-prompt="Can you build custom AI agents?">Can you build custom AI agents?</button>
+      <button type="button" data-prompt="I want to start a project">I want to start a project</button>
+    </div>
+    <form class="ai-chat-compose" id="ai-chat-form">
+      <label class="ai-chat-sr-only" for="ai-chat-input">Message the AI architect</label>
+      <input id="ai-chat-input" name="message" type="text" maxlength="1000" placeholder="Ask about your project..." autocomplete="off" required>
+      <button type="submit" aria-label="Send message">Send</button>
+    </form>
+    <p class="ai-chat-footnote">Fast qualification assistant · Your details are sent securely for project review.</p>
+  </section>
+</section>
+<script>
 (() => {
   const form = document.getElementById("inquiry-form");
   if (!form) return;
