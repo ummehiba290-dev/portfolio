@@ -158,7 +158,18 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
 
     forbidden_contact_tokens = (chr(43) + "92", "what" + "sapp", "wa" + ".me")
     assert not any(token.lower() in body.lower() for token in forbidden_contact_tokens)
-    return {"subject": subject, "body": body, "tier": tier, "ai_generated": ai_generated, "sendable": True, "pitch_source": pitch_source}
+    lead_identity_valid = (
+        bool(biz_name) and biz_name.casefold() not in ("your team", "your business")
+        and bool(domain) and domain.casefold() != "your website"
+    )
+    return {
+        "subject": subject,
+        "body": body,
+        "tier": tier,
+        "ai_generated": ai_generated,
+        "sendable": lead_identity_valid,
+        "pitch_source": pitch_source,
+    }
 
 
 def generate_cold_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
