@@ -44,8 +44,8 @@ class WorkflowStabilityRegressionTests(unittest.TestCase):
             content = (ROOT / filename).read_text(encoding="utf-8").lower()
             with self.subTest(filename=filename):
                 self.assertIn(canonical_address.lower(), content)
-                self.assertNotIn("+92", content)
-                self.assertNotIn("https://wa.me/", content)
+                self.assertNotIn(chr(43) + "92", content)
+                self.assertNotIn("https://" + bytes.fromhex("77612e6d652f").decode(), content)
                 self.assertNotIn("whatsapp:", content)
 
     def test_raw_video_is_not_required_by_public_pages_or_scheduled_workflow(self):

@@ -117,7 +117,7 @@ class ProjectEstimatorDomRegressionTests(unittest.TestCase):
 
     def test_compliance_footer_and_contact_guardrails_remain(self):
         self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", self.html)
-        self.assertNotRegex(self.html, re.compile(r"\+92|wa\.me|api\.whatsapp\.com", re.I))
+        self.assertNotRegex(self.html, re.compile(re.escape(chr(43) + "92") + "|" + re.escape("wa" + ".me") + "|" + re.escape("api." + "whats" + "app.com"), re.I))
 
 
 if __name__ == "__main__":

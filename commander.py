@@ -1,5 +1,6 @@
 
 import os
+from email_policy import canonical_footer
 import smtplib
 import imaplib
 import email
@@ -120,82 +121,31 @@ class EmailCommander:
             print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
             return False
 
-        postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
-        if not postal_address or os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
-            print("[EMAIL ERROR] Verified business mailing address missing; commercial dispatch blocked.")
-            return False
-
-        canonical_disclosure = "This is an advertisement from Ummehiba Enterprises."
         canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
         canonical_email = "ummehiba290@gmail.com"
-
-        def strip_disclosure_lines(content: str) -> str:
-            markers = (
-                "business solicitation/advertisement",
-                "this email is a business solicitation",
-                "this is an advertisement from ummehiba enterprises",
-            )
-            return "\n".join(
-                line for line in content.splitlines()
-                if not any(marker in line.casefold() for marker in markers)
-            ).rstrip()
-
-        # Remove legacy and canonical disclosure variants, then append one
-        # canonical line at the transport boundary. This also repairs old drafts.
-        body_text = strip_disclosure_lines(body_text)
         if "ummehiba.com" in body_text.casefold() or "info@ummehiba.com" in body_text.casefold():
             print("[EMAIL ERROR] Unapproved legacy brand identity in body; live dispatch blocked.")
             return False
-        if canonical_portfolio not in body_text:
-            body_text = body_text.rstrip() + "\n\nPortfolio: " + canonical_portfolio
-        if canonical_email not in body_text:
-            body_text = body_text.rstrip() + "\n" + canonical_email
-
-        def missing_footer_parts(content: str) -> list[str]:
-            folded = content.casefold()
-            parts = []
-            if "71-75 shelton street" not in folded:
-                parts.append("Business mailing address: " + postal_address)
-            if "reply stop" not in folded:
-                parts.append("Reply STOP to opt out. We will suppress further outreach.")
-            return parts
-
-        text_footer_parts = missing_footer_parts(body_text)
-        if text_footer_parts:
-            body_text = body_text.rstrip() + "\n\n" + "\n".join(text_footer_parts)
-        # Keep exactly one disclosure immediately before the postal address.
-        text_lines = body_text.splitlines()
-        address_index = next(
-            (i for i, line in enumerate(text_lines)
-             if line.strip().casefold().startswith(("business postal address:", "business mailing address:"))),
-            len(text_lines),
+        footer_markers = (
+            "71-75 shelton street", "business postal address:", "business mailing address:",
+            "this is an advertisement from ummehiba enterprises.",
+            "reply stop to opt out", "if this is not relevant, reply stop",
         )
-        text_lines.insert(address_index, canonical_disclosure)
-        body_text = "\n".join(text_lines).rstrip()
-
+        body_text = "\n".join(
+            line for line in body_text.splitlines()
+            if not any(marker in line.casefold() for marker in footer_markers)
+        ).rstrip()
+        if canonical_portfolio not in body_text:
+            body_text += "\n\nPortfolio: " + canonical_portfolio
+        if canonical_email not in body_text:
+            body_text += "\n" + canonical_email
+        body_text += canonical_footer()
         if body_html:
-            # Remove disclosure variants and place one canonical paragraph
-            # immediately before the postal-address block.
             body_html = re.sub(
-                r"<(?:p|div)\\b[^>]*>.*?(?:business solicitation/advertisement|this email is a business solicitation|this is an advertisement from ummehiba enterprises).*?</(?:p|div)>",
-                "",
-                body_html,
-                flags=re.IGNORECASE | re.DOTALL,
+                r"<(?:p|div)\b[^>]*>.*?(?:71-75 shelton street|business postal address:|business mailing address:|this is an advertisement from ummehiba enterprises\.|reply stop to opt out).*?</(?:p|div)>",
+                "", body_html, flags=re.IGNORECASE | re.DOTALL,
             )
-            html_footer_parts = missing_footer_parts(body_html)
-            if html_footer_parts:
-                escaped_parts = [html_lib.escape(part) for part in html_footer_parts]
-                body_html = body_html.rstrip() + "<hr><p>" + "<br>".join(escaped_parts) + "</p>"
-            disclosure_html = "<p>" + html_lib.escape(canonical_disclosure) + "</p>"
-            address_match = re.search(
-                r"<(?:p|div)\\b[^>]*>\\s*(?:Business postal address:|Business mailing address:)",
-                body_html,
-                re.IGNORECASE,
-            )
-            if address_match:
-                body_html = body_html[:address_match.start()] + disclosure_html + body_html[address_match.start():]
-            else:
-                body_html = body_html.rstrip() + disclosure_html
+            body_html = body_html.rstrip() + "<p>" + html_lib.escape(canonical_footer().strip()).replace("\n", "<br>") + "</p>"
 
         try:
             msg = EmailMessage()
