@@ -48,7 +48,7 @@ def _verified_osm_country(lead: dict) -> str:
         and bool(str(osm.get("city", "")).strip())
         and bool(str(osm.get("domain", "")).strip())
         and str(osm.get("domain", "")).strip().lower() == str(lead.get("domain", "")).strip().lower()
-        and re.sub(r"^www\\.", "", re.sub(r"^https?://", "", str(osm.get("website", "")).strip().lower()).split("/", 1)[0]) == re.sub(r"^www\\.", "", str(osm.get("domain", "")).strip().lower())
+        and re.sub(r"^www\.", "", re.sub(r"^https?://", "", str(osm.get("website", "")).strip().lower()).split("/", 1)[0]) == re.sub(r"^www\.", "", str(osm.get("domain", "")).strip().lower())
     )
     # A record explicitly claiming OSM provenance must pass the full OSM/domain binding check;
     # legacy country flags must not rescue malformed or cross-domain OSM metadata.
