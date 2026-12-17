@@ -115,11 +115,11 @@ def download_popup_images(popups):
 
 def main():
     print("🚀 Starting Smart Pro Video Editor...")
-    raw_video = "raw_video.mp4"
+    raw_video = os.getenv("RAW_VIDEO_PATH", "raw_video.mp4")
     output_video = "final_edited.mp4"
 
     if not os.path.exists(raw_video):
-        send_discord("⚠️ Raw Video Missing", "Repository me `raw_video.mp4` upload karein!")
+        send_discord("⚠️ Raw Video Missing", "Provide RAW_VIDEO_PATH or raw_video.mp4 in the runtime working directory.")
         return
 
     send_discord("🎬 Smart Editing Shuru!", "Aapki video sun kar auto-captions, context images aur voice polish tayyar ki ja rahi hai...")
