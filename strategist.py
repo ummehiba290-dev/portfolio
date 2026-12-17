@@ -4,6 +4,7 @@ import os
 import re
 
 from ai_gateway import generate_text
+from email_policy import canonical_footer
 
 STRICT_JSON_SYSTEM_PROMPT = (
     "Return exactly one valid JSON object and no markdown or surrounding text. "
@@ -50,11 +51,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "Final deliverables are confirmed against your requirements before any agreement.\n\n"
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
         "Portfolio: https://ummehiba290-dev.github.io/portfolio/\\n\\n"
-        "Best regards,\\n"
-        "Ummehiba Enterprises\\n"
-        f"{postal_address}\\n"
-        "This is an advertisement from Ummehiba Enterprises.\\n"
-        "Reply STOP to opt out of future performance insights."
+        + canonical_footer()
     )
 
     ai_generated = False
