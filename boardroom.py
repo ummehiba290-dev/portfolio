@@ -111,7 +111,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
             f"• Ready for dispatch after all gates: **{int(details.get('ready_for_dispatch', metrics.get('ready_for_dispatch', 0)) or 0)}**\n"
             f"• Archived stale/non-target leads this run: **{int(details.get('archived_unqualified_this_cycle', metrics.get('archived_unqualified_this_cycle', 0)) or 0)}** (total **{int(details.get('archived_unqualified_total', metrics.get('archived_unqualified_total', 0)) or 0)}**)\n"
             "• MX validates the domain mail route, not mailbox existence\n"
-            "• WhatsApp direct pipeline: **Not connected / no verified WhatsApp source**"
+            "• Client acquisition and inbound inquiries: official business email only"
         ), "inline": False},
         {"name": "🧠 Strategist", "value": (
             "• Global sector and market search rotates each run; only sourced businesses are counted\n"
