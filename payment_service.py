@@ -71,6 +71,8 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
     print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
     return message["Message-ID"]
     print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
+    return message["Message-ID"]
+    print(f"[GMAIL SMTP] Accepted message Message-ID: {message['Message-ID']}")
     return message['Message-ID']
 
 def verify_nowpayments_signature(raw_body: bytes, signature: str, secret: str) -> bool:
