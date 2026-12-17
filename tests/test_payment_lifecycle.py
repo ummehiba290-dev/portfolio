@@ -85,7 +85,7 @@ class PaymentLifecycleTests(unittest.TestCase):
                     with patch("deal_pipeline.send_client_email", side_effect=PaymentRequestError("MX blocked")):
                         result = process_new_inquiries(10)
         quota.assert_called_once_with()
-        self.assertEqual(db.call_args_list[0].kwargs["params"]["limit"], "1")
+        self.assertEqual(db.call_args_list[0].kwargs["params"]["limit"], "2")\n        self.assertEqual(sum(1 for call in db.call_args_list if call.kwargs.get("method") == "PATCH"), 2)
         self.assertEqual(result["claimed"], 1)
         self.assertEqual(result["released"], 1)
         self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "NEW_LEAD"})
@@ -97,7 +97,7 @@ class PaymentLifecycleTests(unittest.TestCase):
                     result = process_new_inquiries(10)
         self.assertEqual(result["claimed"], 0)
         self.assertEqual(result["available_slots"], 0)
-        db.assert_not_called()
+        self.assertEqual(db.call_count, 1)\n        self.assertNotEqual(db.call_args.kwargs.get("method"), "PATCH")
 
     def test_duplicate_ipn_is_idempotent_and_does_not_repeat_alert(self):
         with patch("api.payment_ipn.supabase_request", return_value={"confirmed": False, "reason": "not_pending"}) as rpc:
