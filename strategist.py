@@ -233,7 +233,8 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
             ):
                 reply_body = generated_reply.strip()
 
-    forbidden_reply_tokens = (chr(43) + "92", "what" + "sapp")\n    assert not any(token.lower() in reply_body.lower() for token in forbidden_reply_tokens)
+    forbidden_reply_tokens = (chr(43) + "92", "what" + "sapp")
+    assert not any(token.lower() in reply_body.lower() for token in forbidden_reply_tokens)
     return {
         "reply_body": reply_body,
         "is_payment_intent": is_payment,
