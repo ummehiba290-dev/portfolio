@@ -1,7 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch
-from email_policy import authorize_and_reserve, canonical_footer, EmailPolicyError, BUSINESS_ADDRESS, DISCLOSURE, STOP
+from email_policy import authorize_and_reserve, available_run_slots, canonical_footer, EmailPolicyError, BUSINESS_ADDRESS, DISCLOSURE, STOP
 
 class FakeCRM:
     state = {}
@@ -24,6 +24,14 @@ class TestCentralEmailPolicy(unittest.TestCase):
         footer = canonical_footer()
         for required in ('Ummehiba Enterprises', BUSINESS_ADDRESS, DISCLOSURE, STOP):
             self.assertIn(required, footer)
+    def test_available_run_slots_respects_shared_run_and_rolling_quotas(self):
+        with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch.dict(os.environ, {'GITHUB_RUN_ID': 'run-1'}):
+            self.assertEqual(available_run_slots(), 2)
+            FakeCRM.state['outreach_attempts'] = [{'attempted_at': __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(), 'workflow_run_id': 'run-1', 'status': 'SENT'}]
+            self.assertEqual(available_run_slots(), 1)
+            FakeCRM.state['outreach_attempts'].append({'attempted_at': __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(), 'workflow_run_id': 'run-1', 'status': 'ATTEMPTING'})
+            self.assertEqual(available_run_slots(), 0)
+
     def test_reservation_is_written_to_shared_ledger(self):
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True), patch('email_policy.os.getenv', side_effect=lambda k,d=None: 'test-run' if k == 'GITHUB_RUN_ID' else d):
             token = authorize_and_reserve('ok@example.com')
