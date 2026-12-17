@@ -13,6 +13,7 @@ from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
+from email_policy import available_run_slots
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
@@ -794,6 +795,15 @@ def run_agency_cycle() -> Dict[str, Any]:
                            and str(item.get("workflow_run_id", "")) == current_run_id
                            and item.get("status") in {"ATTEMPTING", "SENT", "FAILED"}]
     cycle_cap = min(cycle_cap, max(0, 2 - len(prior_run_attempts)))
+    # Use the same fail-closed quota calculation as the outbound email policy.
+    # This shares the live CRM rolling-window and same-run reservation ledger.
+    try:
+        cycle_cap = min(cycle_cap, available_run_slots(max_per_run=2))
+    except Exception as exc:
+        cycle_cap = 0
+        supervisor_events.append(
+            f"Hunter refill blocked: shared email quota could not be verified ({type(exc).__name__}); fail-closed."
+        )
 
     pitched_this_cycle = 0
     send_attempts_this_cycle = 0
