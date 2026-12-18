@@ -68,6 +68,63 @@ class CountryRefreshEvidenceRegressionTests(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("consent", reason.lower())
 
+    def test_us_verified_osm_business_does_not_require_static_phone_or_state_zip(self):
+        lead = {
+            "domain": "exampleclinic.com", "website": "https://exampleclinic.com",
+            "email": "director@exampleclinic.com", "email_mx_verified": True,
+            "public_email_evidence": True, "country_code": "US", "country_verified": True,
+            "source": "osm_nominatim_verified", "osm_metadata_verified": True,
+            "business_name": "Example Dental Practice", "business_category": "dentist",
+            "osm_metadata": {
+                "verified": True, "provider": "openstreetmap_nominatim",
+                "country_code": "US", "country_name": "United States",
+                "business_name": "Example Dental Practice", "city": "Austin",
+                "domain": "exampleclinic.com", "website": "https://exampleclinic.com",
+                "address": "Austin, Texas, United States", "phone": "",
+            },
+        }
+        with patch.dict(os.environ, {
+            "OUTREACH_APPROVED_COUNTRIES": "US,GB,CA,AU,AE",
+            "BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, London",
+            "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true",
+        }):
+            passed, reason = check_outreach_compliance(lead)
+        self.assertTrue(passed, reason)
+
+    def test_osm_business_email_must_match_website_domain(self):
+        from compliance import _is_verified_osm_b2b_entity
+        lead = {
+            "domain": "exampleclinic.com", "website": "https://exampleclinic.com",
+            "email": "director@unrelated.com", "email_mx_verified": True,
+            "public_email_evidence": True, "source": "osm_nominatim_verified",
+            "osm_metadata_verified": True,
+            "osm_metadata": {
+                "verified": True, "provider": "openstreetmap_nominatim",
+                "country_code": "US", "business_name": "Example Dental Practice",
+                "city": "Austin", "domain": "exampleclinic.com",
+                "website": "https://exampleclinic.com",
+            },
+        }
+        self.assertFalse(_is_verified_osm_b2b_entity(lead))
+
+    def test_non_us_verified_osm_identity_is_not_sent_through_us_phone_rules(self):
+        from compliance import validate_b2b_identity
+        lead = {
+            "domain": "exampleclinic.co.uk", "website": "https://exampleclinic.co.uk",
+            "email": "director@exampleclinic.co.uk", "email_mx_verified": True,
+            "public_email_evidence": True, "country_code": "GB",
+            "source": "osm_nominatim_verified", "osm_metadata_verified": True,
+            "subscriber_type": "corporate", "professional_role_relevance": True,
+            "osm_metadata": {
+                "verified": True, "provider": "openstreetmap_nominatim",
+                "country_code": "GB", "business_name": "Example Dental Practice",
+                "city": "London", "domain": "exampleclinic.co.uk",
+                "website": "https://exampleclinic.co.uk",
+            },
+        }
+        passed, reason = validate_b2b_identity(lead)
+        self.assertTrue(passed, reason)
+
     def test_osm_metadata_rejects_domain_mismatch(self):
         lead = {
             "domain": "realclinic.com",
