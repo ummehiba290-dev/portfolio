@@ -868,7 +868,7 @@ class QueueTelemetryRegressionTests(unittest.TestCase):
         hunter = next(field["value"] for field in mocked_post.call_args.args[1]["embeds"][0]["fields"] if field["name"] == "🔍 Hunter Agent")
         self.assertIn("Pending prospects preserved in encrypted CRM: **19**", hunter)
         self.assertIn("Held for compliance review (not discarded): **7**", hunter)
-        self.assertIn("Ready for dispatch after all gates: **2**", hunter)
+        self.assertIn("Remaining ready in queue after dispatch: **2**", hunter)
         self.assertIn("Archived stale/non-target leads this run: **5** (total **8**)", hunter)
 
 class OSMDiscoveryRegressionTests(unittest.TestCase):
