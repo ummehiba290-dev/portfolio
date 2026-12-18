@@ -701,9 +701,9 @@ def run_agency_cycle() -> Dict[str, Any]:
         search_budget_remaining = 0
         if search_key_present:
             print("[SEARCH BUDGET] SerpApi account quota could not be verified; all search discovery paused safely.")
-    # Hunter discovery must run on every production cycle. Reserve three
-    # SerpApi credits only when verified quota is available; otherwise the
-    # scraper executes the same three queries through keyless DuckDuckGo.
+    # Hunter discovery runs independently of email-send capacity. The paid-search
+    # batch budget was reserved above; when it is not safe, scraper uses keyless
+    # DuckDuckGo and Overpass without stopping CRM research or requalification.
     run_lead_search = True
     lead_search_use_serpapi = bool(
         search_key_present and serpapi_paid_search_allowed(
