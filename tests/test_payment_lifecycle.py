@@ -318,7 +318,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         footer = canonical_footer()
         self.assertIn("Ummehiba Enterprises", footer)
         self.assertIn(BUSINESS_ADDRESS, footer)
-        self.assertIn("Reply STOP to opt out of future performance insights.", STOP)
+        self.assertIn("Reply STOP to opt out.", STOP)
         self.assertIn(STOP, footer)
         self.assertEqual(BUSINESS_ADDRESS,
                          "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom")
