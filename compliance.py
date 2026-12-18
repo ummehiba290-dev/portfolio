@@ -248,14 +248,14 @@ def _is_us_corporate_business(lead: dict) -> bool:
     us_state_zip = _normalise_us_state_zip(address)
     osm_verified_entity = _is_verified_osm_b2b_entity(lead)
     osm_meta = lead.get("osm_metadata") if isinstance(lead.get("osm_metadata"), dict) else {}
-    osm_physical_state_postcode = bool(
-        str(osm_meta.get("state") or lead.get("state") or "").strip()
-        and str(osm_meta.get("postal_code") or lead.get("postal_code") or "").strip()
-    )
     traditional_public_identity = us_state_zip and us_phone
+    # A coherent verified OSM place already establishes a physical business
+    # location (name + city + country + matching website/domain). Phone and
+    # state/postcode tags are supplementary and may be absent from the map.
     return bool(
         (legal_entity or practice or schema_business)
-        and (traditional_public_identity or (osm_verified_entity and osm_physical_state_postcode))
+        and (traditional_public_identity or osm_verified_entity)
+        and bool(str(lead.get("public_business_address") or osm_meta.get("address") or "").strip())
         and lead.get("public_email_evidence") is True
         and lead.get("email_mx_verified") is True
     )
