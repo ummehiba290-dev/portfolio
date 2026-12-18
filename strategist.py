@@ -229,9 +229,9 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
             discounted = max(1000, int(round(amount * 0.90 / 50) * 50))
             reply = (
                 f"Hi {business},\n\nThank you for considering the scope for {industry}. "
-                f"The current estimate is \${amount:,} for the {quote['label'].lower()}, including a defined implementation plan and tested handover. "
+                f"The current estimate is ${amount:,} for the {quote['label'].lower()}, including a defined implementation plan and tested handover. "
                 f"If you are ready to make the payment immediately, I can request a one-time reduction of up to 10% "
-                f"(\${discounted:,}) from the Boss. It is not approved or binding until you receive written confirmation. "
+                f"(${discounted:,}) from the Boss. It is not approved or binding until you receive written confirmation. "
                 "Shall I submit that approval request and prepare the formal scope document?\n\n"
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
@@ -239,7 +239,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
         elif discount_requested:
             reply = (
                 f"Hi {business},\n\nI understand you want to keep the investment controlled. For {industry}, "
-                f"the current scope estimate is \${amount:,}. Rather than reduce the delivery standard, we can "
+                f"the current scope estimate is ${amount:,}. Rather than reduce the delivery standard, we can "
                 "trim or phase the deliverables to fit your budget. Any reduction of up to 10% is considered only "
                 "with immediate payment and requires the Boss's written approval. "
                 "Would you like me to outline a lean first phase?\n\nBest regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
@@ -248,7 +248,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
         elif intent == "PAYMENT_INTENT" or any(term in lower for term in ("ready to pay", "send invoice", "send the invoice", "how do i pay", "how can we pay", "wire", "crypto", "usdt")):
             reply = (
                 f"Hi {business},\n\nThank you. I have flagged your payment request for the {quote['label'].lower()} "
-                f"at the current estimated amount of \${amount:,}. The Boss must approve the final scope and invoice first; "
+                f"at the current estimated amount of ${amount:,}. The Boss must approve the final scope and invoice first; "
                 "no invoice or payment link is being issued automatically. We will confirm the approved amount and next steps shortly.\n\n"
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
@@ -264,7 +264,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
             reply = (
                 f"Hi {business},\n\nThank you for outlining the requirement. For {business} in {industry}, "
                 f"the best-fit starting scope is {quote['label'].lower()}. Based on the complexity described, "
-                f"the current estimate is \${amount:,} (the scope range is \${quote['min']:,}–\${quote['max']:,}). "
+                f"the current estimate is ${amount:,} (the scope range is ${quote['min']:,}–${quote['max']:,}). "
                 f"That includes {deliverables[quote['tier']]}. We will confirm exclusions, milestones, and delivery timing in writing "
                 "before any commitment. Shall I send the formal scope document?\n\n"
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
@@ -280,7 +280,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
             )
             try:
                 candidate = generate_text(prompt)
-                if isinstance(candidate, str) and 80 <= len(candidate) <= 1800 and f"\${amount:,}" in candidate and "formal scope document" in candidate.lower():
+                if isinstance(candidate, str) and 80 <= len(candidate) <= 1800 and f"${amount:,}" in candidate and "formal scope document" in candidate.lower():
                     generated = candidate.strip()
             except Exception as exc:
                 print(f"[AI DEAL CLOSER] Model refinement isolated ({type(exc).__name__}: {exc}); deterministic quote retained.")
