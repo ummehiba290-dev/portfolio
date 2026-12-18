@@ -587,42 +587,97 @@ def archive_forward_only_stale_prospects(
 
 
 def emergency_discover_compliant_leads(discover_fn, passes_compliance_fn, events=None) -> list:
-    """Try at most ten fresh DDG queries across five markets; never waive compliance."""
+    """Search up to fifty fresh DDG queries in five batches; never waive compliance."""
     queries = [
+        # United States
         "dental clinic New York NY contact email",
-        "law firm London UK about us phone address",
-        "medical clinic Toronto Ontario contact email",
-        "HVAC contractor Sydney NSW about us phone address",
-        "roofing company Dubai UAE contact email",
-        "dental practice Chicago IL about us phone address",
-        "law firm Manchester UK contact email",
-        "medical practice Vancouver BC about us phone address",
-        "HVAC company Melbourne VIC contact email",
-        "commercial contractor Abu Dhabi UAE about us phone address",
+        "law firm Chicago IL about us phone address",
+        "medical clinic Austin TX contact email",
+        "HVAC contractor Phoenix AZ about us phone address",
+        "roofing company Seattle WA contact email",
+        "accounting firm Boston MA about us phone address",
+        "physical therapy clinic Denver CO contact email",
+        "commercial electrician Atlanta GA about us phone address",
+        "veterinary clinic Miami FL contact email",
+        "managed IT provider Dallas TX about us phone address",
+        # United Kingdom
+        "dental practice London UK contact email",
+        "solicitors Manchester UK about us phone address",
+        "private clinic Birmingham UK contact email",
+        "HVAC services Leeds UK about us phone address",
+        "roofing contractor Bristol UK contact email",
+        "accountants Glasgow UK about us phone address",
+        "physiotherapy clinic Liverpool UK contact email",
+        "commercial electrician Edinburgh UK about us phone address",
+        "veterinary practice Cardiff UK contact email",
+        "IT support company Nottingham UK about us phone address",
+        # Canada
+        "dental clinic Toronto Ontario contact email",
+        "law firm Vancouver BC about us phone address",
+        "medical clinic Calgary Alberta contact email",
+        "HVAC contractor Ottawa Ontario about us phone address",
+        "roofing company Montreal Quebec contact email",
+        "accounting firm Edmonton Alberta about us phone address",
+        "physiotherapy clinic Winnipeg Manitoba contact email",
+        "commercial electrician Halifax Nova Scotia about us phone address",
+        "veterinary clinic Victoria BC contact email",
+        "managed IT provider Saskatoon Saskatchewan about us phone address",
+        # Australia
+        "dental clinic Sydney NSW contact email",
+        "law firm Melbourne VIC about us phone address",
+        "medical clinic Brisbane QLD contact email",
+        "HVAC contractor Perth WA about us phone address",
+        "roofing company Adelaide SA contact email",
+        "accounting firm Canberra ACT about us phone address",
+        "physiotherapy clinic Hobart TAS contact email",
+        "commercial electrician Darwin NT about us phone address",
+        "veterinary clinic Newcastle NSW contact email",
+        "IT support company Gold Coast QLD about us phone address",
+        # United Arab Emirates
+        "dental clinic Dubai UAE contact email",
+        "law firm Abu Dhabi UAE about us phone address",
+        "medical clinic Sharjah UAE contact email",
+        "HVAC contractor Ajman UAE about us phone address",
+        "roofing company Ras Al Khaimah UAE contact email",
+        "accounting firm Fujairah UAE about us phone address",
+        "physiotherapy clinic Al Ain UAE contact email",
+        "commercial electrician Umm Al Quwain UAE about us phone address",
+        "veterinary clinic Dubai UAE contact email",
+        "IT support company Abu Dhabi UAE about us phone address",
     ]
-    for offset in (0, 5):
-        batch = queries[offset:offset + 5]
+    batch_size = 10
+    for batch_index, offset in enumerate(range(0, len(queries), batch_size), start=1):
+        batch = queries[offset:offset + batch_size]
         try:
             candidates = discover_fn("||".join(batch)) or []
         except Exception as exc:
             if events is not None:
-                events.append(f"Emergency Hunter batch {offset // 5 + 1} failed safely ({type(exc).__name__}).")
-            candidates = []
-        compliant = []
+                events.append(f"Emergency Hunter batch {batch_index}/5 failed safely ({type(exc).__name__}); continuing.")
+            continue
         for lead in candidates:
             if not isinstance(lead, dict):
                 continue
             try:
-                if passes_compliance_fn(lead):
-                    compliant.append(lead)
+                passes = passes_compliance_fn(lead)
             except Exception:
-                continue
-        if compliant:
-            if events is not None:
-                events.append(f"Emergency Hunter found {len(compliant)} compliance-passing fresh candidate(s) in batch {offset // 5 + 1}.")
-            return compliant
+                passes = False
+            if passes:
+                if events is not None:
+                    events.append(
+                        f"Emergency Hunter found a compliance-passing candidate in batch {batch_index}/5 "
+                        f"after {batch_index * batch_size} queries; passing it to the normal dispatch pipeline."
+                    )
+                return [lead]
+        if events is not None:
+            events.append(
+                f"Emergency Hunter batch {batch_index}/5 produced no compliance-passing lead; "
+                f"continuing search ({min(offset + batch_size, len(queries))}/50 queries attempted)."
+            )
     if events is not None:
-        events.append("Emergency Hunter exhausted all ten fresh DDG queries; no compliance-passing candidate was found. No forced send attempted.")
+        events.append(
+            "Emergency Hunter exhausted all five batches (50 queries); no compliance-passing candidate found. "
+            "Normal send safeguards remain in force; no forced dispatch attempted."
+        )
     return []
 
 

@@ -310,17 +310,26 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertTrue(all(x["status"] == "ARCHIVED_STALE" for x in crm["archived_stale"]))
         self.assertEqual(archive_forward_only_stale_prospects(remaining, crm)[1], 0)
 
+    def test_emergency_search_loops_up_to_five_batches_and_returns_first_strictly_compliant_lead(self):
         calls = []
         def discover(query):
             calls.append(query)
-            if len(calls) == 1:
-                return [{"email": "bad@example.org", "country_verified": False}]
-            return [{"email": "valid@example.org", "country_verified": True}]
-        found = emergency_discover_compliant_leads(discover, lambda lead: lead.get("country_verified") is True)
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(len(calls[0].split("||")), 5)
-        self.assertEqual(len(calls[1].split("||")), 5)
-        self.assertEqual(found[0]["email"], "valid@example.org")
+            if len(calls) < 5:
+                return [{"email": f"unqualified{len(calls)}@example.org", "mx": False}]
+            return [
+                {"email": "first-qualified@example.org", "mx": True, "suppressed": False},
+                {"email": "second-qualified@example.org", "mx": True, "suppressed": False},
+            ]
+        def strict_gate(lead):
+            return lead.get("mx") is True and lead.get("suppressed") is False
+
+        events = []
+        found = emergency_discover_compliant_leads(discover, strict_gate, events)
+        self.assertEqual(len(calls), 5)
+        self.assertTrue(all(len(query.split("||")) == 10 for query in calls))
+        self.assertEqual(found, [{"email": "first-qualified@example.org", "mx": True, "suppressed": False}])
+        self.assertTrue(any("50 queries attempted" in event for event in events))
+        self.assertFalse(any("exhausted all five batches" in event for event in events))
 
     def test_any_compliance_failure_is_archived_and_removed_immediately(self):
         lead = {"email": "contact@example.org", "domain": "example.org", "status": "PENDING"}
