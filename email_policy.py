@@ -9,7 +9,7 @@ DISCLOSURE = 'This is an advertisement from Ummehiba Enterprises.'
 STOP = 'Reply STOP to opt out of future performance insights.'
 class EmailPolicyError(RuntimeError): pass
 def canonical_footer():
-    return '\n\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
+    return '\n\nBest regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
 def _state():
     if not os.path.exists('agency_memory.enc'): raise EmailPolicyError('Encrypted CRM file missing; suppression cannot be verified')
     try: return CryptoGuard().load_crm_state()
@@ -24,10 +24,15 @@ def authorize_and_reserve(recipient):
     state = _state()
     suppressed = {str(x).strip().lower() for x in state.get('suppression_list', [])}
     for lead in state.get('leads', []):
-        if isinstance(lead, dict) and str(lead.get('status', '')).upper() in {'OPTED_OUT','SUPPRESSED','DO_NOT_CONTACT'}:
+        if isinstance(lead, dict) and str(lead.get('status', '')).upper() in {'OPTED_OUT','SUPPRESSED','DO_NOT_CONTACT','BOUNCED','INVALID_LEAD'}:
             value = str(lead.get('email', '')).strip().lower()
             if value: suppressed.add(value)
     if address in suppressed: raise EmailPolicyError('Recipient is on central CRM suppression list')
+    # Fail closed for historical hard-bounce records even if suppression_list is stale.
+    if any(isinstance(item, dict) and str(item.get('email', '')).strip().lower() == address
+           and str(item.get('status', '')).upper() in {'BOUNCED', 'INVALID_LEAD'}
+           for item in state.get('outreach_attempts', [])):
+        raise EmailPolicyError('Recipient is on central CRM suppression list after bounce/invalid lead')
     attempts = state.setdefault('outreach_attempts', [])
     now = datetime.now(timezone.utc); cutoff = now - timedelta(hours=24); recent = []
     for item in attempts:

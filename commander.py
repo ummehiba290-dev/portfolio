@@ -133,7 +133,8 @@ class EmailCommander:
         )
         body_text = "\n".join(
             line for line in body_text.splitlines()
-            if not any(marker in line.casefold() for marker in footer_markers)
+            if line.strip().casefold() not in {"best regards,", "kind regards,", "regards,", "ummehiba enterprises"}
+            and not any(marker in line.casefold() for marker in footer_markers)
         ).rstrip()
         if canonical_portfolio not in body_text:
             body_text += "\n\nPortfolio: " + canonical_portfolio

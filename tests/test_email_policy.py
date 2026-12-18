@@ -22,8 +22,25 @@ class TestCentralEmailPolicy(unittest.TestCase):
                 authorize_and_reserve('stop@example.com')
     def test_canonical_footer_contains_all_required_lines(self):
         footer = canonical_footer()
-        for required in ('Ummehiba Enterprises', BUSINESS_ADDRESS, DISCLOSURE, STOP):
+        for required in ('Best regards,', 'Ummehiba Enterprises', BUSINESS_ADDRESS, DISCLOSURE, STOP):
             self.assertIn(required, footer)
+
+    def test_bounced_lead_is_permanently_suppressed(self):
+        FakeCRM.state['leads'] = [{'email': 'bounced@example.com', 'status': 'BOUNCED'}]
+        with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True):
+            with self.assertRaisesRegex(EmailPolicyError, 'suppression'):
+                authorize_and_reserve('bounced@example.com')
+
+    def test_bounced_attempt_is_permanently_suppressed_without_lead_row(self):
+        FakeCRM.state['outreach_attempts'] = [{'email': 'hardbounce@example.com', 'status': 'BOUNCED'}]
+        with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True):
+            with self.assertRaisesRegex(EmailPolicyError, 'suppression'):
+                authorize_and_reserve('hardbounce@example.com')
+
+    def test_canonical_footer_has_single_signoff_and_exact_order(self):
+        expected = 'Best regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
+        self.assertEqual(canonical_footer().strip(), expected)
+
     def test_available_run_slots_respects_shared_run_and_rolling_quotas(self):
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch.dict(os.environ, {'GITHUB_RUN_ID': 'run-1'}):
             self.assertEqual(available_run_slots(), 2)

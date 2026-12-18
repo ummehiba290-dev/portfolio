@@ -138,7 +138,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
             f"• Newly found this run: **{int(metrics.get('leads_discovered_this_cycle', 0) or 0)}**\n"
             f"• Pending prospects preserved in encrypted CRM: **{int(details.get('pending_prospects_for_review', metrics.get('pending_prospects_for_review', 0)) or 0)}**\n"
             f"• Held for compliance review (not discarded): **{int(details.get('pending_compliance_review', metrics.get('pending_compliance_review', 0)) or 0)}**\n"
-            f"• Ready for dispatch after all gates: **{int(details.get('ready_for_dispatch', metrics.get('ready_for_dispatch', 0)) or 0)}**\n"
+            f"• Remaining ready in queue after dispatch: **{int(details.get('ready_for_dispatch', metrics.get('ready_for_dispatch', 0)) or 0)}**\n"
             f"• Archived stale/non-target leads this run: **{int(details.get('archived_unqualified_this_cycle', metrics.get('archived_unqualified_this_cycle', 0)) or 0)}** (total **{int(details.get('archived_unqualified_total', metrics.get('archived_unqualified_total', 0)) or 0)}**)\n"
             "• MX validates the domain mail route, not mailbox existence\n"
             "• Client acquisition and inbound inquiries: official business email only"
