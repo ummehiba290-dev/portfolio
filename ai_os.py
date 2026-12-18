@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, discover_osm_b2b_leads, enrich_lead_public_profile, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
+from scraper import discover_verified_leads, discover_osm_b2b_leads, enrich_lead_public_profile, extract_actual_domain, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply, scope_price_quote
 from commander import EmailCommander
