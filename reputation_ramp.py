@@ -51,26 +51,25 @@ def _is_verified_campaign_bounce(item, now=None):
 
 
 def reconcile_ghost_bounces(outreach_attempts, leads, now=None):
-    """Reset historical BOUNCED flags that lack exact, recent campaign DSN evidence."""
+    """Flag unverified bounce records for review without clearing suppression.
+
+    Missing/incomplete DSN evidence is not proof of a false bounce. Preserve the
+    BOUNCED state and all recipient/domain suppression until an operator verifies
+    the underlying delivery-status notification.
+    """
     now = now or datetime.now(timezone.utc)
-    reset, valid_emails = 0, set()
+    pending = 0
     for attempt in outreach_attempts or []:
-        if not isinstance(attempt, dict) or attempt.get("status") != "BOUNCED":
+        if not isinstance(attempt, dict) or str(attempt.get("status", "")).upper() != "BOUNCED":
             continue
         if _is_verified_campaign_bounce(attempt, now):
-            valid_emails.add(str(attempt.get("email", "")).strip().lower())
-            continue
-        attempt["status"] = "SENT"
-        for key in ("bounced_at", "bounce_original_message_id", "bounce_received_at"):
-            attempt.pop(key, None)
-        attempt["bounce_reconciled_at"] = now.isoformat()
-        reset += 1
-    for lead in leads or []:
-        if isinstance(lead, dict) and lead.get("status") == "BOUNCED":
-            if str(lead.get("email", "")).strip().lower() not in valid_emails:
-                lead["status"] = "PITCHED"
-                lead["bounce_status_reconciled_at"] = now.isoformat()
-    return reset
+            attempt["bounce_audit_status"] = "VERIFIED_DSN"
+        else:
+            attempt["bounce_audit_status"] = "UNVERIFIED_PENDING_REVIEW"
+            attempt["bounce_audit_checked_at"] = now.isoformat()
+            pending += 1
+    # Never rewrite a BOUNCED lead to PITCHED based only on missing evidence.
+    return pending
 
 
 def evaluate_email_ramp(outreach_attempts, leads, now=None):
