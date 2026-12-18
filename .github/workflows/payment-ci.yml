@@ -26,4 +26,4 @@ jobs:
       - name: Run complete regression suite
         env:
           AUDIT_MODE: "true"
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: python -c "import sys, unittest; sys.path.insert(0, 'tests'); import smtp_guard; suite=unittest.defaultTestLoader.discover('tests', pattern='test_*.py'); result=unittest.TextTestRunner(verbosity=2).run(suite); raise SystemExit(0 if result.wasSuccessful() else 1)"
