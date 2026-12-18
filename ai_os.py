@@ -11,7 +11,7 @@ from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_act
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply, scope_price_quote
 from commander import EmailCommander
-from boardroom import notify_boss_payment_intent, notify_boss_payment_pending, notify_boss_discount_request, notify_opt_out, send_cycle_telemetry, notify_engine_self_healed
+from boardroom import notify_boss_payment_pending, notify_boss_discount_request, notify_opt_out, send_cycle_telemetry, notify_engine_self_healed
 from compliance import check_outreach_compliance
 from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
