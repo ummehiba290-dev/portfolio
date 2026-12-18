@@ -505,14 +505,14 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
 
     def test_invoice_only_alert_does_not_lock_deal(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             result = process_inbound_reply(lead, "Please send the invoice and payment link.")
         self.assertEqual(result["new_status"], "PAYMENT_QUERY_REQUIRES_HUMAN")
         self.assertFalse(result["deal_accepted"])
 
     def test_explicit_acceptance_locks_deal_before_payment(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             result = process_inbound_reply(lead, "We accept your proposal. Please send the invoice.")
         self.assertEqual(result["new_status"], "DEAL_ACCEPTED_AWAITING_PAYMENT")
         self.assertTrue(result["deal_accepted"])
@@ -730,12 +730,13 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         lead = {"email": "prospect@solartech.com", "business_name": "SolarTech", "status": "PITCHED"}
         reply_msg = "We want to move forward with the $549 package. Please send the payment link."
 
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             action_result = process_inbound_reply(lead, reply_msg)
         self.assertIsInstance(action_result, dict)
         self.assertEqual(action_result.get("intent"), "PAYMENT_INTENT")
         self.assertEqual(action_result.get("new_status"), "DEAL_ACCEPTED_AWAITING_PAYMENT")
-        self.assertTrue(action_result.get("boss_alerted", False))
+        self.assertFalse(action_result.get("boss_alerted", False))
+        self.assertTrue(action_result.get("boss_notified", False))
 
     def test_discover_verified_leads(self):
         leads = discover_verified_leads(query="dental clinics UK", limit=2)
