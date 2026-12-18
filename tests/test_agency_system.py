@@ -797,7 +797,14 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertEqual(body.count("71-75 Shelton Street"), 1)
             self.assertEqual(body.count("This is an advertisement from Ummehiba Enterprises."), 1)
             self.assertEqual(body.count("Reply STOP to opt out."), 1)
-            self.assertEqual(body.count("Ummehiba Enterprises\\n71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom\\nThis is an advertisement from Ummehiba Enterprises.\\nReply STOP to opt out."), 1)
+            lines = body.splitlines()
+            expected_footer = [
+                "Ummehiba Enterprises",
+                "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom",
+                "This is an advertisement from Ummehiba Enterprises.",
+                "Reply STOP to opt out.",
+            ]
+            self.assertTrue(any(lines[i:i + 4] == expected_footer for i in range(max(0, len(lines) - 3))))
             self.assertNotIn("Best regards", body)
             self.assertIn("List-Unsubscribe", sent)
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
