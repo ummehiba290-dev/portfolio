@@ -152,7 +152,7 @@ class TestDynamicPricingNegotiation(unittest.TestCase):
             "project_brief": "Full-stack Next.js client portal with CRM integration",
         }
         result = process_inbound_reply(lead, "We are ready to pay. Please send the invoice.")
-        self.assertEqual(result["new_status"], "PAYMENT_PENDING")
+        self.assertEqual(result["deal_status"], "PAYMENT_PENDING")
         self.assertEqual(lead["deal_status"], "PAYMENT_PENDING")
         self.assertFalse(result["invoice_issued"])
         self.assertTrue(result["boss_alerted"])
