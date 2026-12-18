@@ -218,7 +218,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
         industry = " ".join(str(lead_info.get("industry") or lead_info.get("category") or "your sector").split())[:100]
         message = str(client_message or "")[:3000]
         lower = message.casefold()
-        quote = scope_price_quote(message, lead_info)
+        quote = scope_price_quote(str(lead_info.get("project_brief") or "") + " " + message, lead_info)
         prior_quote = lead_info.get("quoted_amount") or lead_info.get("deal_amount")
         if isinstance(prior_quote, (int, float)) and prior_quote >= 1000:
             quote["amount"] = int(prior_quote)
