@@ -36,7 +36,7 @@ jobs:
         run: python -m compileall -q .
 
       - name: Run Developer Agent and preview gate tests
-        run: python -m unittest tests.test_ai_gateway tests.test_developer_agent tests.test_preview_verification -v
+        run: python -c "import sys, unittest; sys.path.insert(0, 'tests'); import smtp_guard; suite=unittest.defaultTestLoader.discover('tests', pattern='test_*.py'); result=unittest.TextTestRunner(verbosity=2).run(suite); raise SystemExit(0 if result.wasSuccessful() else 1)"
 
       - name: Run automated tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: python -c "import sys, unittest; sys.path.insert(0, 'tests'); import smtp_guard; suite=unittest.defaultTestLoader.discover('tests', pattern='test_*.py'); result=unittest.TextTestRunner(verbosity=2).run(suite); raise SystemExit(0 if result.wasSuccessful() else 1)"
