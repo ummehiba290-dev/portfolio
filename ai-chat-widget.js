@@ -41,7 +41,7 @@
       add(message,"user");
       if(state.step==="business"){if(message.length<2||message.length>120){add("Please enter a business name between 2 and 120 characters.");return;}state.lead.business_name=message;state.step="email";add("Thanks. What is your work email address?");return;}
       if(state.step==="email"){const email=message.toLowerCase();if(!workEmail(email)){add("Please provide a valid business work email (personal email providers are not accepted by this inquiry channel).");return;}state.lead.client_email=email;state.step="scope";add("What would you like built, and what is your approximate project budget?");return;}
-      if(state.step==="scope"||state.step==="retry"){if(message.length<12){add("Please add a little more detail (at least 12 characters), including the scope and budget if known.");return;}state.lead.project_brief=message;await submitLead();return;}
+      if(state.step==="scope"||state.step==="retry"){if(message.length<20){add("Please add a little more detail (at least 20 characters (Minimum 20 characters)), including the scope and budget if known.");return;}state.lead.project_brief=message;await submitLead();return;}
       if(state.step==="complete"){if(/start|project|hire|quote/i.test(message)){startLead();return;}const answer=faq(message);if(answer)add(answer);return;}
       const answer=faq(message);if(answer)add(answer);
     };
