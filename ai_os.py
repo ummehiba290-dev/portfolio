@@ -153,7 +153,7 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
                     client_name=lead.get("business_name") or lead.get("domain") or "Unidentified client",
                     amount=str(quote.get("amount", lead.get("deal_amount", "TBC"))),
                     project_tier=str(quote.get("label", lead.get("project_tier", "Custom scope"))),
-                    discounted_amount=str(max(1000, int(round(float(quote.get("amount", 1250)) * 0.90))),
+                    discounted_amount=str(int(max(1000, float(quote.get("amount", 1250)) * 0.90))),
                     client_email=lead.get("email", ""),
                 )
             except Exception as exc:
