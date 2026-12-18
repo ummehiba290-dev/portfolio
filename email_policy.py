@@ -7,6 +7,19 @@ from scraper import is_valid_email_and_mx
 BUSINESS_ADDRESS = '71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom'
 DISCLOSURE = 'This is an advertisement from Ummehiba Enterprises.'
 STOP = 'Reply STOP to opt out of future performance insights.'
+LIVE_QUOTA_STATUSES = {"SENT", "DELIVERED", "ATTEMPTING", "PENDING_SMTP"}
+EXCLUDED_QUOTA_STATUSES = {
+    "SIMULATED", "MOCK", "MOCK_SENT", "REJECTED", "INVALID",
+    "DNS_FAILED", "POLICY_BLOCKED", "CANCELLED",
+}
+
+
+def _consumes_live_quota(item):
+    """Fail conservatively: only explicitly excluded statuses release quota."""
+    if not isinstance(item, dict):
+        return False
+    status = str(item.get("status") or "").strip().upper()
+    return status not in EXCLUDED_QUOTA_STATUSES
 class EmailPolicyError(RuntimeError): pass
 def canonical_footer():
     return '\n\nBest regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
@@ -36,7 +49,7 @@ def authorize_and_reserve(recipient):
     attempts = state.setdefault('outreach_attempts', [])
     now = datetime.now(timezone.utc); cutoff = now - timedelta(hours=24); recent = []
     for item in attempts:
-        if not isinstance(item, dict): continue
+        if not _consumes_live_quota(item): continue
         try:
             stamp = datetime.fromisoformat(str(item.get('attempted_at','')).replace('Z','+00:00'))
             if stamp.tzinfo is None: stamp = stamp.replace(tzinfo=timezone.utc)
@@ -74,7 +87,7 @@ def summarize_attempt_quota(attempts, max_per_run: int = 2, run_id: str = 'local
     cutoff = now - timedelta(hours=24)
     recent = []
     for item in attempts or []:
-        if not isinstance(item, dict):
+        if not _consumes_live_quota(item):
             continue
         try:
             stamp = datetime.fromisoformat(str(item.get('attempted_at', '')).replace('Z', '+00:00'))
@@ -86,13 +99,25 @@ def summarize_attempt_quota(attempts, max_per_run: int = 2, run_id: str = 'local
         except (TypeError, ValueError):
             continue
     status_counts = {}
-    for item in recent:
-        status = str(item.get('status') or 'LEGACY_UNKNOWN').upper()
-        status_counts[status] = status_counts.get(status, 0) + 1
+    excluded_counts = {}
+    for item in attempts or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(item.get('attempted_at', '')).replace('Z', '+00:00'))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            stamp = stamp.astimezone(timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        if not (cutoff <= stamp <= now):
+            continue
+        status = str(item.get('status') or 'LEGACY_UNKNOWN').strip().upper()
+        target = status_counts if _consumes_live_quota(item) else excluded_counts
+        target[status] = target.get(status, 0) + 1
     same_run = sum(
         1 for item in recent
         if str(item.get('workflow_run_id', 'local')) == str(run_id)
-        and item.get('status') in {'ATTEMPTING', 'SENT', 'FAILED'}
     )
     per_run_limit = max(0, min(2, int(max_per_run)))
     rolling_remaining = max(0, 24 - len(recent))
@@ -100,6 +125,8 @@ def summarize_attempt_quota(attempts, max_per_run: int = 2, run_id: str = 'local
     return {
         'attempts_last_24h': len(recent),
         'attempt_status_counts': status_counts,
+        'excluded_attempt_status_counts': excluded_counts,
+        'excluded_attempts_last_24h': sum(excluded_counts.values()),
         'same_run_attempts': same_run,
         'rolling_limit': 24,
         'rolling_remaining': rolling_remaining,
@@ -109,12 +136,16 @@ def summarize_attempt_quota(attempts, max_per_run: int = 2, run_id: str = 'local
     }
 
 
-def available_run_slots(max_per_run: int = 2) -> int:
-    """Fail closed; reserve no more than the remaining shared per-run quota."""
+def attempt_quota_snapshot(max_per_run: int = 2) -> dict:
+    """Return a status-aware quota snapshot from the encrypted CRM ledger."""
     state = _state()
-    snapshot = summarize_attempt_quota(
+    return summarize_attempt_quota(
         state.get('outreach_attempts', []),
         max_per_run=max_per_run,
         run_id=os.getenv('GITHUB_RUN_ID', 'local'),
     )
-    return snapshot['available_slots']
+
+
+def available_run_slots(max_per_run: int = 2) -> int:
+    """Fail closed; reserve no more than the remaining shared per-run quota."""
+    return attempt_quota_snapshot(max_per_run=max_per_run)['available_slots']
