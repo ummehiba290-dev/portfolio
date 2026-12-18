@@ -1,7 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch
-from email_policy import authorize_and_reserve, available_run_slots, canonical_footer, EmailPolicyError, BUSINESS_ADDRESS, DISCLOSURE, STOP
+from email_policy import authorize_and_reserve, available_run_slots, canonical_footer, summarize_attempt_quota, EmailPolicyError, BUSINESS_ADDRESS, DISCLOSURE, STOP
 
 class FakeCRM:
     state = {}
@@ -48,6 +48,22 @@ class TestCentralEmailPolicy(unittest.TestCase):
             self.assertEqual(available_run_slots(), 1)
             FakeCRM.state['outreach_attempts'].append({'attempted_at': __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(), 'workflow_run_id': 'run-1', 'status': 'ATTEMPTING'})
             self.assertEqual(available_run_slots(), 0)
+
+    def test_quota_snapshot_explains_rolling_and_same_run_blockers(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        attempts = [
+            {'attempted_at': (now - timedelta(minutes=5)).isoformat(), 'workflow_run_id': 'run-1', 'status': 'SENT'},
+            {'attempted_at': (now - timedelta(minutes=4)).isoformat(), 'workflow_run_id': 'run-1', 'status': 'FAILED'},
+            {'attempted_at': (now - timedelta(minutes=3)).isoformat(), 'workflow_run_id': 'run-2', 'status': 'ATTEMPTING'},
+            {'attempted_at': (now - timedelta(hours=25)).isoformat(), 'workflow_run_id': 'run-1', 'status': 'SENT'},
+        ]
+        snapshot = summarize_attempt_quota(attempts, run_id='run-1', now=now)
+        self.assertEqual(snapshot['attempts_last_24h'], 3)
+        self.assertEqual(snapshot['attempt_status_counts'], {'SENT': 1, 'FAILED': 1, 'ATTEMPTING': 1})
+        self.assertEqual(snapshot['same_run_attempts'], 2)
+        self.assertEqual(snapshot['available_slots'], 0)
+        self.assertEqual(snapshot['rolling_remaining'], 21)
 
     def test_reservation_is_written_to_shared_ledger(self):
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True), patch('email_policy.os.getenv', side_effect=lambda k,d=None: 'test-run' if k == 'GITHUB_RUN_ID' else d):
