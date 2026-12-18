@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 NOWPAYMENTS_INVOICE_URL = "https://api.nowpayments.io/v1/invoice"
 SETTLEMENT_CURRENCY = "usdtbsc"
-DEFAULT_IPN_CALLBACK_URL = "https://agency-client-preview.vercel.app/api/payment-ipn"
+DEFAULT_IPN_CALLBACK_URL = "https://ummehiba-agency-hq.vercel.app/api/payment-ipn"
 
 
 class InvoiceConfigurationError(RuntimeError):
