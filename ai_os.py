@@ -676,13 +676,20 @@ def run_agency_cycle() -> Dict[str, Any]:
     closer_ready = True
     if commander.audit_mode:
         recovery.observe("Closer", "HEALTHY", "audit mode; no live dispatch permitted")
-    elif not commander.verify_connectivity():
-        closer_ready = False
-        recovery.observe("Closer", "BLOCKED", "Gmail authentication failed; no live dispatch")
-        supervisor_events.append("Closer preflight failed; live sends safely disabled for this run; Hunter and CRM processing continue.")
-        _notify_isolated_error("Closer", RuntimeError("Gmail connectivity preflight failed"), len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     else:
-        recovery.observe("Closer", "HEALTHY", "Gmail SMTP/IMAP authentication verified")
+        try:
+            connectivity_ok = commander.verify_connectivity()
+        except Exception as exc:
+            connectivity_ok = False
+            _notify_isolated_error("Closer preflight", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
+        if not connectivity_ok:
+            closer_ready = False
+            recovery.observe("Closer", "BLOCKED", "Gmail authentication failed; no live dispatch")
+            supervisor_events.append("Closer preflight failed; live sends safely disabled for this run; Hunter and CRM processing continue.")
+            if not any("Closer preflight" in item for item in supervisor_events):
+                _notify_isolated_error("Closer", RuntimeError("Gmail connectivity preflight failed"), len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
+        else:
+            recovery.observe("Closer", "HEALTHY", "Gmail SMTP/IMAP authentication verified")
     try:
         inbound_stats = process_inbound_replies(commander, crm_state)
     except Exception as exc:
@@ -1065,7 +1072,11 @@ def run_agency_cycle() -> Dict[str, Any]:
             "or United Kingdom or Canada or Australia or United Arab Emirates; professional services, "
             "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
         )
-        fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
+        try:
+            fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
+        except Exception as exc:
+            fresh_targets = []
+            _notify_isolated_error("Hunter refill", exc, len(prospect_pool), len(prospect_pool), supervisor_events)
         discovery_stats["discovered_count"] += sum(1 for item in fresh_targets if isinstance(item, dict))
         discovery_stats["mx_valid_count"] += sum(
             1 for item in fresh_targets if isinstance(item, dict) and item.get("email_mx_verified") is True
