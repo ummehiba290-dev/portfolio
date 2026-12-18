@@ -207,7 +207,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         with patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": "https://discord.example/webhook"}, clear=True):
             with patch("payment_service._request_json", return_value=None) as post:
                 self.assertTrue(send_payment_red_alert({"business_name": "Example", "client_email": "a@b.com"},
-                                                       Decimal("1500.00"), "0x" + "a" * 64))
+                                                       Decimal("1500.00"), "0x" + "a" * 64, deal_status="PAID", txid_confirmed=True))
         self.assertEqual(post.call_args.args[0], "https://discord.example/webhook")
 
     def test_masking_and_confirmed_payment_alert(self):
@@ -217,7 +217,7 @@ class PaymentLifecycleTests(unittest.TestCase):
                 self.assertTrue(send_payment_red_alert({
                     "business_name": "@everyone Example Co", "client_email": "buyer@example.com",
                     "project_tier": "Enterprise",
-                }, Decimal("1500.00"), "0x" + "a" * 64))
+                }, Decimal("1500.00"), "0x" + "a" * 64, deal_status="PAID", txid_confirmed=True))
         payload = post.call_args.kwargs["payload"]
         self.assertIn("@everyone 🔥 BOSS PAYMENT ALERT! 🔥", payload["content"])
         self.assertIn("PAYMENT CONFIRMED", payload["content"])
