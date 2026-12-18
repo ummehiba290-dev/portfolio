@@ -47,29 +47,31 @@ class TestSerpApiAccountInfo(unittest.TestCase):
         mocked_open.assert_not_called()
 
 
-    @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key"})
-    @patch("scraper.discover_overpass_b2b_leads", return_value=[{"domain": "example.org", "email": "hello@example.org"}])
+    @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key", "GITHUB_RUN_NUMBER": "0"})
+    @patch("scraper._regional_overpass_fallback", return_value=[{
+        "domain": "example.org", "email": "hello@example.org", "country_verified": True
+    }])
     @patch("scraper.get_serpapi_account_info", return_value={"plan_searches_left": 20, "total_searches_left": 20})
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
     @patch("scraper.safe_urlopen")
-    def test_quota_guard_blocks_paid_search_at_twenty(self, mocked_open, mocked_ddg, mocked_account, mocked_overpass):
+    def test_quota_guard_blocks_paid_search_and_uses_rotating_market_overpass(self, mocked_open, mocked_ddg, mocked_account, mocked_regional):
         from scraper import discover_verified_leads
-        leads = discover_verified_leads(limit=1)
+        leads = discover_verified_leads(query="dentist New York NY official website", limit=1)
         self.assertEqual(leads[0]["domain"], "example.org")
         mocked_account.assert_called_once()
-        mocked_overpass.assert_called_once()
+        mocked_regional.assert_called_once_with("US", "United States", "New York, New York", "amenity=dentist", 1)
         mocked_open.assert_not_called()
 
-    @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key"})
-    @patch("scraper.discover_overpass_b2b_leads", return_value=[])
+    @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key", "GITHUB_RUN_NUMBER": "0"})
+    @patch("scraper._regional_overpass_fallback", return_value=[])
     @patch("scraper.get_serpapi_account_info", return_value={})
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
     @patch("scraper.safe_urlopen")
-    def test_unknown_quota_fails_closed(self, mocked_open, mocked_ddg, mocked_account, mocked_overpass):
+    def test_unknown_quota_fails_closed(self, mocked_open, mocked_ddg, mocked_account, mocked_regional):
         from scraper import discover_verified_leads
-        discover_verified_leads(limit=1)
+        discover_verified_leads(query="dentist New York NY official website", limit=1)
         mocked_account.assert_called_once()
-        mocked_overpass.assert_called_once()
+        mocked_regional.assert_called_once()
         mocked_open.assert_not_called()
 
     def test_remaining_quota_preserves_zero_and_uses_conservative_minimum(self):
