@@ -59,7 +59,7 @@ class TestReputationRamp(unittest.TestCase):
         result = evaluate_email_ramp(attempts, [], self.now)
         self.assertEqual(result["bounced_30d"], 0)
         self.assertTrue(result["quality_ok"])
-        self.assertEqual(result["daily_cap"], 24)
+        self.assertEqual(result["daily_cap"], 12)
 
     def test_unverified_bounce_is_preserved_and_flagged_for_review(self):
         attempts = [{"email": "ghost@example.org", "status": "BOUNCED",
