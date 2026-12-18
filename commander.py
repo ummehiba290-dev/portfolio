@@ -121,7 +121,7 @@ class EmailCommander:
             print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
             return False
 
-        canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
+        canonical_portfolio = "https://ummehiba-agency-hq.vercel.app/"
         canonical_email = "ummehiba290@gmail.com"
         if "ummehiba.com" in body_text.casefold() or "info@ummehiba.com" in body_text.casefold():
             print("[EMAIL ERROR] Unapproved legacy brand identity in body; live dispatch blocked.")
