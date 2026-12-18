@@ -31,7 +31,8 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
         mocked.side_effect=[http_error(404),FakeResponse('{"subject":"Backup","body":"Valid body","tier":"Custom"}')]
         self.assertEqual(json.loads(ai_gateway.generate_text("test",system_prompt="JSON only"))["subject"],"Backup")
         self.assertEqual(mocked.call_count,2)
-        self.assertIn("/models/gemini-3.8-flash:generateContent",mocked.call_args.args[0].full_url)
+        self.assertIn("/models/gemini-3.8-flash:generateContent",mocked.call_args_list[0].args[0].full_url)
+        self.assertIn("/models/gemini-3.5-flash-lite:generateContent",mocked.call_args_list[1].args[0].full_url)
 
     @patch.dict(os.environ,{},clear=True)
     @patch("ai_gateway.urllib.request.urlopen")
