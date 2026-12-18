@@ -83,12 +83,25 @@ class TestPlatformHunter(unittest.TestCase):
         self.assertEqual(query_params["subcategory_id"], ["531770282584862733"])
 
     @patch.dict(os.environ, {}, clear=True)
+    @patch("platform_hunter.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
     @patch("platform_hunter.safe_urlopen")
-    def test_missing_search_key_returns_no_opportunities(self, mocked_open):
+    def test_missing_search_key_uses_keyless_fallback(self, mocked_open, mocked_ddg):
         results, next_cursor = platform_hunter.discover_platform_opportunities(cursor=0)
         self.assertEqual(results, [])
         self.assertEqual(next_cursor, 1)
         mocked_open.assert_not_called()
+        mocked_ddg.assert_called_once()
+
+    @patch.dict(os.environ, {"SERPAPI_API_KEY": "test-key"})
+    @patch("platform_hunter.duckduckgo_search_payload", return_value={"organic_results": [{"link": "https://www.upwork.com/jobs/~01fallback", "title": "Need a website developer", "snippet": "Public job signal"}], "provider": "ddg-html"})
+    @patch("platform_hunter.safe_urlopen")
+    def test_keyless_fallback_runs_when_paid_search_is_not_authorized(self, mocked_open, mocked_ddg):
+        results, next_cursor = platform_hunter.discover_platform_opportunities(cursor=0, use_serpapi=False)
+        self.assertEqual(next_cursor, 1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["platform"], "Upwork")
+        mocked_open.assert_not_called()
+        mocked_ddg.assert_called_once()
 
 
 if __name__ == "__main__":

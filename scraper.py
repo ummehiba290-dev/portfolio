@@ -391,6 +391,34 @@ def get_serpapi_account_info() -> Dict[str, Any]:
         print(f"[SERPAPI ACCOUNT] Account check failed ({type(exc).__name__}); search discovery will pause safely.")
         return {}
 
+def serpapi_remaining_searches(account: Dict[str, Any]) -> Any:
+    """Return the most conservative verified remaining-search count, preserving zero."""
+    if not isinstance(account, dict):
+        return None
+    values = []
+    for key in ("plan_searches_left", "total_searches_left"):
+        value = account.get(key)
+        if value is None:
+            continue
+        try:
+            parsed = int(value)
+        except (TypeError, ValueError):
+            continue
+        if parsed >= 0:
+            values.append(parsed)
+    return min(values) if values else None
+
+
+def serpapi_paid_search_allowed(account: Dict[str, Any], safety_reserve: int = 20) -> bool:
+    """Fail closed on unknown quota and retain a configurable provider safety reserve."""
+    try:
+        reserve = max(0, int(safety_reserve))
+    except (TypeError, ValueError):
+        reserve = 20
+    remaining = serpapi_remaining_searches(account)
+    return remaining is not None and remaining > reserve
+
+
 def discover_verified_leads(
     query: str = "small businesses needing web development",
     limit: int = 10,
@@ -405,13 +433,8 @@ def discover_verified_leads(
     overpass_results = []
     if api_key:
         account = get_serpapi_account_info()
-        remaining_values = [
-            account.get("total_searches_left"),
-            account.get("plan_searches_left"),
-        ]
-        known_remaining = [int(v) for v in remaining_values if v is not None]
-        remaining = min(known_remaining) if known_remaining else None
-        if remaining is None or remaining <= 20:
+        remaining = serpapi_remaining_searches(account)
+        if not serpapi_paid_search_allowed(account, safety_reserve=20):
             print("[SerpApi Guard] Quota <= 20 remaining. Routed to zero-cost Overpass engine.")
             api_key = ""
             try:

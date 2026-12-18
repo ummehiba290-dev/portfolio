@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Tuple
 
 from safe_http import safe_urlopen
+from discovery_fallback import duckduckgo_search_payload
 
 
 SEARCH_ENDPOINT = "https://serpapi.com/search.json"
@@ -49,38 +50,40 @@ def _canonical_platform_url(raw_url: str, allowed_domain: str) -> str:
         return ""
 
 
-def discover_platform_opportunities(cursor: int = 0, limit: int = 5) -> Tuple[List[Dict[str, str]], int]:
-    """Return only public search-result signals; never scrape login-only pages or apply to jobs."""
+def discover_platform_opportunities(cursor: int = 0, limit: int = 5, use_serpapi: bool = True) -> Tuple[List[Dict[str, str]], int]:
+    """Collect public buying signals; never log into platforms, DM, or submit proposals."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
     next_cursor = (int(cursor or 0) + 1) % len(PLATFORM_QUERIES)
-    if not api_key:
-        print("[PLATFORM HUNTER] SERPAPI_API_KEY missing; platform opportunity search paused.")
-        return [], next_cursor
-
     platform, allowed_domain, engine, query = PLATFORM_QUERIES[int(cursor or 0) % len(PLATFORM_QUERIES)]
-    params_dict = {
-        "engine": engine,
-        "q": query,
-        "api_key": api_key,
-        "num": 10,
-    }
-    if engine == "upwork_jobs":
-        params_dict["sort_by"] = "newest"
-        params_dict["category_id"] = "531770282580668418"
-        params_dict["subcategory_id"] = "531770282584862733"
-    else:
-        params_dict["tbs"] = "qdr:m"
-    params = urllib.parse.urlencode(params_dict)
-    request = urllib.request.Request(
-        f"{SEARCH_ENDPOINT}?{params}",
-        headers={"User-Agent": "UmmehibaPublicOpportunityResearch/1.0"},
-    )
-    try:
-        with safe_urlopen(request, timeout=15) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        print(f"[PLATFORM HUNTER ERROR] {platform} search failed ({type(exc).__name__}); credentials and provider details redacted.")
-        return [], next_cursor
+    payload = {"organic_results": [], "provider": "none"}
+    if api_key and use_serpapi:
+        params_dict = {"engine": engine, "q": query, "api_key": api_key, "num": 10}
+        if engine == "upwork_jobs":
+            params_dict["sort_by"] = "newest"
+            params_dict["category_id"] = "531770282580668418"
+            params_dict["subcategory_id"] = "531770282584862733"
+        else:
+            params_dict["tbs"] = "qdr:m"
+        params = urllib.parse.urlencode(params_dict)
+        request = urllib.request.Request(
+            f"{SEARCH_ENDPOINT}?{params}",
+            headers={"User-Agent": "UmmehibaPublicOpportunityResearch/1.0"},
+        )
+        try:
+            with safe_urlopen(request, timeout=15) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            print(f"[PLATFORM HUNTER ERROR] {platform} paid search failed ({type(exc).__name__}); rotating to keyless providers.")
+    if not payload.get("organic_results"):
+        fallback_query = (
+            'site:upwork.com/jobs ("website development" OR "web application" OR "AI chatbot")'
+            if engine == "upwork_jobs" else query
+        )
+        try:
+            payload = duckduckgo_search_payload(fallback_query)
+        except Exception as exc:
+            print(f"[PLATFORM HUNTER ERROR] {platform} keyless fallback failed ({type(exc).__name__}).")
+            payload = {"organic_results": [], "provider": "none"}
 
     results = []
     seen = set()
