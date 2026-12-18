@@ -353,6 +353,79 @@ def _public_contact_evidence_from_site(base_url: str) -> dict:
     return {"address":"","phone":"","source_url":""}
 
 
+def enrich_lead_public_profile(lead: Dict[str, Any]) -> Dict[str, Any]:
+    """Enrich a held lead only with evidence fetched from its own public website.
+
+    This function never changes eligibility/status and never relaxes compliance.
+    Each extracted field is accompanied by the source URL for later audit.
+    """
+    if not isinstance(lead, dict):
+        return {}
+    domain = str(lead.get("domain") or "").strip().lower()
+    if not domain or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", domain):
+        return {}
+    base_url = str(lead.get("website") or ("https://" + domain)).strip()
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower().removeprefix("www.") != domain:
+        base_url = "https://" + domain
+    paths = ("", "/contact", "/contact-us", "/about", "/about-us", "/team")
+    evidence = {"pages_checked": [], "business_name": "", "address": "", "phone": "",
+                "city": "", "state": "", "postal_code": "", "source_urls": []}
+    for path in paths:
+        url = urllib.parse.urljoin(base_url.rstrip("/") + "/", path.lstrip("/"))
+        try:
+            page = html.unescape(_fetch_text(url, timeout=6))
+        except Exception:
+            continue
+        if not page:
+            continue
+        evidence["pages_checked"].append(url)
+        # Prefer explicit organization names from JSON-LD and page metadata.
+        name_match = re.search(
+            r'<(?:title|meta[^>]+(?:property|name)=["\'](?:og:site_name|application-name)["\'][^>]*content)=["\']([^"\']{2,160})',
+            page, re.I
+        )
+        json_name = re.search(r'"(?:legalName|name)"\s*:\s*"([^"]{2,160})"', page, re.I)
+        candidate_name = (json_name.group(1) if json_name else name_match.group(1) if name_match else "")
+        if candidate_name and not evidence["business_name"]:
+            evidence["business_name"] = html.unescape(re.sub(r"\s+", " ", candidate_name)).strip()
+        structured = public_postal_address_from_jsonld(page)
+        is_contact = path in {"/contact", "/contact-us"}
+        plain = _extract_plain_html_contact_evidence(page, include_body=is_contact)
+        if structured and not evidence["address"]:
+            evidence["address"] = structured
+            evidence["source_urls"].append(url)
+        if plain.get("address") and not evidence["address"]:
+            evidence["address"] = plain["address"]
+            evidence["source_urls"].append(url)
+        for key in ("city", "state", "postal_code", "phone"):
+            if plain.get(key) and not evidence.get(key):
+                evidence[key] = plain[key]
+                if url not in evidence["source_urls"]:
+                    evidence["source_urls"].append(url)
+    evidence["business_name"] = evidence["business_name"] or str(lead.get("business_name") or "")
+    if evidence["business_name"]:
+        lead["business_name"] = evidence["business_name"][:160]
+    if evidence["address"]:
+        lead["public_business_address"] = evidence["address"][:500]
+        lead["public_business_address_source_url"] = evidence["source_urls"][0] if evidence["source_urls"] else ""
+    if evidence["phone"]:
+        lead["public_business_phone"] = evidence["phone"][:60]
+    if evidence["city"]:
+        lead["city"] = evidence["city"][:100]
+    if evidence["state"]:
+        lead["state"] = evidence["state"][:100]
+    if evidence["postal_code"]:
+        lead["postal_code"] = evidence["postal_code"][:20]
+    lead["public_profile_enrichment"] = {
+        "checked_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "pages_checked": evidence["pages_checked"],
+        "source_urls": evidence["source_urls"],
+        "fields_found": [key for key in ("business_name", "address", "phone", "city", "state", "postal_code") if evidence.get(key)],
+    }
+    return evidence
+
+
 def _is_excluded_directory_result(domain: str, title: str = "", snippet: str = "") -> bool:
     host = str(domain or "").lower().removeprefix("www.").rstrip(".")
     if any(host == item or host.endswith("." + item) for item in EXCLUDED_DIRECTORY_DOMAINS):
@@ -424,8 +497,9 @@ def discover_verified_leads(
     limit: int = 10,
     use_serpapi: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Discover real public business websites; use SerpAPI only when its quota was reserved."""
-    api_key = os.getenv("SERPAPI_API_KEY", "").strip() if use_serpapi else ""
+    """Discover real public business websites using only keyless OSM/Overpass/DDG providers."""
+    # SerpApi is permanently disabled: discovery must remain keyless and quota-independent.
+    api_key = ""
     try:
         limit = max(1, min(int(limit), 10))
     except (TypeError, ValueError):
@@ -451,7 +525,16 @@ def discover_verified_leads(
     if not api_key:
         print("[LEAD DISCOVERY] SerpAPI disabled; using zero-cost/keyless discovery.")
     queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
-    queries = queries[:MAX_SEARCH_QUERIES]
+    # Add profile-rich, service-specific variants when a city/state hint is present.
+    location_match = re.search(r"([A-Z][A-Za-z .'-]+,\s*(?:[A-Z]{2}|[A-Z][A-Za-z .'-]+))", " ".join(queries))
+    location = location_match.group(1) if location_match else ""
+    if location:
+        queries.extend([
+            f"dental clinic contact address {location}",
+            f"law firm office phone {location}",
+            f"HVAC company about us {location}",
+        ])
+    queries = list(dict.fromkeys(queries))[:MAX_SEARCH_QUERIES]
     results = list(overpass_results[:limit])
     seen_domains = {str(x.get("domain", "")).lower() for x in results if x.get("domain")}
     seen_emails = {str(x.get("email", "")).lower() for x in results if x.get("email")}
