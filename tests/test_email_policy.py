@@ -22,7 +22,7 @@ class TestCentralEmailPolicy(unittest.TestCase):
                 authorize_and_reserve('stop@example.com')
     def test_canonical_footer_contains_all_required_lines(self):
         footer = canonical_footer()
-        for required in ('Best regards,', 'Ummehiba Enterprises', BUSINESS_ADDRESS, DISCLOSURE, STOP):
+        for required in ('Ummehiba Enterprises', BUSINESS_ADDRESS, DISCLOSURE, STOP):
             self.assertIn(required, footer)
 
     def test_bounced_lead_is_permanently_suppressed(self):
@@ -38,8 +38,9 @@ class TestCentralEmailPolicy(unittest.TestCase):
                 authorize_and_reserve('hardbounce@example.com')
 
     def test_canonical_footer_has_single_signoff_and_exact_order(self):
-        expected = 'Best regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
-        self.assertEqual(canonical_footer().strip(), expected)
+        expected = 'Ummehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
+        self.assertEqual(canonical_footer(), expected)
+        self.assertEqual(len(canonical_footer().splitlines()), 4)
 
     def test_available_run_slots_respects_shared_run_and_rolling_quotas(self):
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch.dict(os.environ, {'GITHUB_RUN_ID': 'run-1'}):
