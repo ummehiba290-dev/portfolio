@@ -18,10 +18,12 @@ def build_public_metrics(source, *, previous_total_runs=0, run_status="success",
     if timestamp.tzinfo is None:
         timestamp = timestamp.replace(tzinfo=timezone.utc)
     operational = str(run_status).lower() in {"success", "completed", "operational"}
+    run_number = os.getenv("GITHUB_RUN_NUMBER", "")
+    run_floor = int(run_number) if str(run_number).isdigit() else 0
     dispatches = number("total_mails_sent", "smtp_accepted_sends", "lifetime_dispatches_count")
     capacity = number("email_ramp_daily_limit", "daily_email_cap") or 24
     return {
-        "total_runs_completed": previous_total_runs + 1,
+        "total_runs_completed": max(previous_total_runs + 1, run_floor),
         "lifetime_dispatches_count": dispatches,
         "system_health_status": "OPERATIONAL" if operational else "DEGRADED",
         "engine_ramp_capacity": f"{capacity}/day",
