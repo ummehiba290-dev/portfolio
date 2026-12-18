@@ -348,7 +348,7 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertIn(STOP, footer)
         self.assertEqual(BUSINESS_ADDRESS,
                          "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom")
-        self.assertEqual(PORTFOLIO_URL, "https://ummehiba290-dev.github.io/portfolio/")
+        self.assertEqual(PORTFOLIO_URL, "https://ummehiba-agency-hq.vercel.app/")
 
 
 
