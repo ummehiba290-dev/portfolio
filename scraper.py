@@ -537,7 +537,14 @@ def discover_verified_leads(
     queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
     # Add profile-rich, service-specific variants when a city/state hint is present.
     location_match = re.search(r"\b(?:in|near)\s+([A-Z][A-Za-z .'-]{1,40},\s*(?:[A-Z]{2}|[A-Z][A-Za-z .'-]{1,30}))", " ".join(queries))
-    location = location_match.group(1) if location_match else ""
+    if location_match:
+        location = location_match.group(1)
+    else:
+        try:
+            query_run = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
+        except (TypeError, ValueError):
+            query_run = 0
+        location = OSM_MARKET_ROTATION[query_run % len(OSM_MARKET_ROTATION)][2]
     if location:
         queries.extend([
             f"dental clinic contact address {location}",
