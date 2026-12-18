@@ -65,6 +65,53 @@ class TestCentralEmailPolicy(unittest.TestCase):
         self.assertEqual(snapshot['available_slots'], 0)
         self.assertEqual(snapshot['rolling_remaining'], 21)
 
+    def test_simulated_and_mock_attempts_do_not_consume_quota(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        attempts = [{'attempted_at': (now - timedelta(hours=1)).isoformat(), 'status': s}
+                    for s in ('SIMULATED', 'MOCK', 'MOCK_SENT')] * 8
+        snapshot = summarize_attempt_quota(attempts, now=now)
+        self.assertEqual(snapshot['rolling_remaining'], 24)
+        self.assertEqual(snapshot['attempts_last_24h'], 0)
+        self.assertEqual(snapshot['excluded_attempts_last_24h'], 24)
+
+    def test_pre_smtp_rejected_leads_do_not_consume_quota(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        attempts = [{'attempted_at': (now - timedelta(hours=1)).isoformat(), 'status': s}
+                    for s in ('DNS_FAILED', 'POLICY_BLOCKED', 'REJECTED', 'INVALID')]
+        snapshot = summarize_attempt_quota(attempts, now=now)
+        self.assertEqual(snapshot['rolling_remaining'], 24)
+        self.assertEqual(snapshot['excluded_attempts_last_24h'], 4)
+
+    def test_sent_and_attempting_consume_quota(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        attempts = [{'attempted_at': (now - timedelta(hours=1)).isoformat(), 'status': s}
+                    for s in ('SENT', 'ATTEMPTING')]
+        snapshot = summarize_attempt_quota(attempts, now=now)
+        self.assertEqual(snapshot['rolling_remaining'], 22)
+        self.assertEqual(snapshot['attempts_last_24h'], 2)
+
+    def test_conservative_default_for_unrecognized_status(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        attempts = [{'attempted_at': (now - timedelta(hours=1)).isoformat(), 'status': 'UNKNOWN'},
+                    {'attempted_at': (now - timedelta(hours=1)).isoformat()}]
+        snapshot = summarize_attempt_quota(attempts, now=now)
+        self.assertEqual(snapshot['rolling_remaining'], 22)
+
+    def test_authorize_reserve_ignores_pre_smtp_and_mock_history(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        FakeCRM.state['outreach_attempts'] = [
+            {'attempted_at': (now - timedelta(hours=1)).isoformat(), 'status': s}
+            for s in (['MOCK'] * 24 + ['DNS_FAILED'] * 4 + ['POLICY_BLOCKED'] * 4)
+        ]
+        with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True), patch('email_policy.os.getenv', side_effect=lambda k,d=None: 'new-run' if k == 'GITHUB_RUN_ID' else d):
+            token = authorize_and_reserve('live@example.com')
+        self.assertTrue(token)
+
     def test_reservation_is_written_to_shared_ledger(self):
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=True), patch('email_policy.os.getenv', side_effect=lambda k,d=None: 'test-run' if k == 'GITHUB_RUN_ID' else d):
             token = authorize_and_reserve('ok@example.com')
