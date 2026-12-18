@@ -117,16 +117,32 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
     }
 
 
+LIVE_QUOTA_STATUSES = {"SENT", "DELIVERED", "ATTEMPTING", "PENDING_SMTP"}
+EXCLUDED_QUOTA_STATUSES = {
+    "SIMULATED", "MOCK", "MOCK_SENT", "REJECTED", "INVALID",
+    "DNS_FAILED", "POLICY_BLOCKED", "CANCELLED",
+}
+
+
+def consumes_live_quota(item):
+    """Unknown/ambiguous outcomes count conservatively; only explicit non-live states are excluded."""
+    if not isinstance(item, dict):
+        return False
+    status = str(item.get("status") or "").strip().upper()
+    return status not in EXCLUDED_QUOTA_STATUSES
+
+
 def rolling_attempts_in_last_24h(outreach_attempts, now=None):
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
-    cutoff = now.astimezone(timezone.utc) - timedelta(hours=24)
+    now = now.astimezone(timezone.utc)
+    cutoff = now - timedelta(hours=24)
     count = 0
     for item in outreach_attempts or []:
-        if not isinstance(item, dict):
+        if not consumes_live_quota(item):
             continue
         attempted_at = _parse_timestamp(item.get("attempted_at"))
-        if attempted_at and cutoff <= attempted_at <= now.astimezone(timezone.utc):
+        if attempted_at and cutoff <= attempted_at <= now:
             count += 1
     return count

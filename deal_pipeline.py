@@ -5,7 +5,7 @@ import json
 import os
 import re
 
-from email_policy import available_run_slots
+from email_policy import attempt_quota_snapshot, available_run_slots
 from payment_service import (
     PaymentConfigurationError,
     PaymentRequestError,
@@ -139,6 +139,17 @@ def process_new_inquiries(limit: int = 10) -> dict:
                 "claimed": 0, "released": 0, "message_ids": [], "available_slots": 0}
 
     slots = min(2, available_run_slots())
+    try:
+        quota = attempt_quota_snapshot()
+        print(
+            f"[EMAIL QUOTA] 24h Rolling: {quota['attempts_last_24h']} live sent/attempting, "
+            f"{quota['excluded_attempts_last_24h']} simulated/rejected excluded | "
+            f"Cap: {quota['rolling_limit']} | Remaining: {quota['rolling_remaining']}"
+        )
+    except Exception as exc:
+        # Quota enforcement remains fail-closed in available_run_slots(); diagnostics
+        # must not break legacy callers or test doubles that only patch that gate.
+        print(f"[EMAIL QUOTA] Detailed status breakdown unavailable: {type(exc).__name__}")
     result = {
         "processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
         "claimed": 0, "released": 0, "message_ids": [], "available_slots": slots,
