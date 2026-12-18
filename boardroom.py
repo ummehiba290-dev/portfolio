@@ -107,7 +107,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
     inbound_processed = max(0, int(os.getenv("INBOUND_INQUIRIES_PROCESSED", "0") or 0))
     used = int(details.get("attempts_last_24h", 0) or 0)
-    limit = 24
+    limit = max(1, min(24, int(details.get("daily_attempt_limit", 12) or 12)))
     remaining = max(0, limit - used)
     discovered = max(0, int(metrics.get("discovered_count", leads_found) or 0))
     mx_valid = max(0, int(metrics.get("mx_valid_count", details.get("mx_valid_count", 0)) or 0))
@@ -116,7 +116,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     summary_content = (
         f"📊 Cycle Report — Discovered: {discovered} | MX Valid: {mx_valid} "
         f"| Emails Sent: {emails_dispatched} (Message-IDs: {msg_ids}) "
-        f"| Quota Remaining: {remaining}/24"
+        f"| Quota Remaining: {remaining}/{limit}"
     )
     cycle_limit = int(details.get("first_contact_cycle_limit", 1) or 0)
     platform_items = details.get("platform_opportunities", []) or []
