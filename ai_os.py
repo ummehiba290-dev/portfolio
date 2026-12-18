@@ -9,9 +9,9 @@ from typing import Dict, Any, Optional
 from crypto_guard import CryptoGuard
 from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
 from researcher import audit_website
-from strategist import generate_pitch, generate_deal_closer_reply
+from strategist import generate_pitch, generate_deal_closer_reply, scope_price_quote
 from commander import EmailCommander
-from boardroom import notify_boss_payment_intent, send_cycle_telemetry, notify_engine_self_healed
+from boardroom import notify_boss_payment_intent, notify_boss_payment_pending, notify_boss_discount_request, notify_opt_out, send_cycle_telemetry, notify_engine_self_healed
 from compliance import check_outreach_compliance
 from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
@@ -82,18 +82,17 @@ def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body
     lower = reply_text.lower().strip()
 
     opt_out = (
-        "unsubscribe", "opt out", "opt-out", "remove me", "remove us",
-        "do not email", "don't email", "stop emailing", "stop contacting",
-        "take me off", "do not contact", "don't contact", "do not follow up", "don't follow up", "no further emails",
+        "unsubscribe", "opt out", "opt-out", "remove", "do not email", "don't email",
+        "stop emailing", "stop contacting", "take me off", "do not contact", "don't contact",
+        "do not follow up", "don't follow up", "no further emails", "not interested",
     )
-    # A standalone STOP/UNSUBSCRIBE/REMOVE reply is an opt-out, too.
-    if re.fullmatch(r"(?:please\s+)?(?:stop|unsubscribe|remove)(?:\s+me)?[\s.!]*", lower):
+    if re.search(r"\bstop\b", lower) or re.fullmatch(r"(?:please\s+)?(?:unsubscribe|remove)(?:\s+me)?[\s.!]*", lower):
         return IntentResult("OPT_OUT")
     if any(term in lower for term in opt_out):
         return IntentResult("OPT_OUT")
 
     objections = (
-        "not interested", "no thanks", "no thank you", "pass on this",
+        "no thanks", "no thank you", "pass on this",
         "not looking", "not at this time", "not right now", "too expensive",
         "too costly", "outside our budget", "over our budget",
     )
@@ -102,8 +101,8 @@ def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body
 
     payment_terms = (
         "send the invoice", "send invoice", "payment link", "payment details",
-        "bank details", "wire details", "where do we pay", "how can we pay",
-        "ready to pay", "pay the deposit", "payment method",
+        "bank details", "wire", "where do we pay", "how do i pay", "how can we pay",
+        "ready to pay", "pay the deposit", "payment method", "crypto", "usdt",
     )
     if has_explicit_deal_acceptance(reply_text) or any(term in lower for term in payment_terms):
         return IntentResult("PAYMENT_INTENT")
@@ -115,35 +114,59 @@ def classify_inbound_intent(reply_text: str, subject: Optional[str] = None, body
 
 
 def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
-    intent = classify_inbound_intent(reply_text)
-    if intent == "PAYMENT_INTENT":
-        # A payment/invoice question is not automatically an accepted deal.
-        deal_accepted = has_explicit_deal_acceptance(reply_text)
-        alerted = notify_boss_payment_intent(
-            client_email=lead.get("email", "unknown"),
-            amount="Not specified by client",
-            package="Scope and price require human confirmation",
-            message=reply_text,
-        )
+    """Classify one reply and isolate all negotiation/notification failures per lead."""
+    try:
+        lead = lead if isinstance(lead, dict) else {}
+        intent = classify_inbound_intent(reply_text)
+        if intent == "OPT_OUT":
+            return {"intent": intent, "new_status": "OPTED_OUT", "boss_alerted": False, "action": "SUPPRESS"}
+        if intent == "PAYMENT_INTENT":
+            quote = scope_price_quote(str(lead.get("project_brief") or reply_text), lead)
+            amount = lead.get("quoted_amount") or lead.get("deal_amount") or quote.get("amount", 1250)
+            tier = lead.get("project_tier") or quote.get("label", "Custom scope")
+            lead["deal_amount"] = amount
+            lead["quoted_amount"] = amount
+            lead["project_tier"] = tier
+            lead["deal_status"] = "PAYMENT_PENDING"
+            alerted = notify_boss_payment_intent(
+                client_email=lead.get("email", "unknown"),
+                amount=chr(36) + f"{int(amount):,} USD" if str(amount).replace(".", "", 1).isdigit() else str(amount),
+                package=tier,
+                message=reply_text,
+                deal_status="PAYMENT_PENDING",
+            )
+            payment_reply = generate_deal_closer_reply(reply_text, lead, "PAYMENT_INTENT")
+            return {
+                "intent": intent, "deal_accepted": has_explicit_deal_acceptance(reply_text),
+                "new_status": "DEAL_ACCEPTED_AWAITING_PAYMENT" if has_explicit_deal_acceptance(reply_text) else "PAYMENT_QUERY_REQUIRES_HUMAN", "deal_status": "PAYMENT_PENDING",
+                "quoted_amount": amount, "project_tier": tier,
+                "boss_alerted": alerted, "action": "BOSS_RED_ALERT" if alerted else "BOSS_ALERT_DELIVERY_FAILED",
+                "invoice_issued": False, "closer_reply": payment_reply,
+            }
+        if intent == "NOT_INTERESTED":
+            return {"intent": intent, "new_status": "DECLINED", "boss_alerted": False, "action": "ARCHIVE"}
+        closer_reply = generate_deal_closer_reply(reply_text, lead, str(intent))
+        quote = closer_reply.get("quote", {}) if isinstance(closer_reply, dict) else {}
+        if closer_reply.get("action") == "REQUEST_BOSS_DISCOUNT_APPROVAL":
+            try:
+                notify_boss_discount_request(
+                    client_name=lead.get("business_name") or lead.get("domain") or "Unidentified client",
+                    amount=str(quote.get("amount", lead.get("deal_amount", "TBC"))),
+                    project_tier=str(quote.get("label", lead.get("project_tier", "Custom scope"))),
+                    discounted_amount=str(int(max(1000, float(quote.get("amount", 1250)) * 0.90))),
+                    client_email=lead.get("email", ""),
+                )
+            except Exception as exc:
+                print(f"[DISCOUNT ALERT] Isolated ({type(exc).__name__}: {exc}); reply processing continues.")
         return {
-            "intent": intent,
-            "deal_accepted": deal_accepted,
-            "new_status": "DEAL_ACCEPTED_AWAITING_PAYMENT" if deal_accepted else "PAYMENT_QUERY_REQUIRES_HUMAN",
-            "boss_alerted": alerted,
-            "action": "BOSS_RED_ALERT" if alerted else "BOSS_ALERT_DELIVERY_FAILED",
+            "intent": intent, "new_status": "REPLIED", "boss_alerted": False,
+            "closer_reply": closer_reply, "action": closer_reply.get("action", "DRAFT_REPLY"),
+            "quoted_amount": quote.get("amount"), "project_tier": quote.get("label"),
         }
-    if intent == "OPT_OUT":
-        return {"intent": intent, "new_status": "OPTED_OUT", "boss_alerted": False, "action": "SUPPRESS"}
-    if intent == "NOT_INTERESTED":
-        return {"intent": intent, "new_status": "DECLINED", "boss_alerted": False, "action": "ARCHIVE"}
-    closer_reply = generate_deal_closer_reply(reply_text, lead, intent)
-    return {
-        "intent": intent,
-        "new_status": "REPLIED",
-        "boss_alerted": False,
-        "closer_reply": closer_reply,
-        "action": "DRAFT_REPLY",
-    }
+    except Exception as exc:
+        print(f"[INBOUND NEGOTIATION] Lead isolated ({type(exc).__name__}: {exc}); next reply will continue.")
+        return {"intent": "GENERAL_INQUIRY", "new_status": "REPLIED", "boss_alerted": False,
+                "action": "SAFE_FALLBACK", "closer_reply": {"reply_body": "Thank you. We will review the scope and send a written quotation for your approval."}}
 
 
 def _apply_country_refresh_result(lead: dict, refreshed_country: dict) -> None:
@@ -378,27 +401,52 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
         subject = item.get("subject", "")
         # Some mail clients send a one-word opt-out in the subject with an empty body.
         intent_text = "\n".join(part for part in (subject, body) if isinstance(part, str) and part.strip())
-        result = process_inbound_reply(lead, intent_text)
-        lead["status"] = result["new_status"]
-        if result["new_status"] == "OPTED_OUT":
-            suppressed = crm_data.setdefault("suppression_list", [])
-            opted_out_email = lead.get("email", "").strip().lower()
-            if opted_out_email and opted_out_email not in {str(x).lower() for x in suppressed}:
-                suppressed.append(opted_out_email)
-        lead["last_reply"] = body[:500]
-        lead["last_updated"] = datetime.now(timezone.utc).isoformat()
-        lead["last_intent"] = str(result["intent"])
-        processed_ids.add(stable_id)
-        processed_count += 1
-        if result["new_status"] == "REPLIED":
-            qualified_replies += 1
-        # Continue the sales conversation automatically; payment actions remain human-only.
-        if result.get("closer_reply") and result["new_status"] == "REPLIED":
-            reply_body = result["closer_reply"].get("reply_body", "")
-            subject = item.get("subject", "").strip()
-            if reply_body:
-                if commander.send_email(sender, subject if subject.lower().startswith("re:") else "Re: " + subject, reply_body):
+        try:
+            result = process_inbound_reply(lead, intent_text)
+            lead["status"] = result["new_status"]
+            if result.get("deal_status"):
+                lead["deal_status"] = result["deal_status"]
+            if result.get("quoted_amount") is not None:
+                lead["quoted_amount"] = result["quoted_amount"]
+                lead["deal_amount"] = result["quoted_amount"]
+            if result.get("project_tier"):
+                lead["project_tier"] = result["project_tier"]
+            if result["new_status"] == "OPTED_OUT":
+                suppressed = crm_data.setdefault("suppression_list", [])
+                opted_out_email = lead.get("email", "").strip().lower()
+                if opted_out_email and opted_out_email not in {str(x).lower() for x in suppressed}:
+                    suppressed.append(opted_out_email)
+                lead["is_eligible"] = False
+                lead["outreach_ready"] = False
+                lead["follow_up_status"] = "CANCELLED"
+                lead["next_follow_up_at"] = None
+                lead["follow_up_cancelled_at"] = datetime.now(timezone.utc).isoformat()
+                for queue_key in ("scheduled_followups", "followups", "follow_up_queue"):
+                    queue = crm_data.get(queue_key, [])
+                    if isinstance(queue, list):
+                        for followup in queue:
+                            if isinstance(followup, dict) and str(followup.get("email", "")).strip().lower() == opted_out_email:
+                                followup["status"] = "CANCELLED"
+                                followup["cancelled_at"] = lead["follow_up_cancelled_at"]
+                try:
+                    notify_opt_out(str(lead.get("domain") or sender.rsplit("@", 1)[-1]))
+                except Exception as exc:
+                    print(f"[OPT-OUT ALERT] Isolated ({type(exc).__name__}: {exc}); suppression retained.")
+            lead["last_reply"] = body[:500]
+            lead["last_updated"] = datetime.now(timezone.utc).isoformat()
+            lead["last_intent"] = str(result["intent"])
+            processed_ids.add(stable_id)
+            processed_count += 1
+            if result["new_status"] == "REPLIED":
+                qualified_replies += 1
+            if result.get("closer_reply") and (result["new_status"] == "REPLIED" or result.get("deal_status") == "PAYMENT_PENDING"):
+                reply_body = result["closer_reply"].get("reply_body", "")
+                subject = item.get("subject", "").strip()
+                if reply_body and commander.send_email(sender, subject if subject.lower().startswith("re:") else "Re: " + subject, reply_body):
                     auto_replies_sent += 1
+        except Exception as exc:
+            print(f"[INBOUND REPLY] Per-lead processing isolated ({type(exc).__name__}: {exc}); continuing.")
+            processed_ids.add(stable_id)
     crm_data["processed_reply_ids"] = list(processed_ids)[-5000:]
     return {"replies_processed": processed_count, "qualified_replies": qualified_replies, "duplicates_skipped": duplicate_count, "auto_replies_sent": auto_replies_sent, "bounces_processed": bounce_count}
 

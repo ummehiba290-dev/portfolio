@@ -16,10 +16,23 @@
     document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden)setOpen(false);});
     const workEmail=value=>{if(value.length>254||/\s/.test(value))return false;const p=value.split("@");if(p.length!==2||!p[0]||p[0].length>64)return false;const domain=p[1].toLowerCase();if(["gmail.com","googlemail.com","yahoo.com","yahoo.co.uk","outlook.com","hotmail.com","live.com","icloud.com","me.com","aol.com","proton.me","protonmail.com"].includes(domain))return false;return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(domain);};
     const startLead=()=>{state.step="business";state.lead={business_name:"",client_email:"",project_brief:""};add("Great. I can qualify this project for our team. First, what is your business name?");};
+    const scopeQuote=q=>{
+      const tiers=[
+        {re:/multi.?agent|agent orchestration|agent swarm/,label:"Custom multi-agent AI system",min:3500,max:5500},
+        {re:/enterprise|workflow automation|crm automation|erp integration|approval workflow/,label:"Enterprise workflow automation",min:2500,max:3500},
+        {re:/chatbot|chat bot|ai agent|ai assistant|rag|llm integration/,label:"AI agent / chatbot integration",min:1800,max:2500},
+        {re:/next.?js|full.?stack|web app|web application|client portal|dashboard/,label:"Full-stack Next.js web app",min:2000,max:3000},
+        {re:/landing page|speed fix|page speed|technical seo/,label:"Landing page / speed fix",min:1000,max:1500}
+      ];
+      const tier=tiers.find(x=>x.re.test(q))||tiers[0];
+      const complexity=["integration","database","migration","roles","permissions","payments","analytics","api","crm","security"].filter(x=>q.includes(x)).length;
+      const amount=Math.round((tier.min+(tier.max-tier.min)*Math.min(.85,.35+complexity*.08))/50)*50;
+      return {tier,amount:Math.min(tier.max,Math.max(tier.min,amount))};
+    };
     const faq=message=>{
       const q=message.toLowerCase();
       if(/timeline|how long|days|delivery/.test(q))return "Our typical turnkey delivery window is 7–21 days after the scope and access requirements are approved. Complex enterprise work may need a phased plan.";
-      if(/next\.?js|full.?stack|how much|price|cost|budget|pricing/.test(q))return "A production-oriented Full-Stack Next.js application starts at $2,500. Final pricing depends on integrations, authentication, data architecture, and delivery requirements. Typical turnkey delivery is 7–21 days after scope approval.";
+      if(/price|cost|budget|pricing|how much|quote/.test(q)){const x=scopeQuote(q);return "Based on the scope mentioned, an indicative estimate is $"+x.amount.toLocaleString("en-US")+" for "+x.tier.label+" (range $"+x.tier.min.toLocaleString("en-US")+"–$"+x.tier.max.toLocaleString("en-US")+"). Final price depends on confirmed deliverables and integrations. Shall I qualify your project and prepare a formal scope review?";}
       if(/\b(ai agent|agents|automation|rag|llm|multi.?agent)\b/.test(q))return "Yes. We build custom AI agents, LLM/RAG pipelines, multi-agent orchestration, and governed workflow automation. Advanced AI automation scopes typically start at $5,000+, with delivery planned around a 7–21 day scope depending on complexity.";
       if(/\b(service|services|offer|build|do you do)\b/.test(q))return "We deliver custom full-stack web platforms, production MVPs, AI agents, multi-agent systems, and enterprise workflow automation. Typical scopes start at $1,000 for an MVP, $2,500 for a full-stack platform, and $5,000+ for advanced AI automation.";
       if(/usdt|bep.?20|crypto|payment|usd|contract|secure/.test(q))return "Commercial terms are confirmed in a written agreement. Invoices and approved payment instructions can be issued in USD or USDT on BNB Smart Chain (BEP-20), after scope approval.";

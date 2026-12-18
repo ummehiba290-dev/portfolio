@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from strategist import generate_pitch
+from strategist import generate_pitch, scope_price_quote
 from email_policy import canonical_footer
 
 
@@ -123,6 +123,68 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertFalse(result["ai_generated"])
         self.assertFalse(result["sendable"])
         self.assertEqual(result["pitch_source"], "deterministic_fallback")
+
+
+
+class TestDynamicPricingNegotiation(unittest.TestCase):
+    def test_scope_to_price_mapping_covers_all_five_tiers(self):
+        cases = [
+            ("simple landing page speed fix", "LANDING_PAGE_SPEED_FIX", 1000, 1500),
+            ("full-stack Next.js web app with authentication", "FULL_STACK_NEXTJS", 2000, 3000),
+            ("AI agent chatbot integration", "AI_AGENT_CHATBOT", 1800, 2500),
+            ("enterprise workflow automation and CRM integration", "ENTERPRISE_AUTOMATION", 2500, 3500),
+            ("custom multi-agent AI orchestration", "MULTI_AGENT_AI", 3500, 5500),
+        ]
+        for brief, tier, minimum, maximum in cases:
+            with self.subTest(tier=tier):
+                quote = scope_price_quote(brief)
+                self.assertEqual(quote["tier"], tier)
+                self.assertGreaterEqual(quote["amount"], minimum)
+                self.assertLessEqual(quote["amount"], maximum)
+
+    @patch("ai_os.notify_boss_payment_intent", return_value=True)
+    def test_payment_intent_sets_payment_pending_and_fires_discord_alert(self, alert):
+        from ai_os import process_inbound_reply
+        lead = {
+            "business_name": "Northstar Dental",
+            "domain": "northstar.example",
+            "email": "owner@northstar.example",
+            "project_brief": "Full-stack Next.js client portal with CRM integration",
+        }
+        result = process_inbound_reply(lead, "We are ready to pay. Please send the invoice.")
+        self.assertEqual(result["deal_status"], "PAYMENT_PENDING")
+        self.assertEqual(lead["deal_status"], "PAYMENT_PENDING")
+        self.assertFalse(result["invoice_issued"])
+        self.assertTrue(result["boss_alerted"])
+        alert.assert_called_once()
+        self.assertIn("owner@northstar.example", alert.call_args.kwargs["client_email"])
+
+    @patch("ai_os.notify_opt_out", return_value=True)
+    def test_stop_reply_permanently_suppresses_and_cancels_followups(self, alert):
+        from ai_os import process_inbound_replies
+        class FakeCommander:
+            def fetch_inbound_replies(self):
+                return [{
+                    "from": "owner@northstar.example", "subject": "Re: Project",
+                    "body": "STOP", "uid": "dynamic-stop-1", "is_bounce": False,
+                }]
+            def send_email(self, *args, **kwargs):
+                raise AssertionError("Opt-out must not trigger an automatic reply.")
+        crm = {
+            "leads": [{
+                "business_name": "Northstar Dental", "domain": "northstar.example",
+                "email": "owner@northstar.example", "status": "PITCHED",
+            }],
+            "scheduled_followups": [{"email": "owner@northstar.example", "status": "SCHEDULED"}],
+        }
+        stats = process_inbound_replies(FakeCommander(), crm)
+        self.assertEqual(stats["replies_processed"], 1)
+        self.assertEqual(crm["leads"][0]["status"], "OPTED_OUT")
+        self.assertIn("owner@northstar.example", crm["suppression_list"])
+        self.assertEqual(crm["scheduled_followups"][0]["status"], "CANCELLED")
+        self.assertFalse(crm["leads"][0]["outreach_ready"])
+        alert.assert_called_once_with("northstar.example")
+
 
 if __name__ == "__main__":
     unittest.main()
