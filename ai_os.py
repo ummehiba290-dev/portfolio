@@ -908,6 +908,16 @@ def run_agency_cycle() -> Dict[str, Any]:
         for item in outreach_attempts
         if isinstance(item, dict) and item.get("domain")
     }
+    # ARCHIVED_STALE is a permanent forward-only exclusion, not a retry queue.
+    for stale_lead in crm_state.get("archived_stale", []):
+        if not isinstance(stale_lead, dict):
+            continue
+        stale_email = str(stale_lead.get("email", "")).strip().lower()
+        stale_domain = str(stale_lead.get("domain", "")).strip().lower()
+        if stale_email:
+            attempted_emails.add(stale_email)
+        if stale_domain:
+            attempted_domains.add(stale_domain)
     # Domain-level hard-bounce and directory suppressions must block every
     # mailbox and every queued record on that domain, not just one address.
     attempted_domains.update(
