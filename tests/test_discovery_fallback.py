@@ -42,6 +42,25 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
         )
         self.assertEqual(mocked_ddg.call_count, 3)
 
+    def test_empty_hunter_query_rotates_through_five_queries_without_aborting(self):
+        from pipeline_watchdog import recover_until_compliant
+        attempted = []
+        events = []
+        queries = ["US", "UK", "CA", "AU", "AE"]
+        result = recover_until_compliant(
+            queries,
+            lambda query: attempted.append(query) or [],
+            lambda lead: True,
+            target=2,
+            max_queries=5,
+            events=events,
+            label="Hunter test",
+        )
+        self.assertEqual(result, [])
+        self.assertEqual(attempted, queries)
+        self.assertTrue(any("rotating query" in event for event in events))
+        self.assertTrue(any("exhausted" in event for event in events))
+
     def test_fallback_network_failure_returns_no_fabricated_results(self):
         with patch("discovery_fallback.safe_urlopen", side_effect=TimeoutError("offline")):
             self.assertEqual(duckduckgo_search_payload("businesses UK")["organic_results"], [])
