@@ -13,7 +13,7 @@ from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
-from email_policy import available_run_slots
+from email_policy import available_run_slots, summarize_attempt_quota
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
@@ -849,6 +849,11 @@ def run_agency_cycle() -> Dict[str, Any]:
         print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
     ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
+    quota_snapshot = summarize_attempt_quota(
+        outreach_attempts,
+        max_per_run=2,
+        run_id=os.getenv("GITHUB_RUN_ID", "local"),
+    )
     try:
         configured_daily_cap = max(1, min(int(os.getenv("DAILY_EMAIL_CAP", "24")), 24))
     except (TypeError, ValueError):
@@ -857,6 +862,13 @@ def run_agency_cycle() -> Dict[str, Any]:
     daily_limit = min(configured_daily_cap, int(ramp_status["daily_cap"]))
     daily_remaining = max(0, daily_limit - attempts_last_24h)
     cycle_cap = min(cycle_cap, daily_remaining)
+    print(
+        "[EMAIL QUOTA] "
+        f"rolling={quota_snapshot['attempts_last_24h']}/{daily_limit} "
+        f"remaining={daily_remaining}; "
+        f"same_run={quota_snapshot['same_run_attempts']}/2; "
+        f"status_counts={quota_snapshot['attempt_status_counts']}"
+    )
     # Share the per-workflow-run first-contact ceiling with inbound proposal sends.
     current_run_id = os.getenv("GITHUB_RUN_ID", "local")
     prior_run_attempts = [item for item in outreach_attempts if isinstance(item, dict)
