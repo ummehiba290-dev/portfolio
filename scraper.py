@@ -510,6 +510,7 @@ def discover_verified_leads(
     query: str = "small businesses needing web development",
     limit: int = 10,
     use_serpapi: bool = True,
+    include_osm: bool = True,
 ) -> List[Dict[str, Any]]:
     """Discover real public business websites using only keyless OSM/Overpass/DDG providers."""
     # SerpApi is permanently disabled: discovery must remain keyless and quota-independent.
@@ -519,13 +520,16 @@ def discover_verified_leads(
     except (TypeError, ValueError):
         limit = 10
     overpass_results = []
-    try:
-        # Primary keyless discovery: one policy-compliant Nominatim request,
-        # with bounded regional Overpass fallback inside discover_osm_b2b_leads.
-        overpass_results = discover_osm_b2b_leads(limit=limit)
-        print(f"[KEYLESS CASCADE] OSM/Nominatim+Overpass returned {len(overpass_results)} candidate(s).")
-    except Exception as exc:
-        print(f"[KEYLESS CASCADE] OSM tier failed safely ({type(exc).__name__}); continuing to DuckDuckGo.")
+    if include_osm:
+        try:
+            # Primary keyless discovery: one policy-compliant Nominatim request,
+            # with bounded regional Overpass fallback inside discover_osm_b2b_leads.
+            overpass_results = discover_osm_b2b_leads(limit=limit)
+            print(f"[KEYLESS CASCADE] OSM/Nominatim+Overpass returned {len(overpass_results)} candidate(s).")
+        except Exception as exc:
+            print(f"[KEYLESS CASCADE] OSM tier failed safely ({type(exc).__name__}); continuing to DuckDuckGo.")
+    else:
+        print("[KEYLESS CASCADE] OSM lookup intentionally skipped for bounded DDG-only emergency queries.")
     if api_key:
         account = get_serpapi_account_info()
         remaining = serpapi_remaining_searches(account)
