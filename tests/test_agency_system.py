@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from crypto_guard import CryptoGuard
 from compliance import check_outreach_compliance, _verified_osm_country
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, discover_osm_b2b_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, archive_forward_only_stale_prospects, emergency_discover_compliant_leads, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from email_policy import canonical_footer
@@ -292,6 +292,35 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         # Only a confirmed successful send should remove it from the pending queue.
         remaining = remove_prospect_from_pool(retained, "sales@alpha.example", "alpha.example")
         self.assertEqual(remaining, [])
+
+    def test_forward_only_archives_old_held_and_runs_emergency_search_without_waiving_gates(self):
+        held = [
+            {"email": "held1@example.org", "domain": "held1.example.org", "status": "PENDING_COMPLIANCE_REVIEW",
+             "is_eligible": False, "outreach_ready": False},
+            {"email": "held2@example.org", "domain": "held2.example.org", "status": "HELD",
+             "is_eligible": False, "outreach_ready": False},
+        ]
+        ready = {"email": "ready@example.org", "domain": "ready.example.org",
+                 "status": "READY_FOR_DISPATCH", "is_eligible": True, "outreach_ready": True}
+        crm = {}
+        remaining, archived_count = archive_forward_only_stale_prospects(held + [ready], crm, "2026-12-19T00:00:00Z")
+        self.assertEqual(archived_count, 2)
+        self.assertEqual([x["email"] for x in remaining], ["ready@example.org"])
+        self.assertEqual(len(crm["archived_stale"]), 2)
+        self.assertTrue(all(x["status"] == "ARCHIVED_STALE" for x in crm["archived_stale"]))
+        self.assertEqual(archive_forward_only_stale_prospects(remaining, crm)[1], 0)
+
+        calls = []
+        def discover(query):
+            calls.append(query)
+            if len(calls) == 1:
+                return [{"email": "bad@example.org", "country_verified": False}]
+            return [{"email": "valid@example.org", "country_verified": True}]
+        found = emergency_discover_compliant_leads(discover, lambda lead: lead.get("country_verified") is True)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls[0].split("||")), 5)
+        self.assertEqual(len(calls[1].split("||")), 5)
+        self.assertEqual(found[0]["email"], "valid@example.org")
 
     def test_any_compliance_failure_is_archived_and_removed_immediately(self):
         lead = {"email": "contact@example.org", "domain": "example.org", "status": "PENDING"}
