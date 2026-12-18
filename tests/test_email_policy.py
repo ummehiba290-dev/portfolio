@@ -12,6 +12,10 @@ class FakeCRM:
 class TestCentralEmailPolicy(unittest.TestCase):
     def setUp(self): FakeCRM.state = {'leads': [], 'suppression_list': [], 'outreach_attempts': []}
     def test_invalid_mx_is_blocked(self):
+        from email_policy import STRICT_EMAIL_RE
+        self.assertTrue(STRICT_EMAIL_RE.fullmatch("first.last+tag@example.co.uk"))
+        self.assertFalse(STRICT_EMAIL_RE.fullmatch("not-an-email"))
+        self.assertFalse(STRICT_EMAIL_RE.fullmatch("first..last@example.co.uk"))
         with patch('email_policy.os.path.exists', return_value=True), patch('email_policy.CryptoGuard', FakeCRM), patch('email_policy.is_valid_email_and_mx', return_value=False):
             with self.assertRaisesRegex(EmailPolicyError, 'MX'):
                 authorize_and_reserve('nobody@invalid.example')
