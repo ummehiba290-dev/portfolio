@@ -28,7 +28,7 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": []})
     def test_three_market_queries_each_use_keyless_fallback(self, mocked_ddg):
         from scraper import MAX_SEARCH_QUERIES
-        self.assertEqual(MAX_SEARCH_QUERIES, 3)
+        self.assertEqual(MAX_SEARCH_QUERIES, 5)
         query = "US SMB official site||UK SMB official site||Canada SMB official site"
         self.assertEqual(discover_verified_leads(query, limit=3), [])
         self.assertEqual(mocked_ddg.call_count, 3)
