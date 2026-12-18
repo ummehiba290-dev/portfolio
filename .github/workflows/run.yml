@@ -106,7 +106,7 @@ jobs:
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           SERPAPI_MONTHLY_SEARCH_CAP: ${{ vars.SERPAPI_MONTHLY_SEARCH_CAP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
-          GEMINI_MODEL: gemini-4-hydrogen
+          GEMINI_MODEL: gemini-3.8-flash
           GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-3.5-flash-lite
           GEMINI_CLIENT_DATA_ALLOWED: ${{ vars.GEMINI_CLIENT_DATA_ALLOWED }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
@@ -137,7 +137,7 @@ jobs:
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           SERPAPI_MONTHLY_SEARCH_CAP: ${{ vars.SERPAPI_MONTHLY_SEARCH_CAP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
-          GEMINI_MODEL: gemini-4-hydrogen
+          GEMINI_MODEL: gemini-3.8-flash
           GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-3.5-flash-lite
           GEMINI_CLIENT_DATA_ALLOWED: ${{ vars.GEMINI_CLIENT_DATA_ALLOWED }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
@@ -169,7 +169,7 @@ jobs:
           SERPAPI_MONTHLY_SEARCH_CAP: ${{ vars.SERPAPI_MONTHLY_SEARCH_CAP }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
-          GEMINI_MODEL: gemini-4-hydrogen
+          GEMINI_MODEL: gemini-3.8-flash
           GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-3.5-flash-lite
           GEMINI_CLIENT_DATA_ALLOWED: ${{ vars.GEMINI_CLIENT_DATA_ALLOWED }}
           DISCORD_BOSS_WEBHOOK: ${{ secrets.DISCORD_BOSS_WEBHOOK }}
