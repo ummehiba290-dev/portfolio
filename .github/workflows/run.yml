@@ -165,14 +165,14 @@ jobs:
         id: prior_metrics
         run: |
           python - <<'PY'
-          import json, pathlib
+          import json, pathlib, os
           try:
               data = json.loads(pathlib.Path('public_metrics.json').read_text(encoding='utf-8'))
               value = max(0, int(data.get('total_runs_completed', 0) or 0))
           except Exception:
               value = 0
-          with open('$GITHUB_OUTPUT', 'a', encoding='utf-8') as output:
-              output.write(f'total_runs={value}\\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'total_runs={value}\n')
           PY
 
       - name: Execute Autonomous Sales Cycle
