@@ -28,24 +28,25 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     invoice = str(invoice_url or "").strip()
     txid = str(payment_txid or "").strip()
     invoice_gate = status == "PAYMENT_PENDING" and invoice.startswith(("https://", "http://"))
+    manual_pending_gate = status == "PAYMENT_PENDING" and not invoice and bool(str(message or "").strip())
     txid_gate = (
         status == "PAID"
         and txid_confirmed is True
         and bool(re.fullmatch(r"0x[a-fA-F0-9]{64}", txid))
     )
-    if not (invoice_gate or txid_gate):
+    if not (invoice_gate or manual_pending_gate or txid_gate):
         print("[BOARDROOM] Boss red alert suppressed: payment status/evidence is not verified.")
         return False
     url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; alert not delivered.")
         return False
-    proof = invoice if invoice_gate else txid
+    proof = invoice if invoice_gate else ("Manual invoice approval pending; no invoice issued." if manual_pending_gate else txid)
     payload = {
         "content": "@everyone 🔥 BOSS PAYMENT ALERT! 🔥",
         "allowed_mentions": {"parse": ["everyone"]},
         "embeds": [{
-            "title": "🔥 VERIFIED PAYMENT LIFECYCLE TRANSITION",
+            "title": "🔥 PAYMENT PENDING — MANUAL APPROVAL REQUIRED" if manual_pending_gate else "🔥 VERIFIED PAYMENT LIFECYCLE TRANSITION",
             "color": 15158332,
             "fields": [
                 {"name": "Client Contact", "value": _mask_client_email(client_email), "inline": True},
