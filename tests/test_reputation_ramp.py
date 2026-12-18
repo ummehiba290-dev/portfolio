@@ -12,22 +12,16 @@ class TestReputationRamp(unittest.TestCase):
         stamp = (self.now - timedelta(days=1)).isoformat()
         return [{"attempted_at": stamp, "status": status, "email": f"u{i}@example.org"} for i in range(count)]
 
-    def test_new_sender_starts_at_day_one_six_attempt_cap(self):
+    def test_new_sender_starts_at_probation_twelve_attempt_cap(self):
         result = evaluate_email_ramp([], [], self.now)
-        self.assertEqual(result["daily_cap"], 6)
-        self.assertEqual(result["ramp_day"], 1)
-        self.assertEqual(result["stage"], "day_1_6")
+        self.assertEqual(result["daily_cap"], 12)
+        self.assertEqual(result["stage"], "probation_12")
         self.assertEqual(result["automatic_ceiling"], 24)
 
-    def test_clean_sender_progresses_through_6_12_18_24_day_caps(self):
-        expected = ((0, 6), (24, 12), (48, 18), (72, 24))
-        for age_hours, cap in expected:
-            attempts = [{
-                "attempted_at": (self.now - timedelta(hours=age_hours)).isoformat(),
-                "sent_at": (self.now - timedelta(hours=age_hours)).isoformat(),
-                "status": "SENT",
-            }]
-            self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], cap)
+    def test_clean_sender_remains_on_probation_until_two_clean_runs(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=48)).isoformat(),
+                     "sent_at": (self.now - timedelta(hours=48)).isoformat(), "status": "SENT"}]
+        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 12)
 
     def test_bounce_rate_freezes_at_base_cap(self):
         attempts = self.attempts(30)
@@ -39,8 +33,8 @@ class TestReputationRamp(unittest.TestCase):
             "bounce_received_at": (self.now - timedelta(hours=23)).isoformat(),
         })
         result = evaluate_email_ramp(attempts, [], self.now)
-        self.assertEqual(result["daily_cap"], 6)
-        self.assertEqual(result["stage"], "deliverability_guard_6")
+        self.assertEqual(result["daily_cap"], 12)
+        self.assertEqual(result["stage"], "probation_12")
         self.assertFalse(result["quality_ok"])
 
     def test_opt_out_rate_freezes_at_base_cap(self):
@@ -49,9 +43,9 @@ class TestReputationRamp(unittest.TestCase):
         self.assertEqual(result["daily_cap"], 6)
         self.assertEqual(result["stage"], "deliverability_guard_6")
 
-    def test_old_attempts_do_not_reduce_clean_sender_cap(self):
+    def test_old_attempts_do_not_reduce_probation_cap(self):
         attempts = [{"attempted_at": (self.now - timedelta(days=31)).isoformat(), "status": "SENT"} for _ in range(200)]
-        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 24)
+        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 12)
 
     def test_legacy_ghost_bounce_is_not_counted_or_allowed_to_freeze_ramp(self):
         attempts = self.attempts(30)
@@ -73,6 +67,26 @@ class TestReputationRamp(unittest.TestCase):
         self.assertIn("ghost@example.org", crm["suppression_list"])
         self.assertEqual(leads[0]["status"], "BOUNCED_SUPPRESSED")
         self.assertEqual(crm["bounce_suppression_records"][0]["status"], "BOUNCED_SUPPRESSED")
+
+    def test_probation_and_bounce_isolation_do_not_halt_healthy_queue(self):
+        from reputation_ramp import record_probation_run
+        attempts = [{"email": "bad@example.org", "status": "BOUNCED",
+                     "attempted_at": (self.now - timedelta(days=1)).isoformat()}]
+        bounced = {"email": "bad@example.org", "status": "BOUNCED"}
+        healthy = {"email": "good@example.org", "status": "READY_FOR_DISPATCH", "is_eligible": True, "outreach_ready": True}
+        crm = {"suppression_list": []}
+        reconcile_ghost_bounces(attempts, [bounced, healthy], self.now, crm_state=crm)
+        self.assertEqual(bounced["status"], "BOUNCED_SUPPRESSED")
+        self.assertEqual(healthy["status"], "READY_FOR_DISPATCH")
+        self.assertTrue(healthy["outreach_ready"])
+        state = {"phase": 1, "consecutive_clean_runs": 0}
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
+        record_probation_run(state, "run-1", 0)
+        record_probation_run(state, "run-2", 0)
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 24)
+        record_probation_run(state, "run-3", 1)
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
+        self.assertEqual(state["consecutive_clean_runs"], 0)
 
     def test_rolling_24_hour_attempt_count(self):
         attempts = [

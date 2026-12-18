@@ -13,6 +13,27 @@ MAX_AUTOMATIC_DAILY_CAP = 24
 RAMP_TIERS = (6, 12, 18, 24)
 
 
+PROBATION_DAILY_CAP = 12
+
+
+def record_probation_run(probation_state, run_id, bounce_count=0):
+    """Persist two clean completed runs before promotion; bounce resets probation."""
+    state = probation_state if isinstance(probation_state, dict) else {}
+    run_id = str(run_id or "local")
+    if state.get("last_run_id") == run_id:
+        return state
+    if int(bounce_count or 0) > 0:
+        state["phase"] = 1
+        state["consecutive_clean_runs"] = 0
+        state["last_bounce_run_id"] = run_id
+    else:
+        state["consecutive_clean_runs"] = min(2, int(state.get("consecutive_clean_runs", 0) or 0) + 1)
+        if state["consecutive_clean_runs"] >= 2:
+            state["phase"] = 2
+    state["last_run_id"] = run_id
+    return state
+
+
 def _parse_timestamp(value):
     if not value:
         return None
@@ -113,7 +134,7 @@ def reconcile_ghost_bounces(outreach_attempts, leads, now=None, crm_state=None):
     return pending
 
 
-def evaluate_email_ramp(outreach_attempts, leads, now=None):
+def evaluate_email_ramp(outreach_attempts, leads, now=None, probation_state=None):
     """Return cap, stage and observed quality metrics from the last 30 days."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
@@ -153,13 +174,22 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
     ramp_day = min(4, int(age_hours // 24) + 1)
     staged_cap = RAMP_TIERS[ramp_day - 1]
 
-    # Deliverability protection always overrides the progressive ramp.
-    quality_ok = bounce_rate <= 0.02 and opt_out_rate <= 0.01
-    cap = staged_cap if quality_ok else min(staged_cap, PROTECTIVE_DAILY_CAP)
-    stage = f"day_{ramp_day}_{staged_cap}" if quality_ok else "deliverability_guard_6"
+    # Approved probation: begin at 12/day, promote only after two complete clean
+    # workflow runs, and return to 12/day on any newly correlated campaign bounce.
+    probation = probation_state if isinstance(probation_state, dict) else {}
+    phase = 2 if int(probation.get("phase", 1) or 1) >= 2 and int(probation.get("consecutive_clean_runs", 0) or 0) >= 2 else 1
+    probation_cap = MAX_AUTOMATIC_DAILY_CAP if phase == 2 else PROBATION_DAILY_CAP
+    # Existing opt-out guard remains stricter; bounce fallback itself is 12/day.
+    opt_out_ok = opt_out_rate <= 0.01
+    quality_ok = bounce_rate <= 0.02 and opt_out_ok
+    cap = min(probation_cap, PROTECTIVE_DAILY_CAP) if not opt_out_ok else probation_cap
+    stage = ("deliverability_guard_6" if not opt_out_ok else
+             "probation_24_after_2_clean_runs" if phase == 2 else "probation_12")
 
     return {
         "daily_cap": min(cap, MAX_AUTOMATIC_DAILY_CAP),
+        "probation_phase": phase,
+        "consecutive_clean_runs": int(probation.get("consecutive_clean_runs", 0) or 0),
         "ramp_day": ramp_day,
         "ramp_age_hours": round(age_hours, 2),
         "stage": stage,
@@ -170,7 +200,7 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
         "opt_out_rate": round(opt_out_rate, 4),
         "quality_ok": quality_ok,
         "automatic_ceiling": MAX_AUTOMATIC_DAILY_CAP,
-        "note": "Progressive 6/12/18/24 per-24h warm-up by sender age; protective cap of 6 applies when bounce rate exceeds 2% or opt-out rate exceeds 1%.",
+        "note": "Probation cap 12/day; auto-promote to 24 after two completed zero-bounce runs; any new bounce returns to 12. Opt-out safety guard remains 6/day.",
     }
 
 

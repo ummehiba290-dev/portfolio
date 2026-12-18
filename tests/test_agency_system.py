@@ -772,8 +772,8 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         payload = mocked_post.call_args.args[1]
         email_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "📧 Email Agent (Closer)")
         self.assertIn("Total Mails Sent (verified CRM): **4**", email_field)
-        self.assertIn("3/24", email_field)
-        self.assertIn("remaining **21**", email_field)
+        self.assertIn("3/15", email_field)
+        self.assertIn("remaining **12**", email_field)
         self.assertIn("2 first-contact per run", email_field)
         hunter_field = next(f["value"] for f in payload["embeds"][0]["fields"] if f["name"] == "🔍 Hunter Agent")
         self.assertIn("Pending prospects preserved in encrypted CRM: **5**", hunter_field)

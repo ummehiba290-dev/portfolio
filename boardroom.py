@@ -60,6 +60,19 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     }
     return _post_discord(url, payload, "BOSS PAYMENT ALERT")
 
+def notify_engine_self_healed(step_name: str, error_type: str, remaining: int = 0, total: int = 0, webhook_url: Optional[str] = None) -> bool:
+    """Notify the operator that a bounded fault was isolated; never pings everyone."""
+    url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD") or os.getenv("BOSS_DISCORD_WEBHOOK") or os.getenv("DISCORD_WEBHOOK_URL")
+    if not url:
+        print("[SELF-HEALED ERROR] Discord webhook missing; event retained in workflow logs.")
+        return False
+    payload = {
+        "content": f"⚠️ {str(step_name)[:60]} encountered {str(error_type)[:80]}. Isolated and skipped. Run continuing normally. {max(0, int(remaining))}/{max(0, int(total))} leads still queued.",
+        "allowed_mentions": {"parse": []},
+    }
+    return _post_discord(url, payload, "ENGINE SELF-HEALED")
+
+
 def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[str, Any]] = None,
                          webhook_url: Optional[str] = None) -> bool:
     """Send a factual per-run report. Counts are taken from CRM send records."""
@@ -94,7 +107,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     qualified_replies = max(0, int(metrics.get("qualified_replies_this_cycle", 0) or 0))
     inbound_processed = max(0, int(os.getenv("INBOUND_INQUIRIES_PROCESSED", "0") or 0))
     used = int(details.get("attempts_last_24h", 0) or 0)
-    limit = 24
+    limit = max(1, min(24, int(details.get("daily_attempt_limit", 24) or 24)))
     remaining = max(0, limit - used)
     discovered = max(0, int(metrics.get("discovered_count", leads_found) or 0))
     mx_valid = max(0, int(metrics.get("mx_valid_count", details.get("mx_valid_count", 0)) or 0))
@@ -103,7 +116,7 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
     summary_content = (
         f"📊 Cycle Report — Discovered: {discovered} | MX Valid: {mx_valid} "
         f"| Emails Sent: {emails_dispatched} (Message-IDs: {msg_ids}) "
-        f"| Quota Remaining: {remaining}/24"
+        f"| Quota Remaining: {remaining}/{limit}"
     )
     cycle_limit = int(details.get("first_contact_cycle_limit", 1) or 0)
     platform_items = details.get("platform_opportunities", []) or []
