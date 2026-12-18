@@ -38,7 +38,7 @@ class TestCentralEmailPolicy(unittest.TestCase):
                 authorize_and_reserve('hardbounce@example.com')
 
     def test_canonical_footer_has_single_signoff_and_exact_order(self):
-        expected = 'Best regards,\\nUmmehiba Enterprises\\n' + BUSINESS_ADDRESS + '\\n' + DISCLOSURE + '\\n' + STOP
+        expected = 'Best regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
         self.assertEqual(canonical_footer().strip(), expected)
 
     def test_available_run_slots_respects_shared_run_and_rolling_quotas(self):
