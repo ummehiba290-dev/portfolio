@@ -66,6 +66,8 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
     message = EmailMessage()
     message["Subject"], message["From"], message["To"], message["Reply-To"] = subject, f"Ummehiba Enterprises <{user}>", recipient, user
     message["Message-ID"] = make_msgid(domain="ummehiba.com")
+    body = str(body).replace("https://ummehiba290-dev.github.io/portfolio/", PORTFOLIO_URL)
+    body = body.replace("https://agency-client-preview.vercel.app", "https://ummehiba-agency-hq.vercel.app")
     message.set_content(body.rstrip() + "\n\nPortfolio: " + PORTFOLIO_URL + "\nContact: " + user + canonical_footer())
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
