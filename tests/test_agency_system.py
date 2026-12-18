@@ -909,6 +909,7 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
         request_url = mocked_open.call_args.args[0].full_url
         params = urllib.parse.parse_qs(urllib.parse.urlparse(request_url).query)
         self.assertEqual(params["countrycodes"], ["us"])
+        self.assertEqual(params["q"], ["dentist, New York, New York, United States"])
         self.assertEqual(params["format"], ["jsonv2"])
         self.assertNotIn("data", params)
 
