@@ -9,7 +9,7 @@ from email.utils import make_msgid
 from typing import Any
 
 BUSINESS_ADDRESS = "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom"
-PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
+PORTFOLIO_URL = "https://ummehiba-agency-hq.vercel.app/"
 
 class PaymentConfigurationError(RuntimeError): pass
 class PaymentRequestError(RuntimeError): pass
