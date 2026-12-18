@@ -72,6 +72,27 @@ class TestReputationRamp(unittest.TestCase):
         ]
         self.assertEqual(rolling_attempts_in_last_24h(attempts, self.now), 1)
 
+    def test_simulated_and_mock_attempts_do_not_consume_quota(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=1)).isoformat(),
+                     "status": status} for status in ("SIMULATED", "MOCK", "MOCK_SENT")] * 8
+        self.assertEqual(rolling_attempts_in_last_24h(attempts, self.now), 0)
+
+    def test_pre_smtp_rejected_leads_do_not_consume_quota(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=1)).isoformat(),
+                     "status": status} for status in ("DNS_FAILED", "POLICY_BLOCKED", "REJECTED", "INVALID")]
+        self.assertEqual(rolling_attempts_in_last_24h(attempts, self.now), 0)
+
+    def test_sent_and_attempting_consume_quota(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=1)).isoformat(),
+                     "status": status} for status in ("SENT", "ATTEMPTING")]
+        self.assertEqual(rolling_attempts_in_last_24h(attempts, self.now), 2)
+
+    def test_conservative_default_for_unrecognized_status(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=1)).isoformat(),
+                     "status": "UNRECOGNIZED"}]
+        attempts.append({"attempted_at": (self.now - timedelta(hours=1)).isoformat()})
+        self.assertEqual(rolling_attempts_in_last_24h(attempts, self.now), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
