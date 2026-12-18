@@ -13,6 +13,27 @@ MAX_AUTOMATIC_DAILY_CAP = 24
 RAMP_TIERS = (6, 12, 18, 24)
 
 
+PROBATION_DAILY_CAP = 12
+
+
+def record_probation_run(probation_state, run_id, bounce_count=0):
+    """Persist two clean completed runs before promotion; bounce resets probation."""
+    state = probation_state if isinstance(probation_state, dict) else {}
+    run_id = str(run_id or "local")
+    if state.get("last_run_id") == run_id:
+        return state
+    if int(bounce_count or 0) > 0:
+        state["phase"] = 1
+        state["consecutive_clean_runs"] = 0
+        state["last_bounce_run_id"] = run_id
+    else:
+        state["consecutive_clean_runs"] = min(2, int(state.get("consecutive_clean_runs", 0) or 0) + 1)
+        if state["consecutive_clean_runs"] >= 2:
+            state["phase"] = 2
+    state["last_run_id"] = run_id
+    return state
+
+
 def _parse_timestamp(value):
     if not value:
         return None
