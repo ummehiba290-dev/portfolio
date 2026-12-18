@@ -482,10 +482,8 @@ def discover_verified_leads(
                     and public_address and html_contact.get("phone")
                     and _looks_like_us_commercial_entity(item.get("title", ""), item.get("category", ""))):
                 subscriber_type = "corporate"
-            site_contact = _public_contact_evidence_from_site(base_url)
-        public_phone = osm_phone or str(site_contact.get("phone") or "").strip()
-        public_address = address or str(site_contact.get("address") or "").strip()
-        for email_source in _email_sources_from_site(base_url):
+            public_phone = str(html_contact.get("phone") or "").strip()
+            for email_source in _email_sources_from_site(base_url):
                 address = email_source["email"]
                 if (address in seen_emails
                         or not is_business_email_for_domain(address, domain)
@@ -615,12 +613,14 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                        or addr.get("municipality") or tags.get("addr:city") or "").strip()
         region = str(addr.get("state") or addr.get("region") or tags.get("addr:state") or "").strip()
         postcode = str(addr.get("postcode") or tags.get("addr:postcode") or "").strip()
-        osm_phone = str(tags.get("phone") or tags.get("contact:phone") or "").strip()
+        osm_phone = str(tags.get("phone") or tags.get("contact:phone") or place.get("phone") or "").strip()
         if str(addr.get("country_code") or "").upper() != code or not road or not locality:
             continue
         address = ", ".join(x for x in (
             " ".join(x for x in (house, road) if x), locality, region, postcode, country_name
         ) if x)
+        public_address = address
+        public_phone = osm_phone
         website = str(tags.get("website") or tags.get("contact:website") or "").strip()
         domain = extract_actual_domain(website)
         if (not name or not website or not domain or domain in seen_domains
