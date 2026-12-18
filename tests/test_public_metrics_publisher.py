@@ -32,8 +32,5 @@ class PublicMetricsPublisherTests(unittest.TestCase):
         self.assertFalse({"client_name", "client_email", "domain"} & set(payload))
 
 
-if __repo_test__ if False else True:
-    pass
-
 if __name__ == "__main__":
     unittest.main()
