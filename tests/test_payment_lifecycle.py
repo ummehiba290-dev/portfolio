@@ -33,6 +33,13 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertTrue(verify_nowpayments_signature(json.dumps(self.payload, indent=2).encode(), signature, self.secret))
         self.assertFalse(verify_nowpayments_signature(self.raw, "", self.secret))
 
+    def test_ipn_signature_validation_rejects_tampered_payload(self):
+        canonical = json.dumps(self.payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        signature = hmac.new(self.secret.encode(), canonical, hashlib.sha512).hexdigest()
+        tampered = dict(self.payload, price_amount=9999.00)
+        tampered_raw = json.dumps(tampered, separators=(",", ":")).encode()
+        self.assertFalse(verify_nowpayments_signature(tampered_raw, signature, self.secret))
+
     def test_sql_rpc_signature_matches_ipn_handler_and_binds_order_id(self):
         with open("supabase/migrations/202612170001_crypto_payment_lifecycle.sql", encoding="utf-8") as migration:
             sql = migration.read()
