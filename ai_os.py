@@ -11,11 +11,11 @@ from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_act
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
-from boardroom import notify_boss_payment_intent, send_cycle_telemetry
+from boardroom import notify_boss_payment_intent, send_cycle_telemetry, notify_engine_self_healed
 from compliance import check_outreach_compliance
 from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
-from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
+from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces, record_probation_run
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
 from agent_recovery_controller import AgentRecoveryController, retry_transient, sanitize_pending_queue, alert_degraded_agents
 
@@ -624,6 +624,18 @@ def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str)
     ]
 
 
+def _notify_isolated_error(step_name: str, exc: Exception, queued: int, total: int, events: list) -> None:
+    """Record a bounded step failure and send a non-pinging Discord heads-up."""
+    error_type = type(exc).__name__
+    message = f"{step_name} isolated {error_type}; run continues; {max(0, queued)}/{max(0, total)} leads queued."
+    events.append(message)
+    print(f"[ENGINE SELF-HEALED] {message}")
+    try:
+        notify_engine_self_healed(step_name, error_type, queued, total)
+    except Exception as alert_exc:
+        events.append(f"Self-healed Discord alert delivery failed ({type(alert_exc).__name__}); workflow log retained.")
+
+
 def run_agency_cycle() -> Dict[str, Any]:
     cycle_started_at = datetime.now(timezone.utc).isoformat()
     supervisor_events = []
@@ -665,10 +677,15 @@ def run_agency_cycle() -> Dict[str, Any]:
         recovery.observe("Closer", "HEALTHY", "audit mode; no live dispatch permitted")
     elif not commander.verify_connectivity():
         recovery.observe("Closer", "BLOCKED", "Gmail authentication failed; no live dispatch")
-        raise RuntimeError("Gmail SMTP/IMAP preflight failed; live outreach blocked before any email dispatch.")
+        supervisor_events.append("Closer preflight failed; live sends safely disabled for this run; Hunter and CRM processing continue.")
+        _notify_isolated_error("Closer", RuntimeError("Gmail connectivity preflight failed"), len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     else:
         recovery.observe("Closer", "HEALTHY", "Gmail SMTP/IMAP authentication verified")
-    inbound_stats = process_inbound_replies(commander, crm_state)
+    try:
+        inbound_stats = process_inbound_replies(commander, crm_state)
+    except Exception as exc:
+        inbound_stats = {"replies_processed": 0, "qualified_replies": 0, "duplicates_skipped": 0, "auto_replies_sent": 0, "bounces_processed": 0}
+        _notify_isolated_error("Closer inbound", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
 
     # SerpApi has a bounded monthly allowance. Hunter discovery and platform
@@ -746,10 +763,14 @@ def run_agency_cycle() -> Dict[str, Any]:
         platform_cursor = 0
     platform_signals = []
     if run_platform_search:
-        platform_signals, next_platform_cursor = discover_platform_opportunities(
-            platform_cursor, limit=5, use_serpapi=platform_search_use_serpapi
-        )
-        crm_state["platform_search_cursor"] = next_platform_cursor
+        try:
+            platform_signals, next_platform_cursor = discover_platform_opportunities(
+                platform_cursor, limit=5, use_serpapi=platform_search_use_serpapi
+            )
+            crm_state["platform_search_cursor"] = next_platform_cursor
+        except Exception as exc:
+            platform_signals = []
+            _notify_isolated_error("Strategist platform research", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     platform_opportunities = crm_state.setdefault("platform_opportunities", [])
     known_opportunity_urls = {
         str(item.get("url", "")).strip()
@@ -850,7 +871,8 @@ def run_agency_cycle() -> Dict[str, Any]:
         print(f"[BOUNCE ISOLATION] Permanently suppressed {crm_state['bounce_suppressed_this_cycle']} recipient(s); other leads continue through independent gates.")
     if ghost_bounces_reset:
         print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
-    ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
+    probation_state = crm_state.setdefault("email_probation", {"phase": 1, "consecutive_clean_runs": 0})
+    ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []), probation_state=probation_state)
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
     quota_snapshot = summarize_attempt_quota(
         outreach_attempts,
@@ -951,10 +973,16 @@ def run_agency_cycle() -> Dict[str, Any]:
         if rejected_count:
             supervisor_events.append(f"Hunter discarded {rejected_count} candidate(s) before CRM queueing: compliance gate not passed.")
         return compliant_batch
-    leads_discovered = recover_until_compliant(
-        rotated_queries, _discover_query, _passes_discovery_compliance,
-        target=2, max_queries=5, events=supervisor_events, label="Hunter recovery"
-    ) if run_lead_search else []
+    try:
+        leads_discovered = recover_until_compliant(
+            rotated_queries, _discover_query, _passes_discovery_compliance,
+            target=2, max_queries=5, events=supervisor_events, label="Hunter recovery"
+        ) if run_lead_search else []
+        if run_lead_search and not leads_discovered:
+            supervisor_events.append("HUNTER DRY CYCLE: all five rotated queries returned no compliant candidates; next scheduled run will rotate fresh parameters.")
+    except Exception as exc:
+        leads_discovered = []
+        _notify_isolated_error("Hunter", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     crm_state["lead_search_cursor"] = (recovery_cursor + 3) % len(recovery_queries)
     osm_discoveries = discover_with_fallback(
         lambda: discover_osm_b2b_leads(limit=10), lambda: [],
@@ -1347,8 +1375,9 @@ def run_agency_cycle() -> Dict[str, Any]:
         elif not success and not commander.audit_mode:
             attempt["status"] = "FAILED"
             attempt["failed_at"] = datetime.now(timezone.utc).isoformat()
-            lead["dispatch_status"] = "FAILED"
+            lead["dispatch_status"] = "DISPATCH_FAILED"
             lead["status"] = "DISPATCH_FAILED"
+            _notify_isolated_error("Closer dispatch", RuntimeError("SMTP dispatch returned failure"), len(prospect_pool), len(prospect_pool), supervisor_events)
         elif success:
             print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
 
@@ -1412,6 +1441,14 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["qualified_replies_this_cycle"] = inbound_stats["qualified_replies"]
     metrics["bounces_this_cycle"] = inbound_stats["bounces_processed"]
     metrics["ghost_bounces_reset_this_cycle"] = ghost_bounces_reset
+    probation_state = record_probation_run(
+        probation_state,
+        os.getenv("GITHUB_RUN_ID", cycle_started_at),
+        bounce_count=inbound_stats.get("bounces_processed", 0),
+    )
+    crm_state["email_probation"] = probation_state
+    metrics["email_probation_phase"] = int(probation_state.get("phase", 1))
+    metrics["email_probation_clean_runs"] = int(probation_state.get("consecutive_clean_runs", 0))
 
     recovery.complete_if_started("Strategist", "cycle completed; no eligible lead required draft generation")
     guard.save_crm_state(crm_state)
