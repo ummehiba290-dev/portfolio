@@ -65,25 +65,56 @@ def finish_reservation(token, status, message_id=''):
     _save(state)
 
 
-def available_run_slots(max_per_run: int = 2) -> int:
-    """Fail closed; reserve no more than the remaining shared per-run quota."""
-    state = _state()
-    run_id = os.getenv('GITHUB_RUN_ID', 'local')
-    now = datetime.now(timezone.utc)
+def summarize_attempt_quota(attempts, max_per_run: int = 2, run_id: str = 'local', now=None) -> dict:
+    """Explain the shared rolling quota without weakening any send-safety limits."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
     cutoff = now - timedelta(hours=24)
     recent = []
-    for item in state.get('outreach_attempts', []):
+    for item in attempts or []:
         if not isinstance(item, dict):
             continue
         try:
             stamp = datetime.fromisoformat(str(item.get('attempted_at', '')).replace('Z', '+00:00'))
             if stamp.tzinfo is None:
                 stamp = stamp.replace(tzinfo=timezone.utc)
-            if cutoff <= stamp.astimezone(timezone.utc) <= now:
+            stamp = stamp.astimezone(timezone.utc)
+            if cutoff <= stamp <= now:
                 recent.append(item)
         except (TypeError, ValueError):
             continue
-    rolling = len(recent)
-    same_run = sum(1 for item in recent if str(item.get('workflow_run_id', 'local')) == run_id
-                   and item.get('status') in {'ATTEMPTING', 'SENT', 'FAILED'})
-    return max(0, min(2, int(max_per_run), 24 - rolling, 2 - same_run))
+    status_counts = {}
+    for item in recent:
+        status = str(item.get('status') or 'LEGACY_UNKNOWN').upper()
+        status_counts[status] = status_counts.get(status, 0) + 1
+    same_run = sum(
+        1 for item in recent
+        if str(item.get('workflow_run_id', 'local')) == str(run_id)
+        and item.get('status') in {'ATTEMPTING', 'SENT', 'FAILED'}
+    )
+    per_run_limit = max(0, min(2, int(max_per_run)))
+    rolling_remaining = max(0, 24 - len(recent))
+    run_remaining = max(0, per_run_limit - same_run)
+    return {
+        'attempts_last_24h': len(recent),
+        'attempt_status_counts': status_counts,
+        'same_run_attempts': same_run,
+        'rolling_limit': 24,
+        'rolling_remaining': rolling_remaining,
+        'per_run_limit': per_run_limit,
+        'per_run_remaining': run_remaining,
+        'available_slots': min(rolling_remaining, run_remaining),
+    }
+
+
+def available_run_slots(max_per_run: int = 2) -> int:
+    """Fail closed; reserve no more than the remaining shared per-run quota."""
+    state = _state()
+    snapshot = summarize_attempt_quota(
+        state.get('outreach_attempts', []),
+        max_per_run=max_per_run,
+        run_id=os.getenv('GITHUB_RUN_ID', 'local'),
+    )
+    return snapshot['available_slots']
