@@ -13,7 +13,7 @@ from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
-from email_policy import available_run_slots, summarize_attempt_quota
+from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
@@ -1106,7 +1106,7 @@ def run_agency_cycle() -> Dict[str, Any]:
             continue
         # Independent per-recipient preflight: a malformed address, missing MX,
         # or suppression hit is isolated and the loop proceeds to the next lead.
-        if not email_addr or not is_valid_email_and_mx(email_addr, check_dns=True):
+        if not STRICT_EMAIL_RE.fullmatch(email_addr) or not is_valid_email_and_mx(email_addr, check_dns=True):
             lead.update({
                 "status": "INVALID_LEAD",
                 "qualification_status": "INVALID_LEAD",
