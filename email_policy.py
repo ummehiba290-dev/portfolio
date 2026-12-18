@@ -6,7 +6,7 @@ from crypto_guard import CryptoGuard
 from scraper import is_valid_email_and_mx
 BUSINESS_ADDRESS = '71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom'
 DISCLOSURE = 'This is an advertisement from Ummehiba Enterprises.'
-STOP = 'Reply STOP to opt out of future performance insights.'
+STOP = 'Reply STOP to opt out.'
 LIVE_QUOTA_STATUSES = {"SENT", "DELIVERED", "ATTEMPTING", "PENDING_SMTP"}
 EXCLUDED_QUOTA_STATUSES = {
     "SIMULATED", "MOCK", "MOCK_SENT", "REJECTED", "INVALID",
@@ -22,7 +22,7 @@ def _consumes_live_quota(item):
     return status not in EXCLUDED_QUOTA_STATUSES
 class EmailPolicyError(RuntimeError): pass
 def canonical_footer():
-    return '\n\nBest regards,\nUmmehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
+    return 'Ummehiba Enterprises\n' + BUSINESS_ADDRESS + '\n' + DISCLOSURE + '\n' + STOP
 def _state():
     if not os.path.exists('agency_memory.enc'): raise EmailPolicyError('Encrypted CRM file missing; suppression cannot be verified')
     try: return CryptoGuard().load_crm_state()
@@ -37,7 +37,7 @@ def authorize_and_reserve(recipient):
     state = _state()
     suppressed = {str(x).strip().lower() for x in state.get('suppression_list', [])}
     for lead in state.get('leads', []):
-        if isinstance(lead, dict) and str(lead.get('status', '')).upper() in {'OPTED_OUT','SUPPRESSED','DO_NOT_CONTACT','BOUNCED','INVALID_LEAD'}:
+        if isinstance(lead, dict) and str(lead.get('status', '')).upper() in {'OPTED_OUT','SUPPRESSED','DO_NOT_CONTACT','BOUNCED','BOUNCED_SUPPRESSED','INVALID_LEAD'}:
             value = str(lead.get('email', '')).strip().lower()
             if value: suppressed.add(value)
     if address in suppressed: raise EmailPolicyError('Recipient is on central CRM suppression list')
