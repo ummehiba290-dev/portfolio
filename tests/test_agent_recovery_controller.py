@@ -60,6 +60,36 @@ class AgentRecoveryControllerTests(unittest.TestCase):
         self.assertEqual(clean[1]["status"], "PENDING_COMPLIANCE_REVIEW")
         self.assertEqual(stats, {"malformed": 1, "duplicates_merged": 1, "retained": 2})
 
+    def test_degraded_agents_send_one_aggregated_red_alert(self):
+        from agent_recovery_controller import alert_degraded_agents
+        notifier = Mock(return_value=True)
+        events = []
+        result = alert_degraded_agents({
+            "Hunter": {"state": "DEGRADED"},
+            "Strategist": {"state": "HEALTHY"},
+            "Closer": {"state": "BLOCKED"},
+        }, notifier, events)
+        self.assertEqual(result["degraded_agents"], {"Hunter": "DEGRADED", "Closer": "BLOCKED"})
+        self.assertTrue(result["alert_delivered"])
+        notifier.assert_called_once()
+        self.assertIn("Hunter=DEGRADED", str(notifier.call_args))
+        self.assertTrue(any("RED ALERT delivered" in event for event in events))
+
+    def test_healthy_agents_do_not_send_red_alert(self):
+        from agent_recovery_controller import alert_degraded_agents
+        notifier = Mock(return_value=True)
+        result = alert_degraded_agents({"Hunter": {"state": "HEALTHY"}}, notifier, [])
+        self.assertIsNone(result["alert_delivered"])
+        notifier.assert_not_called()
+
+    def test_red_alert_delivery_failure_is_recorded_without_raising(self):
+        from agent_recovery_controller import alert_degraded_agents
+        notifier = Mock(side_effect=TimeoutError("discord offline"))
+        events = []
+        result = alert_degraded_agents({"Hunter": {"state": "FAILED"}}, notifier, events)
+        self.assertFalse(result["alert_delivered"])
+        self.assertTrue(any("delivery raised TimeoutError" in event for event in events))
+
 
 if __name__ == "__main__":
     unittest.main()

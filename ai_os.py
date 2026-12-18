@@ -17,7 +17,7 @@ from email_policy import available_run_slots
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
-from agent_recovery_controller import AgentRecoveryController, retry_transient, sanitize_pending_queue
+from agent_recovery_controller import AgentRecoveryController, retry_transient, sanitize_pending_queue, alert_degraded_agents
 
 
 class IntentResult(str):
@@ -1415,7 +1415,23 @@ def run_agency_cycle() -> Dict[str, Any]:
         [recovery.summary()] + supervisor_events,
         archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]
     )
-    send_cycle_telemetry(public_metrics, cycle_details)
+    # A degraded agent may still allow a safe cycle to finish. Escalate it
+    # explicitly instead of reporting only a green workflow status.
+    degraded_snapshot = recovery.snapshot()
+    if any(
+        isinstance(value, dict) and str(value.get("state", "")).upper() in {"DEGRADED", "FAILED", "BLOCKED"}
+        for value in degraded_snapshot.values()
+    ):
+        from guardian import notify_red_alert
+        alert_degraded_agents(degraded_snapshot, notify_red_alert, supervisor_events)
+        cycle_details["supervisor_actions"] = summarize_repairs(
+            [recovery.summary()] + supervisor_events,
+            archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]
+        )
+    telemetry_delivered = send_cycle_telemetry(public_metrics, cycle_details)
+    if not telemetry_delivered:
+        supervisor_events.append("Cycle telemetry delivery failed; configured Discord channels require operator verification.")
+        print("[BOARDROOM WARNING] Cycle report not delivered; Guardian failure alert remains the workflow-level fallback.")
     print(f"[*] Cycle complete | discovered: {len(leads_discovered)} | real sends: {pitched_this_cycle}")
     return public_metrics
 
