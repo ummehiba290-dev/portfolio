@@ -177,6 +177,61 @@ def _normalise_us_business_fields(lead: dict) -> tuple[str, str]:
                          if str(lead.get(k) or "").strip())
     return name.casefold(), category.casefold()
 
+def _is_verified_osm_b2b_entity(lead: dict) -> bool:
+    """Require a coherent OSM business-place record bound to its public email domain."""
+    if not isinstance(lead, dict):
+        return False
+    meta = lead.get("osm_metadata") if isinstance(lead.get("osm_metadata"), dict) else {}
+    domain = str(lead.get("domain", "")).strip().lower().removeprefix("www.")
+    email = str(lead.get("email", "")).strip().lower()
+    if email.count("@") != 1:
+        return False
+    email_domain = email.rsplit("@", 1)[1].rstrip(".")
+    website = str(lead.get("website") or meta.get("website") or "").strip().lower()
+    website_host = re.sub(r"^https?://", "", website).split("/", 1)[0].split(":", 1)[0].removeprefix("www.")
+    return bool(
+        lead.get("source") == "osm_nominatim_verified"
+        and lead.get("osm_metadata_verified") is True
+        and meta.get("verified") is True
+        and str(meta.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim"}
+        and str(meta.get("business_name", "")).strip()
+        and str(meta.get("city", "")).strip()
+        and str(meta.get("country_code") or lead.get("country_code") or "").strip().upper() in {"US", "GB", "CA", "AU", "AE"}
+        and domain and email_domain == domain and website_host == domain
+        and lead.get("email_mx_verified") is True
+        and lead.get("public_email_evidence") is True
+    )
+
+
+def validate_us_b2b_identity(lead: dict) -> tuple[bool, str]:
+    """Validate US commercial identity; phone is supplementary when OSM proves the place."""
+    if not isinstance(lead, dict):
+        return False, "candidate is not a business record"
+    if not _is_us_corporate_business(lead):
+        return False, "US B2B identity lacks a recognized business/practice, public address evidence, matching corporate email and verified MX"
+    return True, "US business identity is supported by public address/phone or verified OSM place evidence"
+
+
+def validate_b2b_identity(lead: dict) -> tuple[bool, str]:
+    """Route identity checks by verified country; never apply US-specific rules cross-market."""
+    country = _verified_osm_country(lead)
+    if not country:
+        return False, "business country lacks verified OpenStreetMap/Nominatim evidence"
+    if country == "united states":
+        return validate_us_b2b_identity(lead)
+    if country == "united kingdom":
+        if str(lead.get("subscriber_type", "")).casefold() != "corporate":
+            return False, "UK recipient is not verified as a corporate subscriber"
+        if not (lead.get("professional_role_relevance") is True or lead.get("contact_role_relevance") is True):
+            return False, "UK B2B contact lacks specific professional role-relevance evidence"
+        return True, "UK corporate subscriber and role-relevant mailbox identity checks passed"
+    if country in {"canada", "australia", "united arab emirates"}:
+        if not _is_verified_osm_b2b_entity(lead):
+            return False, f"{country.title()} business identity lacks matching public corporate email, verified MX and OSM place evidence"
+        return True, f"{country.title()} business identity evidence passed; separate marketing permission gate still applies"
+    return False, "no country-specific B2B identity policy is configured"
+
+
 def _is_us_corporate_business(lead: dict) -> bool:
     """Internal B2B classification; not a legal CAN-SPAM subscriber category."""
     name, category = _normalise_us_business_fields(lead)
@@ -191,9 +246,14 @@ def _is_us_corporate_business(lead: dict) -> bool:
     phone = str(lead.get("public_business_phone") or "")
     us_phone = _normalise_us_phone(phone, address)
     us_state_zip = _normalise_us_state_zip(address)
-    return bool((legal_entity or practice or schema_business) and us_state_zip and us_phone
-                and lead.get("public_email_evidence") is True
-                and lead.get("email_mx_verified") is True)
+    osm_verified_entity = _is_verified_osm_b2b_entity(lead)
+    traditional_public_identity = us_state_zip and us_phone
+    return bool(
+        (legal_entity or practice or schema_business)
+        and (traditional_public_identity or osm_verified_entity)
+        and lead.get("public_email_evidence") is True
+        and lead.get("email_mx_verified") is True
+    )
 
 
 
@@ -274,8 +334,9 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
         # US CAN-SPAM has no separate corporate-subscriber test. Apply an
         # internal B2B classifier using public business identity/address/phone,
         # a published company-domain email and MX; MX is not mailbox proof.
-        if not _is_us_corporate_business(lead):
-            return False, "US B2B identity needs a recognized business/practice, public state+ZIP address, +1 phone, public email and verified MX"
+        identity_ok, identity_reason = validate_us_b2b_identity(lead)
+        if not identity_ok:
+            return False, identity_reason
         if not postal_address or os.getenv("BUSINESS_POSTAL_ADDRESS_VERIFIED", "").strip().lower() != "true":
             return False, "US CAN-SPAM sender mailing address must be configured and explicitly verified"
 
