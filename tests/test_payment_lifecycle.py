@@ -227,6 +227,15 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertIn("@\u200beveryone Example Co", payload["content"])
 
 
+    def test_red_alert_rejects_unverified_payment_even_with_valid_txid(self):
+        with patch.dict("os.environ", {"DISCORD_BOSS_WEBHOOK": "https://discord.example/webhook"}):
+            with patch("payment_service._request_json") as post:
+                self.assertFalse(send_payment_red_alert(
+                    {"business_name": "Example"}, Decimal("1500.00"), "0x" + "a" * 64,
+                    deal_status="PAYMENT_PENDING", txid_confirmed=False,
+                ))
+        post.assert_not_called()
+
     def test_pipeline_logs_specific_dispatch_exception_and_releases_retryable_lead(self):
         inquiry = {"id": "lead-diag", "business_name": "Example Co",
                    "client_email": "buyer@example.com", "project_tier": "Enterprise",
