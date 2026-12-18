@@ -505,6 +505,13 @@ def discover_verified_leads(
     except (TypeError, ValueError):
         limit = 10
     overpass_results = []
+    try:
+        # Primary keyless discovery: one policy-compliant Nominatim request,
+        # with bounded regional Overpass fallback inside discover_osm_b2b_leads.
+        overpass_results = discover_osm_b2b_leads(limit=limit)
+        print(f"[KEYLESS CASCADE] OSM/Nominatim+Overpass returned {len(overpass_results)} candidate(s).")
+    except Exception as exc:
+        print(f"[KEYLESS CASCADE] OSM tier failed safely ({type(exc).__name__}); continuing to DuckDuckGo.")
     if api_key:
         account = get_serpapi_account_info()
         remaining = serpapi_remaining_searches(account)
