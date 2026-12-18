@@ -60,6 +60,13 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
         self.assertEqual(attempted, queries)
         self.assertTrue(any("rotating query" in event for event in events))
         self.assertTrue(any("exhausted" in event for event in events))
+        from boardroom import notify_engine_self_healed
+        with patch("boardroom._post_discord", return_value=True) as discord_post:
+            self.assertTrue(notify_engine_self_healed("Hunter", "EmptyResults", 0, 0, webhook_url="https://discord.example/webhook"))
+        payload = discord_post.call_args.args[1]
+        self.assertIn("⚠️ Hunter encountered EmptyResults. Isolated and skipped.", payload["content"])
+        self.assertIn("0/0 leads still queued.", payload["content"])
+        self.assertEqual(payload["allowed_mentions"], {"parse": []})
 
     def test_fallback_network_failure_returns_no_fabricated_results(self):
         with patch("discovery_fallback.safe_urlopen", side_effect=TimeoutError("offline")):
