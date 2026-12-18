@@ -76,6 +76,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
     except Exception as exc:
         generated = None
         print(f"[AI STRATEGIST] Gemini generation failed ({type(exc).__name__}: {exc}); using safe template.")
+        print("[PITCH FALLBACK] Deterministic audit template engaged")
     if generated:
         try:
             # Gemini versions may wrap otherwise-valid JSON in markdown or
@@ -145,7 +146,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             pitch_source = "gemini"
             tier = ai_tier[:120]
         except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
-            print(f"[AI STRATEGIST] Model draft rejected ({type(exc).__name__}: {exc}); generic live send remains blocked.")
+            print(f"[AI STRATEGIST] Model draft rejected ({type(exc).__name__}: {exc}); deterministic audit template retained.")
+            print("[PITCH FALLBACK] Deterministic audit template engaged")
 
 
     forbidden_contact_tokens = (chr(43) + "92", "what" + "sapp", "wa" + ".me")
