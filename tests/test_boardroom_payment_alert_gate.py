@@ -89,3 +89,13 @@ def test_cycle_telemetry_contains_discovery_mx_ids_and_fixed_quota(monkeypatch):
     assert "Emails Sent: 1" in content
     assert "<sent-123@example.com>" in content
     assert "Quota Remaining: 17/24" in content
+
+
+def test_manual_payment_intent_never_pings_everyone(monkeypatch):
+    calls = []
+    monkeypatch.setattr(boardroom, "_post_discord", lambda url, payload, label: calls.append(payload) or True)
+    assert boardroom.notify_boss_payment_pending(
+        "Example Co", "$1500", "Enterprise", webhook_url="https://discord.invalid/webhook"
+    ) is True
+    assert "@everyone" not in calls[-1]["content"]
+    assert calls[-1]["allowed_mentions"] == {"parse": []}
