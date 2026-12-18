@@ -381,7 +381,7 @@ def enrich_lead_public_profile(lead: Dict[str, Any]) -> Dict[str, Any]:
             continue
         evidence["pages_checked"].append(url)
         # Prefer explicit organization names from JSON-LD and page metadata.
-        title_match = re.search(r"<title[^>]*>(.*?)</title\\s*>", page, re.I | re.S)
+        title_match = re.search(r"<title[^>]*>(.*?)</title\s*>", page, re.I | re.S)
         meta_match = re.search(
             r'<meta[^>]+(?:property|name)=["\'](?:og:site_name|application-name)["\'][^>]+content=["\']([^"\']{2,160})',
             page, re.I
