@@ -84,6 +84,17 @@ class TestReputationRamp(unittest.TestCase):
         record_probation_run(state, "run-1", 0)
         record_probation_run(state, "run-2", 0)
         self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 24)
+        immediate_bounce = [{
+            "email": "bounced@example.org",
+            "status": "BOUNCED",
+            "attempted_at": self.now.isoformat(),
+            "sent_at": (self.now - timedelta(hours=1)).isoformat(),
+            "bounced_at": self.now.isoformat(),
+            "bounce_received_at": self.now.isoformat(),
+            "message_id": "<campaign@example.org>",
+            "bounce_original_message_id": "<campaign@example.org>",
+        }]
+        self.assertEqual(evaluate_email_ramp(immediate_bounce, [], self.now, state, current_bounce_count=1)["daily_cap"], 12)
         record_probation_run(state, "run-3", 1)
         self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
         self.assertEqual(state["consecutive_clean_runs"], 0)
