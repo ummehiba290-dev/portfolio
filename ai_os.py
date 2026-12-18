@@ -535,6 +535,97 @@ def restore_cycle_archived_prospects(
     return pool, restored
 
 
+def archive_forward_only_stale_prospects(
+    prospect_pool: list,
+    crm_state: dict,
+    checked_at: Optional[str] = None,
+) -> tuple:
+    """One-time archive of the pre-existing held queue; never re-enrich these records."""
+    if crm_state.get("forward_only_stale_archive_completed") is True:
+        return list(prospect_pool or []), 0
+    checked_at = checked_at or datetime.now(timezone.utc).isoformat()
+    archive = crm_state.setdefault("archived_stale", [])
+    archived_keys = {
+        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
+        for item in archive if isinstance(item, dict)
+    }
+    kept = []
+    archived_count = 0
+    for lead in prospect_pool or []:
+        if not isinstance(lead, dict):
+            continue
+        status = str(lead.get("status", "")).upper()
+        held = (
+            status in {"HELD", "PENDING_COMPLIANCE_REVIEW", "PENDING_COUNTRY_VERIFICATION",
+                       "PENDING_EVIDENCE", "PENDING_AUDIT_RETRY", "PENDING_AUDIT"}
+            or lead.get("is_eligible") is False
+            or lead.get("outreach_ready") is False
+            or lead.get("dispatch_status") in {"HELD", "PENDING_COMPLIANCE_REVIEW", "NOT_DISPATCHABLE"}
+        )
+        if not held:
+            kept.append(lead)
+            continue
+        lead.update({
+            "status": "ARCHIVED_STALE",
+            "qualification_status": "ARCHIVED_STALE",
+            "archived_at": checked_at,
+            "archive_reason": "Forward-only reset: pre-existing held prospect archived; no further enrichment or rediscovery",
+            "is_eligible": False,
+            "outreach_ready": False,
+            "dispatch_status": "NOT_DISPATCHABLE",
+            "rediscovery_allowed": False,
+            "forward_only_stale": True,
+        })
+        key = (str(lead.get("email", "")).strip().lower(), str(lead.get("domain", "")).strip().lower())
+        if key not in archived_keys:
+            archive.append(lead)
+            archived_keys.add(key)
+        archived_count += 1
+    crm_state["archived_stale"] = archive
+    crm_state["forward_only_stale_archive_completed"] = True
+    return kept, archived_count
+
+
+def emergency_discover_compliant_leads(discover_fn, passes_compliance_fn, events=None) -> list:
+    """Try at most ten fresh DDG queries across five markets; never waive compliance."""
+    queries = [
+        "dental clinic New York NY contact email",
+        "law firm London UK about us phone address",
+        "medical clinic Toronto Ontario contact email",
+        "HVAC contractor Sydney NSW about us phone address",
+        "roofing company Dubai UAE contact email",
+        "dental practice Chicago IL about us phone address",
+        "law firm Manchester UK contact email",
+        "medical practice Vancouver BC about us phone address",
+        "HVAC company Melbourne VIC contact email",
+        "commercial contractor Abu Dhabi UAE about us phone address",
+    ]
+    for offset in (0, 5):
+        batch = queries[offset:offset + 5]
+        try:
+            candidates = discover_fn("||".join(batch)) or []
+        except Exception as exc:
+            if events is not None:
+                events.append(f"Emergency Hunter batch {offset // 5 + 1} failed safely ({type(exc).__name__}).")
+            candidates = []
+        compliant = []
+        for lead in candidates:
+            if not isinstance(lead, dict):
+                continue
+            try:
+                if passes_compliance_fn(lead):
+                    compliant.append(lead)
+            except Exception:
+                continue
+        if compliant:
+            if events is not None:
+                events.append(f"Emergency Hunter found {len(compliant)} compliance-passing fresh candidate(s) in batch {offset // 5 + 1}.")
+            return compliant
+    if events is not None:
+        events.append("Emergency Hunter exhausted all ten fresh DDG queries; no compliance-passing candidate was found. No forced send attempted.")
+    return []
+
+
 def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, reason: str, checked_at: Optional[str] = None) -> list:
     """Permanently move a compliance-failing prospect out of the active queue."""
     checked_at = checked_at or datetime.now(timezone.utc).isoformat()
@@ -799,7 +890,11 @@ def run_agency_cycle() -> Dict[str, Any]:
     if not isinstance(prospect_pool, list):
         prospect_pool = []
         crm_state["prospect_pool"] = prospect_pool
-    # Held leads remain in the encrypted pending queue; no blanket reset or approval.
+    prospect_pool, forward_archived_count = archive_forward_only_stale_prospects(prospect_pool, crm_state)
+    crm_state["prospect_pool"] = prospect_pool
+    if forward_archived_count:
+        print(f"[FORWARD-ONLY] Archived {forward_archived_count} pre-existing held prospect(s) as ARCHIVED_STALE; they will not be enriched or restored.")
+    # New prospects are discovered below; all existing held records are now out of the active queue.
     # Persist an attempt ledger before SMTP dispatch: a crash after send must not
     # cause the same prospect to receive another first-contact email next cycle.
     outreach_attempts = crm_state.setdefault("outreach_attempts", [])
@@ -813,6 +908,16 @@ def run_agency_cycle() -> Dict[str, Any]:
         for item in outreach_attempts
         if isinstance(item, dict) and item.get("domain")
     }
+    # ARCHIVED_STALE is a permanent forward-only exclusion, not a retry queue.
+    for stale_lead in crm_state.get("archived_stale", []):
+        if not isinstance(stale_lead, dict):
+            continue
+        stale_email = str(stale_lead.get("email", "")).strip().lower()
+        stale_domain = str(stale_lead.get("domain", "")).strip().lower()
+        if stale_email:
+            attempted_emails.add(stale_email)
+        if stale_domain:
+            attempted_domains.add(stale_domain)
     # Domain-level hard-bounce and directory suppressions must block every
     # mailbox and every queued record on that domain, not just one address.
     attempted_domains.update(
@@ -1068,29 +1173,35 @@ def run_agency_cycle() -> Dict[str, Any]:
         prospect_pool, existing_emails, existing_domains,
         attempted_emails, attempted_domains, suppressed
     ):
-        fallback_query = (
-            "local small and medium businesses official company websites in the United States "
-            "or United Kingdom or Canada or Australia or United Arab Emirates; professional services, "
-            "software, technology and local service companies -directory -marketplace -portal -tradeindia -f6s -educba"
+        def _emergency_candidate_passes(lead):
+            return (
+                lead.get("country_verified") is True
+                and str(lead.get("country_code") or lead.get("country") or "").upper()
+                    in {"US", "GB", "CA", "AU", "AE"}
+                and check_outreach_compliance(lead)[0]
+                and (str(lead.get("email", "")).strip().lower(),
+                     str(lead.get("domain", "")).strip().lower()) not in archived_keys
+                and str(lead.get("email", "")).strip().lower() not in existing_emails
+                and str(lead.get("email", "")).strip().lower() not in attempted_emails
+                and str(lead.get("email", "")).strip().lower() not in suppressed
+                and str(lead.get("domain", "")).strip().lower() not in existing_domains
+                and str(lead.get("domain", "")).strip().lower() not in attempted_domains
+                and not _is_excluded_directory_result(
+                    str(lead.get("domain", "")), str(lead.get("business_name", "")),
+                    str(lead.get("search_snippet", ""))
+                )
+            )
+        fresh_targets = emergency_discover_compliant_leads(
+            lambda query: discover_verified_leads(
+                query=query, limit=10, use_serpapi=False, include_osm=False
+            ),
+            _emergency_candidate_passes,
+            supervisor_events,
         )
-        try:
-            fresh_targets = discover_verified_leads(query=fallback_query, limit=10, use_serpapi=False)
-        except Exception as exc:
-            fresh_targets = []
-            _notify_isolated_error("Hunter refill", exc, len(prospect_pool), len(prospect_pool), supervisor_events)
         discovery_stats["discovered_count"] += sum(1 for item in fresh_targets if isinstance(item, dict))
         discovery_stats["mx_valid_count"] += sum(
             1 for item in fresh_targets if isinstance(item, dict) and item.get("email_mx_verified") is True
         )
-        fresh_targets = [
-            lead for lead in fresh_targets
-            if lead.get("country_verified") is True
-            and str(lead.get("country_code", "")).upper() in {"US", "GB", "CA", "AU", "AE"}
-            and check_outreach_compliance(lead)[0]
-            and (str(lead.get("email", "")).strip().lower(),
-                 str(lead.get("domain", "")).strip().lower()) not in archived_keys
-            and not _is_excluded_directory_result(str(lead.get("domain", "")), str(lead.get("business_name", "")), str(lead.get("search_snippet", "")))
-        ]
         leads_discovered.extend(fresh_targets)
         prospect_pool = merge_discovered_prospects(
             prospect_pool, fresh_targets, existing_emails, existing_domains, suppressed
@@ -1458,6 +1569,7 @@ def run_agency_cycle() -> Dict[str, Any]:
     metrics["pending_compliance_review"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "PENDING_COMPLIANCE_REVIEW")
     metrics["ready_for_dispatch"] = sum(1 for item in prospect_pool if isinstance(item, dict) and item.get("status") == "READY_FOR_DISPATCH" and item.get("outreach_ready") is True)
     metrics["archived_unqualified_total"] = sum(1 for item in crm_state.get("archived_unqualified", []) if isinstance(item, dict) and item.get("status") == "ARCHIVED_UNQUALIFIED")
+    metrics["archived_stale_total"] = sum(1 for item in crm_state.get("archived_stale", []) if isinstance(item, dict) and item.get("status") == "ARCHIVED_STALE")
     metrics["archived_unqualified_this_cycle"] = archive_stats["archived_this_cycle"]
     metrics["platform_opportunities_discovered_this_cycle"] = len(new_platform_opportunities)
     metrics["platform_opportunities_total"] = len(crm_state.get("platform_opportunities", []))
