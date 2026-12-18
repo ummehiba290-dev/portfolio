@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
+from scraper import discover_verified_leads, discover_osm_b2b_leads, enrich_lead_public_profile, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply, scope_price_quote
 from commander import EmailCommander
@@ -1198,6 +1198,23 @@ def run_agency_cycle() -> Dict[str, Any]:
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
+        # Enrich held prospects from their own public website before re-running
+        # the unchanged country/compliance gates. Enrichment adds evidence only;
+        # it never changes eligibility or status by itself.
+        if (
+            current_status in {"PENDING_COMPLIANCE_REVIEW", "HELD"}
+            or lead.get("is_eligible") is False
+            or lead.get("outreach_ready") is False
+        ):
+            try:
+                enrichment = enrich_lead_public_profile(lead)
+                if enrichment.get("pages_checked"):
+                    print(
+                        f"[LEAD ENRICHMENT] {domain}: checked {len(enrichment['pages_checked'])} public page(s); "
+                        f"fields={','.join(enrichment.get('fields_found', [])) or 'none'}; compliance gates unchanged."
+                    )
+            except Exception as exc:
+                print(f"[LEAD ENRICHMENT] {domain}: isolated website enrichment failure ({type(exc).__name__}); retained for retry.")
         # Restore internally consistent OSM country metadata before any retry/TTL
         # decision so a valid persisted mapped-place record is not re-geocoded.
         _restore_verified_osm_geo_metadata(lead)
