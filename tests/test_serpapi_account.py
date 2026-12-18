@@ -48,31 +48,31 @@ class TestSerpApiAccountInfo(unittest.TestCase):
 
 
     @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key", "GITHUB_RUN_NUMBER": "0"})
-    @patch("scraper._regional_overpass_fallback", return_value=[{
-        "domain": "example.org", "email": "hello@example.org", "country_verified": True
-    }])
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
     @patch("scraper.get_serpapi_account_info", return_value={"plan_searches_left": 20, "total_searches_left": 20})
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
     @patch("scraper.safe_urlopen")
-    def test_quota_guard_blocks_paid_search_and_uses_rotating_market_overpass(self, mocked_open, mocked_ddg, mocked_account, mocked_regional):
+    def test_serpapi_disabled_even_when_key_and_quota_are_available(self, mocked_open, mocked_ddg, mocked_account, mocked_osm):
         from scraper import discover_verified_leads
         leads = discover_verified_leads(query="dentist New York NY official website", limit=1)
-        self.assertEqual(leads[0]["domain"], "example.org")
-        mocked_account.assert_called_once()
-        mocked_regional.assert_called_once_with("US", "United States", "New York, New York", "amenity=dentist", 1)
+        self.assertEqual(leads, [])
+        mocked_osm.assert_called_once()
+        mocked_account.assert_not_called()
         mocked_open.assert_not_called()
+        mocked_ddg.assert_called()
 
     @patch.dict(os.environ, {"SERPAPI_API_KEY": "private-test-key", "GITHUB_RUN_NUMBER": "0"})
-    @patch("scraper._regional_overpass_fallback", return_value=[])
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
     @patch("scraper.get_serpapi_account_info", return_value={})
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
     @patch("scraper.safe_urlopen")
-    def test_unknown_quota_fails_closed(self, mocked_open, mocked_ddg, mocked_account, mocked_regional):
+    def test_unknown_quota_does_not_affect_keyless_discovery(self, mocked_open, mocked_ddg, mocked_account, mocked_osm):
         from scraper import discover_verified_leads
         discover_verified_leads(query="dentist New York NY official website", limit=1)
-        mocked_account.assert_called_once()
-        mocked_regional.assert_called_once()
+        mocked_osm.assert_called_once()
+        mocked_account.assert_not_called()
         mocked_open.assert_not_called()
+        mocked_ddg.assert_called()
 
     def test_remaining_quota_preserves_zero_and_uses_conservative_minimum(self):
         from scraper import serpapi_remaining_searches

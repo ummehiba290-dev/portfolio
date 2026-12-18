@@ -193,9 +193,10 @@ def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[s
             f"• 24h outreach quota: **{used}/{limit}** attempts; remaining **{remaining}**"
         ), "inline": False},
         {"name": "✉️ Recent Outreach Sent (actual successful sends)", "value": outreach_text[:1024], "inline": False},
-        {"name": "🔎 Search Budget", "value": (
-            f"• SerpApi account usage: **{int(metrics.get('serpapi_searches_this_month', 0) or 0)}/{int(metrics.get('serpapi_monthly_search_cap', 250) or 250)}**\n"
-            f"• Engine safety budget: **{int(metrics.get('serpapi_app_search_cap', 240) or 240)}** searches/month"
+        {"name": "🔎 Discovery Providers", "value": (
+            "• OSM/Nominatim + Overpass: primary keyless discovery\n"
+            "• DuckDuckGo HTML/Lite + Bing: keyless fallback\n"
+            "• SerpApi: permanently disabled"
         ), "inline": True},
         {"name": "🧭 Public Freelance Platforms (human review only)", "value": (
             f"• New public opportunity signals: **{int(metrics.get('platform_opportunities_discovered_this_cycle', 0) or 0)}**\n"

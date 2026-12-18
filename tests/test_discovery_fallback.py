@@ -19,14 +19,17 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
         self.assertEqual(payload["organic_results"][0]["title"], "Example Company")
 
     @patch.dict(os.environ, {}, clear=True)
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": []})
-    def test_missing_serpapi_key_uses_keyless_fallback(self, mocked_ddg):
+    def test_missing_serpapi_key_uses_keyless_fallback(self, mocked_ddg, mocked_osm):
         self.assertEqual(discover_verified_leads("small business United States", limit=2), [])
-        mocked_ddg.assert_called_once()
+        mocked_osm.assert_called_once()
+        self.assertEqual(mocked_ddg.call_count, 4)
 
     @patch.dict(os.environ, {}, clear=True)
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": []})
-    def test_five_market_queries_each_use_keyless_fallback(self, mocked_ddg):
+    def test_five_market_queries_each_use_keyless_fallback(self, mocked_ddg, mocked_osm):
         from scraper import MAX_SEARCH_QUERIES
         self.assertEqual(MAX_SEARCH_QUERIES, 5)
         query = "US SMB official site||UK SMB official site||Canada SMB official site||Australia SMB official site||UAE SMB official site"
@@ -34,13 +37,14 @@ class DuckDuckGoFallbackTests(unittest.TestCase):
         self.assertEqual(mocked_ddg.call_count, 5)
 
     @patch.dict(os.environ, {"SERPAPI_API_KEY": "configured"}, clear=True)
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": []})
-    def test_unreserved_search_uses_ddg_even_when_serpapi_key_exists(self, mocked_ddg):
+    def test_unreserved_search_uses_ddg_even_when_serpapi_key_exists(self, mocked_ddg, mocked_osm):
         self.assertEqual(
             discover_verified_leads("Australia SMB||UAE SMB||US SMB", limit=3, use_serpapi=False),
             [],
         )
-        self.assertEqual(mocked_ddg.call_count, 3)
+        self.assertEqual(mocked_ddg.call_count, 5)
 
     def test_empty_hunter_query_rotates_through_five_queries_without_aborting(self):
         from pipeline_watchdog import recover_until_compliant

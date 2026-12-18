@@ -22,6 +22,50 @@ class Response:
 
 
 class DiscoveryHardeningTests(unittest.TestCase):
+    @patch("scraper._fetch_text")
+    def test_held_lead_enrichment_collects_public_profile_and_never_force_releases(self, mocked_fetch):
+        complete = {
+            "domain": "example-roofing.com", "website": "https://example-roofing.com",
+            "email": "owner@example-roofing.com", "status": "PENDING_COMPLIANCE_REVIEW",
+            "is_eligible": False, "outreach_ready": False,
+        }
+        incomplete = {
+            "domain": "incomplete-roofing.com", "website": "https://incomplete-roofing.com",
+            "email": "contact@incomplete-roofing.com", "status": "PENDING_COMPLIANCE_REVIEW",
+            "is_eligible": False, "outreach_ready": False,
+        }
+        def page_for(url, timeout=6):
+            if "example-roofing.com" in url:
+                return ('<html><title>Example Roofing LLC</title><footer><address>'
+                        '123 Main Street, Austin, TX 78701</address>'
+                        '<a href="tel:+15125550123">Call</a></footer></html>')
+            return "<html><title>Incomplete Roofing</title><body>Welcome</body></html>"
+        mocked_fetch.side_effect = page_for
+
+        complete_evidence = scraper.enrich_lead_public_profile(complete)
+        incomplete_evidence = scraper.enrich_lead_public_profile(incomplete)
+
+        self.assertTrue(complete_evidence["address"])
+        self.assertEqual(complete["business_name"], "Example Roofing LLC")
+        self.assertTrue(complete["public_business_phone"])
+        self.assertEqual(complete["postal_code"], "78701")
+        self.assertEqual(complete["status"], "PENDING_COMPLIANCE_REVIEW")
+        self.assertEqual(incomplete_evidence["address"], "")
+        self.assertEqual(incomplete.get("public_business_phone", ""), "")
+        self.assertEqual(incomplete["status"], "PENDING_COMPLIANCE_REVIEW")
+        self.assertFalse(incomplete["outreach_ready"])
+
+    @patch("scraper.discover_osm_b2b_leads", return_value=[])
+    @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "duckduckgo"})
+    @patch("scraper.safe_urlopen")
+    @patch.dict(os.environ, {"SERPAPI_API_KEY": "must-never-be-used"}, clear=False)
+    def test_keyless_cascade_uses_osm_and_ddg_without_serpapi(self, mocked_open, mocked_ddg, mocked_osm):
+        from scraper import discover_verified_leads
+        discover_verified_leads(query="dental clinic contact address Austin Texas", limit=2)
+        mocked_osm.assert_called_once()
+        mocked_ddg.assert_called()
+        self.assertFalse(any("serpapi.com" in str(call) for call in mocked_open.call_args_list))
+
     def test_directory_aggregators_are_permanently_excluded(self):
         for host in ("yelp.com", "www.yelp.com", "clutch.co", "clearlyrated.com",
                      "yellowpages.com", "directory.example"):
