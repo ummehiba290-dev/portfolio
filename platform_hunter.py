@@ -52,7 +52,8 @@ def _canonical_platform_url(raw_url: str, allowed_domain: str) -> str:
 
 def discover_platform_opportunities(cursor: int = 0, limit: int = 5, use_serpapi: bool = True) -> Tuple[List[Dict[str, str]], int]:
     """Collect public buying signals; never log into platforms, DM, or submit proposals."""
-    api_key = os.getenv("SERPAPI_API_KEY", "").strip()
+    # SerpApi is intentionally disabled; platform signals use keyless DDG only.
+    api_key = ""
     next_cursor = (int(cursor or 0) + 1) % len(PLATFORM_QUERIES)
     platform, allowed_domain, engine, query = PLATFORM_QUERIES[int(cursor or 0) % len(PLATFORM_QUERIES)]
     payload = {"organic_results": [], "provider": "none"}
