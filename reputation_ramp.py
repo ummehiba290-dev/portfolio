@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 BASE_DAILY_CAP = 24
 PROTECTIVE_DAILY_CAP = 6
 MAX_AUTOMATIC_DAILY_CAP = 24
-RAMP_TIERS = ()
+RAMP_TIERS = (6, 12, 18, 24)
 
 
 def _parse_timestamp(value):
@@ -51,26 +51,25 @@ def _is_verified_campaign_bounce(item, now=None):
 
 
 def reconcile_ghost_bounces(outreach_attempts, leads, now=None):
-    """Reset historical BOUNCED flags that lack exact, recent campaign DSN evidence."""
+    """Flag unverified bounce records for review without clearing suppression.
+
+    Missing/incomplete DSN evidence is not proof of a false bounce. Preserve the
+    BOUNCED state and all recipient/domain suppression until an operator verifies
+    the underlying delivery-status notification.
+    """
     now = now or datetime.now(timezone.utc)
-    reset, valid_emails = 0, set()
+    pending = 0
     for attempt in outreach_attempts or []:
-        if not isinstance(attempt, dict) or attempt.get("status") != "BOUNCED":
+        if not isinstance(attempt, dict) or str(attempt.get("status", "")).upper() != "BOUNCED":
             continue
         if _is_verified_campaign_bounce(attempt, now):
-            valid_emails.add(str(attempt.get("email", "")).strip().lower())
-            continue
-        attempt["status"] = "SENT"
-        for key in ("bounced_at", "bounce_original_message_id", "bounce_received_at"):
-            attempt.pop(key, None)
-        attempt["bounce_reconciled_at"] = now.isoformat()
-        reset += 1
-    for lead in leads or []:
-        if isinstance(lead, dict) and lead.get("status") == "BOUNCED":
-            if str(lead.get("email", "")).strip().lower() not in valid_emails:
-                lead["status"] = "PITCHED"
-                lead["bounce_status_reconciled_at"] = now.isoformat()
-    return reset
+            attempt["bounce_audit_status"] = "VERIFIED_DSN"
+        else:
+            attempt["bounce_audit_status"] = "UNVERIFIED_PENDING_REVIEW"
+            attempt["bounce_audit_checked_at"] = now.isoformat()
+            pending += 1
+    # Never rewrite a BOUNCED lead to PITCHED based only on missing evidence.
+    return pending
 
 
 def evaluate_email_ramp(outreach_attempts, leads, now=None):
@@ -97,14 +96,31 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
     bounce_rate = bounced / sent_count if sent_count else 0.0
     opt_out_rate = opted_out / sent_count if sent_count else 0.0
 
-    # Start at the approved 24/24h cap. Keep a lower protective cap only when
-    # observed deliverability crosses the existing bounce/opt-out thresholds.
+    # Progressive sender warm-up is based on the age of the first confirmed
+    # SMTP acceptance; attempts are never erased to advance a stage.
+    first_sent_at = min(
+        (
+            stamp for item in (outreach_attempts or [])
+            if isinstance(item, dict)
+            and (item.get("status") == "SENT" or _is_verified_campaign_bounce(item, now))
+            for stamp in [_parse_timestamp(item.get("sent_at") or item.get("attempted_at"))]
+            if stamp is not None and stamp <= now.astimezone(timezone.utc)
+        ),
+        default=None,
+    )
+    age_hours = max(0.0, (now.astimezone(timezone.utc) - first_sent_at).total_seconds() / 3600) if first_sent_at else 0.0
+    ramp_day = min(4, int(age_hours // 24) + 1)
+    staged_cap = RAMP_TIERS[ramp_day - 1]
+
+    # Deliverability protection always overrides the progressive ramp.
     quality_ok = bounce_rate <= 0.02 and opt_out_rate <= 0.01
-    cap = BASE_DAILY_CAP if quality_ok else PROTECTIVE_DAILY_CAP
-    stage = "standard_24" if quality_ok else "deliverability_guard_6"
+    cap = staged_cap if quality_ok else min(staged_cap, PROTECTIVE_DAILY_CAP)
+    stage = f"day_{ramp_day}_{staged_cap}" if quality_ok else "deliverability_guard_6"
 
     return {
         "daily_cap": min(cap, MAX_AUTOMATIC_DAILY_CAP),
+        "ramp_day": ramp_day,
+        "ramp_age_hours": round(age_hours, 2),
         "stage": stage,
         "sent_30d": sent_count,
         "bounced_30d": bounced,
@@ -113,7 +129,7 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None):
         "opt_out_rate": round(opt_out_rate, 4),
         "quality_ok": quality_ok,
         "automatic_ceiling": MAX_AUTOMATIC_DAILY_CAP,
-        "note": "24/24h normal cap; automatic protective fallback to 6/24h when bounce rate exceeds 2% or opt-out rate exceeds 1%.",
+        "note": "Progressive 6/12/18/24 per-24h warm-up by sender age; protective cap of 6 applies when bounce rate exceeds 2% or opt-out rate exceeds 1%.",
     }
 
 

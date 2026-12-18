@@ -12,16 +12,22 @@ class TestReputationRamp(unittest.TestCase):
         stamp = (self.now - timedelta(days=1)).isoformat()
         return [{"attempted_at": stamp, "status": status, "email": f"u{i}@example.org"} for i in range(count)]
 
-    def test_new_sender_starts_at_24_without_volume_warmup(self):
+    def test_new_sender_starts_at_day_one_six_attempt_cap(self):
         result = evaluate_email_ramp([], [], self.now)
-        self.assertEqual(result["daily_cap"], 24)
-        self.assertEqual(result["stage"], "standard_24")
+        self.assertEqual(result["daily_cap"], 6)
+        self.assertEqual(result["ramp_day"], 1)
+        self.assertEqual(result["stage"], "day_1_6")
         self.assertEqual(result["automatic_ceiling"], 24)
 
-    def test_clean_sender_keeps_24_cap_without_volume_threshold(self):
-        self.assertEqual(evaluate_email_ramp(self.attempts(1), [], self.now)["daily_cap"], 24)
-        self.assertEqual(evaluate_email_ramp(self.attempts(30), [], self.now)["daily_cap"], 24)
-        self.assertEqual(evaluate_email_ramp(self.attempts(150), [], self.now)["daily_cap"], 24)
+    def test_clean_sender_progresses_through_6_12_18_24_day_caps(self):
+        expected = ((0, 6), (24, 12), (48, 18), (72, 24))
+        for age_hours, cap in expected:
+            attempts = [{
+                "attempted_at": (self.now - timedelta(hours=age_hours)).isoformat(),
+                "sent_at": (self.now - timedelta(hours=age_hours)).isoformat(),
+                "status": "SENT",
+            }]
+            self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], cap)
 
     def test_bounce_rate_freezes_at_base_cap(self):
         attempts = self.attempts(30)
@@ -53,17 +59,17 @@ class TestReputationRamp(unittest.TestCase):
         result = evaluate_email_ramp(attempts, [], self.now)
         self.assertEqual(result["bounced_30d"], 0)
         self.assertTrue(result["quality_ok"])
-        self.assertEqual(result["daily_cap"], 24)
+        self.assertEqual(result["daily_cap"], 12)
 
-    def test_reconcile_resets_unverified_ghost_bounces_and_lead_status(self):
+    def test_unverified_bounce_is_preserved_and_flagged_for_review(self):
         attempts = [{"email": "ghost@example.org", "status": "BOUNCED",
                      "attempted_at": (self.now - timedelta(days=1)).isoformat()}]
         leads = [{"email": "ghost@example.org", "status": "BOUNCED"}]
-        reset = reconcile_ghost_bounces(attempts, leads, self.now)
-        self.assertEqual(reset, 1)
-        self.assertEqual(attempts[0]["status"], "SENT")
-        self.assertEqual(leads[0]["status"], "PITCHED")
-        self.assertNotIn("bounced_at", attempts[0])
+        pending = reconcile_ghost_bounces(attempts, leads, self.now)
+        self.assertEqual(pending, 1)
+        self.assertEqual(attempts[0]["status"], "BOUNCED")
+        self.assertEqual(attempts[0]["bounce_audit_status"], "UNVERIFIED_PENDING_REVIEW")
+        self.assertEqual(leads[0]["status"], "BOUNCED")
 
     def test_rolling_24_hour_attempt_count(self):
         attempts = [

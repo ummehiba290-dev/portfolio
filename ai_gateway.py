@@ -9,8 +9,10 @@ import urllib.request
 TRANSIENT_HTTP_ERRORS = {500, 502, 503, 504}
 RETRY_DELAYS_SECONDS = (1, 2)
 DEFAULT_MODEL = "gemini-3.8-flash"
-# Current supported fallback IDs; retired 1.5/2.0/2.5 names are intentionally excluded.
-DEFAULT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
+# Keep the fallback allowlist aligned with Google's currently supported
+# Gemini Developer API generateContent models. Gemini 1.5 and 2.0 are retired.
+DEFAULT_FALLBACK_MODELS = ("gemini-3.5-flash-lite",)
+ALLOWED_MODELS = frozenset((DEFAULT_MODEL, *DEFAULT_FALLBACK_MODELS))
 
 
 def _extract_text(data):
@@ -73,8 +75,16 @@ def generate_text(prompt, timeout=90, system_prompt=None, structured=True):
 
     primary = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     configured = os.getenv("GEMINI_FALLBACK_MODELS", "").strip()
-    fallbacks = [item.strip() for item in configured.split(",") if item.strip()] if configured else list(DEFAULT_FALLBACK_MODELS)
-    models = list(dict.fromkeys([primary] + fallbacks))
+    requested_fallbacks = [item.strip() for item in configured.split(",") if item.strip()] if configured else list(DEFAULT_FALLBACK_MODELS)
+    # Environment overrides may reorder supported fallbacks, but cannot re-enable
+    # retired/unknown IDs that would create a second avoidable 404.
+    fallbacks = [model for model in requested_fallbacks if model in ALLOWED_MODELS and model != primary]
+    if configured and len(fallbacks) != len([m for m in requested_fallbacks if m != primary]):
+        print("[AI GATEWAY] Ignored unsupported GEMINI_FALLBACK_MODELS entry; using the approved model allowlist.")
+    if primary not in ALLOWED_MODELS:
+        print(f"[AI GATEWAY] Unsupported configured primary model {primary}; using {DEFAULT_MODEL}.")
+        primary = DEFAULT_MODEL
+    models = list(dict.fromkeys([primary] + fallbacks + [m for m in DEFAULT_FALLBACK_MODELS if m != primary]))
     failures = []
 
     for model_index, model in enumerate(models):
