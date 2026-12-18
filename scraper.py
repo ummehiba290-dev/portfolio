@@ -10,7 +10,6 @@ from typing import List, Dict, Any
 
 from safe_http import safe_urlopen
 from discovery_fallback import duckduckgo_search_payload
-from overpass_discovery import discover_overpass_b2b_leads
 from country_verification import country_hint_from_domain, country_hint_from_search_query, public_postal_address_from_jsonld, verify_business_country
 
 FREE_EMAIL_DOMAINS = {
@@ -439,9 +438,16 @@ def discover_verified_leads(
             print("[SerpApi Guard] Quota <= 20 remaining. Routed to zero-cost Overpass engine.")
             api_key = ""
             try:
-                overpass_results = discover_overpass_b2b_leads(limit=limit)
+                run_number = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
+            except (TypeError, ValueError):
+                run_number = 0
+            code, country_name, city, category = OSM_MARKET_ROTATION[run_number % len(OSM_MARKET_ROTATION)]
+            try:
+                # Use the same country- and city-bounded Overpass route as the
+                # Nominatim recovery path. Never fall back to the old SF-only box.
+                overpass_results = _regional_overpass_fallback(code, country_name, city, category, limit)
             except Exception as exc:
-                print(f"[OVERPASS] Discovery failed safely ({type(exc).__name__}).")
+                print(f"[OVERPASS] Regional quota fallback failed safely ({type(exc).__name__})." )
     if not api_key:
         print("[LEAD DISCOVERY] SerpAPI disabled; using zero-cost/keyless discovery.")
     queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
@@ -680,7 +686,17 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     except (TypeError, ValueError):
         run_number = 0
     code, country_name, city, category = markets[run_number % len(markets)]
-    query = f"{category}, {city}, {country_name}"
+    category_terms = {
+        "amenity=dentist": "dentist",
+        "office=lawyer": "law firm",
+        "amenity=clinic": "medical clinic",
+        "craft=hvac": "HVAC contractor",
+        "craft=roofer": "roofing contractor",
+    }
+    search_term = category_terms.get(category, category.replace("=", " "))
+    # Nominatim free-form search expects human-readable place/category phrases,
+    # not raw OSM tag syntax such as "amenity=dentist".
+    query = f"{search_term}, {city}, {country_name}"
     params = urllib.parse.urlencode({
         "q": query, "countrycodes": code.lower(), "format": "jsonv2",
         "addressdetails": 1, "extratags": 1, "namedetails": 1,
