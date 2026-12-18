@@ -60,6 +60,60 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     }
     return _post_discord(url, payload, "BOSS PAYMENT ALERT")
 
+def notify_boss_payment_pending(client_name: str, amount: str, project_tier: str,
+                                client_email: str = "", message: str = "",
+                                webhook_url: Optional[str] = None) -> bool:
+    """Alert the Boss about payment intent without issuing or requiring an invoice."""
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
+    if not url:
+        print("[BOARDROOM ERROR] Payment-intent webhook missing; alert not delivered.")
+        return False
+    payload = {
+        "content": f"@everyone 🔥 BOSS PAYMENT ALERT! 🔥 {str(client_name)[:100]} — {str(amount)[:60]} — {str(project_tier)[:120]}. Awaiting manual invoice approval.",
+        "allowed_mentions": {"parse": ["everyone"]},
+        "embeds": [{
+            "title": "Payment intent requires manual approval",
+            "fields": [
+                {"name": "Client", "value": str(client_name)[:120], "inline": True},
+                {"name": "Contact", "value": _mask_client_email(client_email), "inline": True},
+                {"name": "Deal Amount", "value": str(amount)[:100], "inline": True},
+                {"name": "Project Tier", "value": str(project_tier)[:200], "inline": True},
+                {"name": "Client Message", "value": str(message)[:700] or "Payment intent detected", "inline": False},
+                {"name": "Required Action", "value": "Boss must approve the final scope and invoice. No invoice or payment link was sent.", "inline": False}
+            ]
+        }]
+    }
+    return _post_discord(url, payload, "BOSS PAYMENT INTENT")
+
+
+def notify_opt_out(domain: str, webhook_url: Optional[str] = None) -> bool:
+    """Log a suppression event without mentioning or pinging everyone."""
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
+    if not url:
+        print("[BOARDROOM ERROR] Opt-out webhook missing; event retained in workflow logs.")
+        return False
+    payload = {
+        "content": f"🚫 Opt-out: {str(domain or 'unknown-domain')[:180]} suppressed.",
+        "allowed_mentions": {"parse": []},
+    }
+    return _post_discord(url, payload, "OPT-OUT SUPPRESSION")
+
+
+def notify_boss_discount_request(client_name: str, amount: str, project_tier: str,
+                                 discounted_amount: str, client_email: str = "",
+                                 webhook_url: Optional[str] = None) -> bool:
+    """Request explicit human approval for an immediate-payment discount; no @everyone ping."""
+    url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
+    if not url:
+        print("[BOARDROOM ERROR] Discount approval webhook missing; request retained in workflow logs.")
+        return False
+    payload = {
+        "content": "💬 Discount approval requested: " + str(client_name)[:100] + " — list " + chr(36) + str(amount)[:40] + " — requested " + chr(36) + str(discounted_amount)[:40] + " — " + str(project_tier)[:120] + ". Immediate-payment condition stated; Boss approval required.",
+        "allowed_mentions": {"parse": []},
+    }
+    return _post_discord(url, payload, "DISCOUNT APPROVAL REQUEST")
+
+
 def notify_engine_self_healed(step_name: str, error_type: str, remaining: int = 0, total: int = 0, webhook_url: Optional[str] = None) -> bool:
     """Notify the operator that a bounded fault was isolated; never pings everyone."""
     url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD") or os.getenv("BOSS_DISCORD_WEBHOOK") or os.getenv("DISCORD_WEBHOOK_URL")
