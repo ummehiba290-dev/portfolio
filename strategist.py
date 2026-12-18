@@ -279,7 +279,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
                 f"Draft:\n{reply}\nClient message:\n{message}"
             )
             try:
-                candidate = generate_text(prompt)
+                candidate = generate_text(prompt, system_prompt=STRICT_JSON_SYSTEM_PROMPT)
                 if isinstance(candidate, str) and 80 <= len(candidate) <= 1800 and f"${amount:,}" in candidate and "formal scope document" in candidate.lower():
                     generated = candidate.strip()
             except Exception as exc:
