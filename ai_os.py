@@ -1255,7 +1255,10 @@ def run_agency_cycle() -> Dict[str, Any]:
             attempt["sent_at"] = sent_at
             lead["status"] = "PITCHED"
             lead["dispatch_status"] = "SENT"
-            print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
+            if os.getenv("AUTOMATED_TESTS", "").strip().lower() == "true":
+                print("[TEST SMTP MOCKED] SMTP dispatch was intercepted by the automated-test transport guard.")
+            else:
+                print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
             lead["audit_score"] = audit_res.get("performance_score", 0)
             lead["pitched_at"] = sent_at
             crm_state.setdefault("leads", []).append(lead)
