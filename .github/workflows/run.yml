@@ -22,7 +22,7 @@ on:
           - production
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ummehiba-autonomous-sales-engine
@@ -161,6 +161,20 @@ jobs:
           AUDIT_MODE: 'false'
         run: python deal_pipeline.py
 
+      - name: Capture previous public run counter
+        id: prior_metrics
+        run: |
+          python - <<'PY'
+          import json, pathlib, os
+          try:
+              data = json.loads(pathlib.Path('public_metrics.json').read_text(encoding='utf-8'))
+              value = max(0, int(data.get('total_runs_completed', data.get('source_run_number', 0)) or 0))
+          except Exception:
+              value = 0
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'total_runs={value}\n')
+          PY
+
       - name: Execute Autonomous Sales Cycle
         if: github.event_name != 'workflow_dispatch' || (github.event.inputs.mode != 'preflight' && github.event.inputs.mode != 'delivery-test')
         env:
@@ -214,6 +228,25 @@ jobs:
             echo "::notice::SERPAPI_API_KEY is not configured. Keyless DuckDuckGo HTML discovery will be attempted; all normal lead verification and compliance gates remain active."
           fi
           python ai_os.py
+
+      - name: Publish zero-PII live dashboard metrics
+        if: always()
+        continue-on-error: true
+        env:
+          PREVIOUS_TOTAL_RUNS: ${{ steps.prior_metrics.outputs.total_runs }}
+          CYCLE_STATUS: ${{ job.status }}
+        run: |
+          python public_metrics_publisher.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git pull --rebase origin main
+          git add public_metrics.json
+          if git diff --cached --quiet; then
+            echo 'Public metrics unchanged; no commit required.'
+          else
+            git commit -m 'chore(metrics): refresh zero-PII live dashboard metrics'
+            git push origin HEAD:main
+          fi
 
       - name: Send Discord Alert When Cycle Fails
         if: failure()
