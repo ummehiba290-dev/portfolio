@@ -193,7 +193,7 @@ def _is_verified_osm_b2b_entity(lead: dict) -> bool:
         lead.get("source") == "osm_nominatim_verified"
         and lead.get("osm_metadata_verified") is True
         and meta.get("verified") is True
-        and str(meta.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim"}
+        and str(meta.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim", "openstreetmap_overpass"}
         and str(meta.get("business_name", "")).strip()
         and str(meta.get("city", "")).strip()
         and str(meta.get("country_code") or lead.get("country_code") or "").strip().upper() in {"US", "GB", "CA", "AU", "AE"}
