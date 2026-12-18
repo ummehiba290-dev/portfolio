@@ -24,7 +24,7 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         payload = build_invoice_payload(1250, order_id="contract-default", order_description="Milestone")
         self.assertEqual(payload["ipn_callback_url"], DEFAULT_IPN_CALLBACK_URL)
         self.assertEqual(DEFAULT_IPN_CALLBACK_URL,
-                         "https://agency-client-preview.vercel.app/api/payment-ipn")
+                         "https://ummehiba-agency-hq.vercel.app/api/payment-ipn")
 
     @patch.dict(os.environ, {}, clear=True)
     def test_missing_api_key_fails_closed(self):
