@@ -340,11 +340,14 @@ class PaymentLifecycleTests(unittest.TestCase):
                 FakeSMTP.sent = message
 
         env = {"GMAIL_USER": "ummehiba290@gmail.com", "GMAIL_APP_PASSWORD": "test-app-password"}
+        captured = io.StringIO()
         with patch.dict(os.environ, env, clear=False):
             with patch("payment_service.authorize_and_reserve", return_value="reservation"):
                 with patch("payment_service.finish_reservation") as finish:
                     with patch("payment_service.smtplib.SMTP_SSL", return_value=FakeSMTP()):
-                        send_client_email("buyer@example.com", "Subject", "Proposal body")
+                        with redirect_stdout(captured):
+                            send_client_email("buyer@example.com", "Subject", "Proposal body")
+        self.assertNotIn("[LIVE EMAIL SENT]", captured.getvalue())
         message = FakeSMTP.sent
         self.assertEqual(message["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
         self.assertIn(BUSINESS_ADDRESS, message.get_content())

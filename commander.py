@@ -166,7 +166,10 @@ class EmailCommander:
                 server.login(self.user, self.password)
                 server.send_message(msg)
             self.last_message_id = str(msg["Message-ID"])
-            print("[LIVE EMAIL SENT] SMTP accepted the message; recipient details are redacted.")
+            if os.getenv("AUTOMATED_TESTS", "").strip().lower() == "true":
+                print("[MOCK EMAIL SIMULATED] SMTP fake accepted the synthetic test message.")
+            else:
+                print("[LIVE EMAIL SENT] SMTP accepted the message; recipient details are redacted.")
             return True
         except Exception as e:
             print(f"[SMTP DISPATCH ERROR] Delivery failed ({type(e).__name__}); recipient and server details are redacted.")

@@ -36,7 +36,12 @@ class WorkflowStabilityRegressionTests(unittest.TestCase):
             with self.subTest(setting=setting):
                 self.assertIn(setting, workflow)
         self.assertIn("python preflight.py", workflow)
-        self.assertIn("python -m unittest discover", workflow)
+        # Assert the guarded runner contract without coupling this test to its shell syntax.
+        self.assertIn("import smtp_guard", workflow)
+        self.assertIn("defaultTestLoader.discover", workflow)
+        self.assertIn("test-output.log", workflow)
+        self.assertIn("[BLOCKED LIVE SMTP ATTEMPT]", workflow)
+        self.assertNotIn("python -m unittest discover", workflow)
 
     def test_public_pages_preserve_registered_office_and_exclude_phone_or_whatsapp(self):
         canonical_address = "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom"

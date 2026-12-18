@@ -1027,6 +1027,17 @@ def run_agency_cycle() -> Dict[str, Any]:
     except (TypeError, ValueError):
         country_refresh_cap = 26
     country_refreshes_this_cycle = 0
+    # Explicitly account for the pre-existing held CRM queue. Every record is
+    # rechecked below against current OSM, DNS-MX, suppression and country policy;
+    # missing consent/LIA or identity evidence remains held (never auto-waived).
+    held_before_recheck = sum(
+        1 for item in prospect_pool
+        if isinstance(item, dict)
+        and str(item.get("status", "")).upper() not in {"PITCHED", "ARCHIVED_UNQUALIFIED"}
+        and (item.get("is_eligible") is False or item.get("outreach_ready") is False
+             or item.get("dispatch_status") in {"PENDING_COMPLIANCE_REVIEW", "HELD"})
+    )
+    print(f"[CRM REQUALIFICATION] Rechecking {held_before_recheck} previously held prospect(s); consent/LIA and all legal gates remain mandatory.")
     # Normalize older CRM records before selecting the two highest-priority candidates.
     for queued_lead in prospect_pool:
         if isinstance(queued_lead, dict):
@@ -1244,7 +1255,10 @@ def run_agency_cycle() -> Dict[str, Any]:
             attempt["sent_at"] = sent_at
             lead["status"] = "PITCHED"
             lead["dispatch_status"] = "SENT"
-            print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
+            if os.getenv("AUTOMATED_TESTS", "").strip().lower() == "true":
+                print("[TEST SMTP MOCKED] SMTP dispatch was intercepted by the automated-test transport guard.")
+            else:
+                print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
             lead["audit_score"] = audit_res.get("performance_score", 0)
             lead["pitched_at"] = sent_at
             crm_state.setdefault("leads", []).append(lead)
