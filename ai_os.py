@@ -138,7 +138,7 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
             payment_reply = generate_deal_closer_reply(reply_text, lead, "PAYMENT_INTENT")
             return {
                 "intent": intent, "deal_accepted": has_explicit_deal_acceptance(reply_text),
-                "new_status": "PAYMENT_PENDING", "deal_status": "PAYMENT_PENDING",
+                "new_status": "DEAL_ACCEPTED_AWAITING_PAYMENT" if has_explicit_deal_acceptance(reply_text) else "PAYMENT_QUERY_REQUIRES_HUMAN", "deal_status": "PAYMENT_PENDING",
                 "quoted_amount": amount, "project_tier": tier,
                 "boss_alerted": alerted, "action": "BOSS_RED_ALERT" if alerted else "BOSS_ALERT_DELIVERY_FAILED",
                 "invoice_issued": False, "closer_reply": payment_reply,
@@ -439,7 +439,7 @@ def process_inbound_replies(commander: EmailCommander, crm_data: dict) -> Dict[s
             processed_count += 1
             if result["new_status"] == "REPLIED":
                 qualified_replies += 1
-            if result.get("closer_reply") and result["new_status"] in ("REPLIED", "PAYMENT_PENDING"):
+            if result.get("closer_reply") and (result["new_status"] == "REPLIED" or result.get("deal_status") == "PAYMENT_PENDING"):
                 reply_body = result["closer_reply"].get("reply_body", "")
                 subject = item.get("subject", "").strip()
                 if reply_body and commander.send_email(sender, subject if subject.lower().startswith("re:") else "Re: " + subject, reply_body):
