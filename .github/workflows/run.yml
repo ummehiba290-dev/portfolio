@@ -81,8 +81,8 @@ jobs:
         run: |
           set -o pipefail
           python -c "import sys, unittest; sys.path.insert(0, 'tests'); import smtp_guard; suite=unittest.defaultTestLoader.discover('tests', pattern='test_*.py'); result=unittest.TextTestRunner(verbosity=2).run(suite); raise SystemExit(0 if result.wasSuccessful() else 1)" 2>&1 | tee test-output.log
-          if grep -Fq "[LIVE EMAIL SENT]" test-output.log; then
-            echo "::error::Live-send marker detected during automated tests."
+          if grep -Fq "[BLOCKED LIVE SMTP ATTEMPT]" test-output.log; then
+            echo "::error::Unmocked live SMTP attempt detected during automated tests."
             exit 1
           fi
           echo "[TEST ISOLATION] No live-send marker observed."
