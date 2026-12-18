@@ -127,6 +127,7 @@ class FrontendSecurityTests(unittest.TestCase):
         self.assertIn('name="project_brief" minlength="20" maxlength="3000"', html)
         self.assertIn('name="bot_check"', html)
         self.assertIn("portfolio_inquiries", html)
+        self.assertIn('deal_status: "NEW_LEAD"', html)
         self.assertNotIn("mailto:", html)
 
 
