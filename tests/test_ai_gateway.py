@@ -49,4 +49,13 @@ class TestGeminiGatewayRecovery(unittest.TestCase):
         self.assertEqual(json.loads(result)["subject"],"Backup")
         self.assertEqual(mocked.call_count,2)
 
+    @patch.dict(os.environ, {"GEMINI_API_KEY":"test-key","GEMINI_MODEL":"gemini-4-hydrogen"})
+    @patch("ai_gateway.urllib.request.urlopen", return_value=FakeResponse("<<<FILE:index.html>>>\\n<html></html>\\n<<<END:index.html>>>"))
+    def test_unstructured_mode_preserves_file_delimited_output_without_json_schema(self, mocked):
+        raw = ai_gateway.generate_text("Build a client site", system_prompt="Return file delimiters", structured=False)
+        self.assertIn("<<<FILE:index.html>>>", raw)
+        payload = json.loads(mocked.call_args.args[0].data.decode())
+        self.assertNotIn("responseMimeType", payload["generationConfig"])
+        self.assertNotIn("responseSchema", payload["generationConfig"])
+
 if __name__ == "__main__": unittest.main()
