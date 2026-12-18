@@ -25,7 +25,7 @@ def build_overpass_query(bbox=(37.0, -122.5, 38.0, -121.5)):
 def _request_json(url, query, timeout=30):
     data = urllib.parse.urlencode({"data": query}).encode()
     req = urllib.request.Request(url, data=data, headers={
-        "User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/; contact: ummehiba290@gmail.com)",
+        "User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba-agency-hq.vercel.app/; contact: ummehiba290@gmail.com)",
         "Accept": "application/json",
         "Content-Type": "application/x-www-form-urlencoded",
     })
