@@ -68,6 +68,42 @@ def sanitize_pending_queue(items):
     return result, {"malformed": malformed, "duplicates_merged": duplicates, "retained": len(result)}
 
 
+def alert_degraded_agents(snapshot, notifier, events=None):
+    """Escalate one aggregated alert when an agent remains degraded at cycle end.
+
+    The notification contains agent names/states only; it never includes prospect data.
+    A failed alert is recorded but does not crash the sales cycle or relax any gate.
+    """
+    events = events if events is not None else []
+    states = snapshot if isinstance(snapshot, dict) else {}
+    degraded = {
+        str(name): str(value.get("state", "UNKNOWN")).upper()
+        for name, value in states.items()
+        if isinstance(value, dict)
+        and str(value.get("state", "")).upper() in {"DEGRADED", "FAILED", "BLOCKED"}
+    }
+    if not degraded:
+        return {"degraded_agents": {}, "alert_delivered": None}
+    summary = "; ".join(f"{name}={state}" for name, state in sorted(degraded.items()))
+    try:
+        delivered = bool(notifier(
+            "Agent health",
+            RuntimeError(summary),
+            recommended_action=(
+                "Inspect the linked run. Retry transient infrastructure failures; "
+                "repair provider/configuration errors. Keep compliance, suppression, "
+                "MX and send limits unchanged."
+            ),
+        ))
+    except Exception as exc:
+        delivered = False
+        events.append(f"Guardian RED ALERT delivery raised {type(exc).__name__}; workflow continues with gates intact.")
+    events.append(
+        f"Guardian RED ALERT {'delivered' if delivered else 'not delivered'} for degraded agent(s): {summary}."
+    )
+    return {"degraded_agents": degraded, "alert_delivered": delivered}
+
+
 class AgentRecoveryController:
     """Tracks Hunter, Strategist, Closer and Supervisor health for one run."""
     AGENTS = ("Hunter", "Strategist", "Closer", "Supervisor")
