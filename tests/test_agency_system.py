@@ -80,7 +80,7 @@ class CountryRefreshEvidenceRegressionTests(unittest.TestCase):
                 "country_code": "US", "country_name": "United States",
                 "business_name": "Example Dental Practice", "city": "Austin",
                 "domain": "exampleclinic.com", "website": "https://exampleclinic.com",
-                "address": "Austin, Texas, United States", "phone": "",
+                "state": "Texas", "postal_code": "78701", "address": "Austin, Texas 78701, United States", "phone": "",
             },
         }
         with patch.dict(os.environ, {
@@ -90,6 +90,23 @@ class CountryRefreshEvidenceRegressionTests(unittest.TestCase):
         }):
             passed, reason = check_outreach_compliance(lead)
         self.assertTrue(passed, reason)
+
+    def test_us_identity_failure_uses_canonical_legacy_diagnostic(self):
+        from compliance import validate_us_b2b_identity
+        lead = {
+            "business_name": "Example Dental Practice",
+            "business_category": "dentist",
+            "public_email_evidence": True,
+            "email_mx_verified": True,
+            "public_business_address": "Austin, Texas",
+            "public_business_phone": "",
+        }
+        passed, reason = validate_us_b2b_identity(lead)
+        self.assertFalse(passed)
+        self.assertEqual(
+            reason,
+            "US_B2B_identity_needs_a_recognized_business/practice,_public_state+ZIPaddress,+1phone",
+        )
 
     def test_osm_business_email_must_match_website_domain(self):
         from compliance import _is_verified_osm_b2b_entity
