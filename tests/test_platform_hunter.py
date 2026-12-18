@@ -44,30 +44,15 @@ class TestPlatformHunter(unittest.TestCase):
 
     @patch.dict(os.environ, {"SERPAPI_API_KEY": "test-key"})
     @patch("platform_hunter.safe_urlopen")
-    def test_discovers_public_platform_signals_only(self, mocked_open):
-        mocked_open.return_value = FakeResponse({
-            "organic_results": [
-                {
-                    "link": "https://www.upwork.com/jobs/~01abc?utm_source=search",
-                    "title": "Need a business website developer",
-                    "snippet": "Looking for a developer to build a website.",
-                    "budget": 150.0,
-                    "posted_at": "2026-12-08T12:00:00Z",
-                    "job_type": "Fixed price",
-                },
-                {
-                    "link": "https://example.com/unrelated",
-                    "title": "Unrelated result",
-                    "snippet": "Not a platform result.",
-                },
-                {
-                    "link": "https://www.upwork.com/jobs/~01old",
-                    "title": "Old website development job",
-                    "description": "Stale project.",
-                    "posted_at": "2020-01-01T00:00:00Z",
-                },
-            ]
-        })
+    @patch("platform_hunter.duckduckgo_search_payload", return_value={"organic_results": [
+        {"link": "https://www.upwork.com/jobs/~01abc?utm_source=search",
+         "title": "Need a business website developer", "snippet": "Looking for a developer.",
+         "budget": 150.0, "posted_at": "2026-12-08T12:00:00Z", "job_type": "Fixed price"},
+        {"link": "https://example.com/unrelated", "title": "Unrelated result"},
+        {"link": "https://www.upwork.com/jobs/~01old", "title": "Old website development job",
+         "posted_at": "2020-01-01T00:00:00Z"},
+    ], "provider": "ddg-html"})
+    def test_discovers_public_platform_signals_only_without_serpapi(self, mocked_ddg, mocked_open):
         results, next_cursor = platform_hunter.discover_platform_opportunities(cursor=0, limit=5)
         self.assertEqual(next_cursor, 1)
         self.assertEqual(len(results), 1)
@@ -77,10 +62,8 @@ class TestPlatformHunter(unittest.TestCase):
         self.assertEqual(results[0]["posted_at"], "2026-12-08T12:00:00Z")
         self.assertEqual(results[0]["job_type"], "Fixed price")
         self.assertNotIn("utm_source", results[0]["url"])
-        request_url = mocked_open.call_args.args[0].full_url
-        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(request_url).query)["engine"], ["upwork_jobs"])
-        query_params = urllib.parse.parse_qs(urllib.parse.urlsplit(request_url).query)
-        self.assertEqual(query_params["subcategory_id"], ["531770282584862733"])
+        mocked_open.assert_not_called()
+        mocked_ddg.assert_called_once()
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("platform_hunter.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "none"})
