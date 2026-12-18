@@ -673,9 +673,11 @@ def run_agency_cycle() -> Dict[str, Any]:
         suppression_list.append("info@clearlyrated.com")
 
     commander = EmailCommander()
+    closer_ready = True
     if commander.audit_mode:
         recovery.observe("Closer", "HEALTHY", "audit mode; no live dispatch permitted")
     elif not commander.verify_connectivity():
+        closer_ready = False
         recovery.observe("Closer", "BLOCKED", "Gmail authentication failed; no live dispatch")
         supervisor_events.append("Closer preflight failed; live sends safely disabled for this run; Hunter and CRM processing continue.")
         _notify_isolated_error("Closer", RuntimeError("Gmail connectivity preflight failed"), len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
@@ -980,6 +982,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         ) if run_lead_search else []
         if run_lead_search and not leads_discovered:
             supervisor_events.append("HUNTER DRY CYCLE: all five rotated queries returned no compliant candidates; next scheduled run will rotate fresh parameters.")
+            try:
+                notify_engine_self_healed("Hunter dry cycle", "EmptyResults", len(prospect_pool), len(prospect_pool))
+            except Exception as alert_exc:
+                supervisor_events.append(f"Hunter dry-cycle Discord alert failed ({type(alert_exc).__name__}); event retained in workflow logs.")
     except Exception as exc:
         leads_discovered = []
         _notify_isolated_error("Hunter", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
@@ -1303,6 +1309,10 @@ def run_agency_cycle() -> Dict[str, Any]:
             print(f"[PITCH FALLBACK] Gemini unavailable/rejected; deterministic audit-backed pitch selected for {domain}.")
         lead["outreach_ready"] = True
         lead["status"] = "READY_FOR_DISPATCH"
+        if not commander.audit_mode and not closer_ready:
+            lead["dispatch_status"] = "READY_FOR_DISPATCH"
+            lead["outreach_readiness_reason"] = "SMTP preflight unavailable; safely retained for next cycle"
+            continue
         lead["dispatch_status"] = "READY_FOR_DISPATCH"
         lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
         lead["outreach_readiness_reason"] = "Verified country evidence, compliance, website, and personalized-draft checks passed"
