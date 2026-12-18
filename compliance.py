@@ -299,9 +299,13 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if country not in policy_supported_country_names():
         return False, "no reviewed country-specific outreach policy is implemented; market is held"
 
-    identity_ok, identity_reason = validate_b2b_identity(lead)
-    if not identity_ok:
-        return False, identity_reason
+    # Apply the new country-routed identity classifier only to candidates
+    # carrying the verified OSM provenance it was designed to validate.
+    # Legacy/non-OSM candidates continue through their existing country handlers.
+    if lead.get("source") == "osm_nominatim_verified":
+        identity_ok, identity_reason = validate_b2b_identity(lead)
+        if not identity_ok:
+            return False, identity_reason
 
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
     if not postal_address:
