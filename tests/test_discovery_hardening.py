@@ -59,7 +59,7 @@ class DiscoveryHardeningTests(unittest.TestCase):
     @patch("scraper.duckduckgo_search_payload", return_value={"organic_results": [], "provider": "duckduckgo"})
     @patch("scraper.safe_urlopen")
     @patch.dict(os.environ, {"SERPAPI_API_KEY": "must-never-be-used"}, clear=False)
-    def test_keyless_cascade_uses_osm_and_ddg_without_serpapi(self, mocked_osm, mocked_ddg, mocked_open):
+    def test_keyless_cascade_uses_osm_and_ddg_without_serpapi(self, mocked_open, mocked_ddg, mocked_osm):
         from scraper import discover_verified_leads
         discover_verified_leads(query="dental clinic contact address Austin Texas", limit=2)
         mocked_osm.assert_called_once()
