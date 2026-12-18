@@ -299,6 +299,10 @@ def check_outreach_compliance(lead: dict) -> tuple[bool, str]:
     if country not in policy_supported_country_names():
         return False, "no reviewed country-specific outreach policy is implemented; market is held"
 
+    identity_ok, identity_reason = validate_b2b_identity(lead)
+    if not identity_ok:
+        return False, identity_reason
+
     postal_address = os.getenv("BUSINESS_POSTAL_ADDRESS", "").strip()
     if not postal_address:
         return False, "a business postal address is not configured"
