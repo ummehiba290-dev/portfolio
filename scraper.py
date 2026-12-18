@@ -547,6 +547,92 @@ def discover_verified_leads(
     return results[:limit]
 
 
+def _regional_overpass_fallback(code: str, country_name: str, city: str, category: str, limit: int) -> List[Dict[str, Any]]:
+    """Fallback to a city-bounded OSM Overpass amenity query after empty Nominatim search."""
+    bounds = {
+        "New York, New York": (40.55, -74.10, 40.92, -73.70),
+        "Los Angeles, California": (33.70, -118.70, 34.35, -118.10),
+        "Chicago, Illinois": (41.60, -87.95, 42.05, -87.50),
+        "Houston, Texas": (29.50, -95.70, 30.10, -95.00),
+        "Phoenix, Arizona": (33.25, -112.35, 33.80, -111.80),
+        "Dallas, Texas": (32.55, -97.00, 33.05, -96.50),
+        "Miami, Florida": (25.65, -80.45, 25.95, -80.10),
+        "Atlanta, Georgia": (33.55, -84.60, 33.95, -84.20),
+        "London, England": (51.25, -0.55, 51.75, 0.35),
+        "Birmingham, England": (52.35, -2.05, 52.65, -1.65),
+        "Manchester, England": (53.30, -2.40, 53.60, -2.00),
+        "Leeds, England": (53.70, -1.75, 53.95, -1.35),
+        "Glasgow, Scotland": (55.75, -4.45, 55.95, -4.10),
+        "Bristol, England": (51.35, -2.75, 51.55, -2.45),
+        "Toronto, Ontario": (43.55, -79.65, 43.85, -79.20),
+        "Vancouver, British Columbia": (49.15, -123.30, 49.35, -123.00),
+        "Montreal, Quebec": (45.40, -73.75, 45.70, -73.40),
+        "Calgary, Alberta": (50.85, -114.30, 51.20, -113.80),
+        "Ottawa, Ontario": (45.25, -75.85, 45.50, -75.55),
+        "Sydney, New South Wales": (-34.05, 150.50, -33.55, 151.35),
+        "Melbourne, Victoria": (-38.10, 144.70, -37.55, 145.35),
+        "Brisbane, Queensland": (-27.65, 152.85, -27.25, 153.20),
+        "Perth, Western Australia": (-32.15, 115.65, -31.75, 116.10),
+        "Dubai": (24.90, 54.90, 25.40, 55.55),
+        "Abu Dhabi": (24.25, 54.25, 24.65, 54.75),
+    }
+    bbox = bounds.get(city)
+    if not bbox:
+        return []
+    try:
+        from overpass_discovery import fetch_overpass_elements, parse_overpass_elements, enrich_overpass_candidates
+        key, value = (category.split("=", 1) + [""])[:2]
+        south, west, north, east = bbox
+        query = (
+            '[out:json][timeout:25];('
+            f'node["{key}"="{value}"]["website"]({south},{west},{north},{east});'
+            f'way["{key}"="{value}"]["website"]({south},{west},{north},{east});'
+            f'relation["{key}"="{value}"]["website"]({south},{west},{north},{east});'
+            ');out tags center 60;'
+        )
+        elements = fetch_overpass_elements(query=query)
+        candidates = parse_overpass_elements(elements)
+        enriched = enrich_overpass_candidates(candidates, limit=limit)
+    except Exception as exc:
+        print(f"[OVERPASS FALLBACK] {city} failed safely ({type(exc).__name__}).")
+        return []
+    output = []
+    for item in enriched:
+        meta = item.get("postal_address") if isinstance(item.get("postal_address"), dict) else {}
+        locality = str(meta.get("city") or city.split(",")[0]).strip()
+        name = str(item.get("business_name") or "").strip()
+        domain = str(item.get("domain") or "").strip().lower()
+        email = str(item.get("email") or "").strip().lower()
+        if not (name and locality and domain and email and item.get("email_mx_verified") is True):
+            continue
+        address = str(item.get("public_business_address") or "").strip()
+        osm_metadata = {
+            "verified": True, "provider": "openstreetmap_overpass",
+            "osm_type": str(item.get("osm_type") or ""), "osm_id": str(item.get("osm_id") or ""),
+            "country_code": code, "country_name": country_name, "business_name": name,
+            "city": locality, "state": str(meta.get("state") or ""),
+            "postal_code": str(meta.get("postcode") or ""), "street": str(meta.get("street") or ""),
+            "address": address, "website": item.get("website", ""), "domain": domain,
+            "category": category, "source_url": "https://www.openstreetmap.org/",
+        }
+        output.append({
+            **item, "business_name": name, "business_category": category, "category": category,
+            "country": code, "country_code": code, "country_name": country_name,
+            "country_verified": True, "country_source": "openstreetmap_overpass_regional_bbox",
+            "country_evidence": {"verified": True, "country": code, "country_code": code,
+                                 "country_name": country_name, "source": "openstreetmap_overpass_regional_bbox"},
+            "city": locality, "state": osm_metadata["state"], "postal_code": osm_metadata["postal_code"],
+            "source": "osm_nominatim_verified", "discovery_source": "openstreetmap_overpass_regional_bbox",
+            "osm_metadata_verified": True, "osm_metadata": osm_metadata,
+            "website": item.get("website", ""), "public_business_address": address,
+            "public_email_evidence": True, "email_mx_verified": True,
+            "public_business_phone": "", "public_contact_page_evidence": "contact" in str(item.get("email_source_url", "")).lower(),
+            "subscriber_type": "", "consent_evidence": {},
+        })
+    print(f"[OVERPASS FALLBACK] {code} {city} {category}: {len(output)} official-site MX-verified candidate(s); legal gates remain active.")
+    return output[:limit]
+
+
 def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     """Discover real POIs with one policy-compliant Nominatim Search API request per cycle.
 
@@ -598,6 +684,9 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     if not isinstance(payload, list):
         print("[NOMINATIM DISCOVERY] Unexpected response shape; no candidates accepted.")
         return []
+    if not payload:
+        print(f"[NOMINATIM DISCOVERY] Empty city result; trying bounded regional Overpass fallback for {city}.")
+        return _regional_overpass_fallback(code, country_name, city, category, limit)
 
     results, seen_domains, seen_emails = [], set(), set()
     for place in payload:
