@@ -217,7 +217,7 @@ def geocode_business_country(address: str) -> tuple[str, str]:
     params = urllib.parse.urlencode({"q": query, "format": "jsonv2", "addressdetails": 1, "limit": 1})
     request = urllib.request.Request(
         "https://nominatim.openstreetmap.org/search?" + params,
-        headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"},
+        headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba-agency-hq.vercel.app/)"},
     )
     for attempt in range(MAX_LOOKUP_ATTEMPTS):
         if _LAST_REQUEST_AT is not None:

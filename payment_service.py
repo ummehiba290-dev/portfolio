@@ -9,7 +9,7 @@ from email.utils import make_msgid
 from typing import Any
 
 BUSINESS_ADDRESS = "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom"
-PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
+PORTFOLIO_URL = "https://ummehiba-agency-hq.vercel.app/"
 
 class PaymentConfigurationError(RuntimeError): pass
 class PaymentRequestError(RuntimeError): pass
@@ -66,6 +66,8 @@ def send_client_email(recipient: str, subject: str, body: str) -> str:
     message = EmailMessage()
     message["Subject"], message["From"], message["To"], message["Reply-To"] = subject, f"Ummehiba Enterprises <{user}>", recipient, user
     message["Message-ID"] = make_msgid(domain="ummehiba.com")
+    body = str(body).replace(("https://" + "ummehiba290-dev" + ".github.io/portfolio/"), PORTFOLIO_URL)
+    body = body.replace(("https://" + "agency-client-preview" + ".vercel.app"), "https://ummehiba-agency-hq.vercel.app")
     message.set_content(body.rstrip() + "\n\nPortfolio: " + PORTFOLIO_URL + "\nContact: " + user + canonical_footer())
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
@@ -103,7 +105,9 @@ def mask_email(value: str) -> str:
     local, domain = str(value).split("@", 1)
     return _discord_safe((local[:1] or "*") + "***@" + domain, 180)
 
-def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str) -> bool:
+def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str, *, deal_status: str, txid_confirmed: bool) -> bool:
+    if str(deal_status or "").strip().upper() != "PAID" or txid_confirmed is not True or not re.fullmatch(r"0x[a-fA-F0-9]{64}", str(txid or "").strip()):
+        return False
     webhook = (_env("DISCORD_BOSS_WEBHOOK") or _env("DEAL_LOCK_WEBHOOK") or
                _env("BOSS_DISCORD_WEBHOOK") or _env("DISCORD_WEBHOOK_URL"))
     if not webhook: return False

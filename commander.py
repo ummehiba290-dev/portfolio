@@ -121,8 +121,10 @@ class EmailCommander:
             print("[EMAIL ERROR] Missing GMAIL credentials for live dispatch.")
             return False
 
-        canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
+        canonical_portfolio = "https://ummehiba-agency-hq.vercel.app/"
         canonical_email = "ummehiba290@gmail.com"
+        body_text = body_text.replace(("https://" + "ummehiba290-dev" + ".github.io/portfolio/"), canonical_portfolio)
+        body_text = body_text.replace(("https://" + "agency-client-preview" + ".vercel.app"), "https://ummehiba-agency-hq.vercel.app")
         if "ummehiba.com" in body_text.casefold() or "info@ummehiba.com" in body_text.casefold():
             print("[EMAIL ERROR] Unapproved legacy brand identity in body; live dispatch blocked.")
             return False
@@ -142,6 +144,8 @@ class EmailCommander:
             body_text += "\n" + canonical_email
         body_text += canonical_footer()
         if body_html:
+            body_html = body_html.replace(("https://" + "ummehiba290-dev" + ".github.io/portfolio/"), canonical_portfolio)
+            body_html = body_html.replace(("https://" + "agency-client-preview" + ".vercel.app"), "https://ummehiba-agency-hq.vercel.app")
             body_html = re.sub(
                 r"<(?:p|div)\b[^>]*>.*?(?:71-75 shelton street|business postal address:|business mailing address:|this is an advertisement from ummehiba enterprises\.|reply stop to opt out).*?</(?:p|div)>",
                 "", body_html, flags=re.IGNORECASE | re.DOTALL,

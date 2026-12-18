@@ -23,6 +23,7 @@ class AIChatWidgetRegressionTests(unittest.TestCase):
 
     def test_lead_capture_reuses_supabase_contract(self):
         self.assertIn("/rest/v1/portfolio_inquiries", self.js)
+        self.assertIn('deal_status:"NEW_LEAD"', self.js)
         self.assertIn('method:"POST"', self.js)
         for field in ("business_name", "client_email", "project_brief", "project_tier"):
             self.assertIn(field, self.js)

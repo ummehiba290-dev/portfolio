@@ -5,8 +5,9 @@ import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any
+from urllib.parse import urlsplit
 
-PORTFOLIO_URL = "https://ummehiba290-dev.github.io/portfolio/"
+PORTFOLIO_URL = "https://ummehiba-agency-hq.vercel.app/"
 
 
 def _mask_client_email(value: str) -> str:
@@ -27,26 +28,26 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     status = str(deal_status or "").strip().upper()
     invoice = str(invoice_url or "").strip()
     txid = str(payment_txid or "").strip()
-    invoice_gate = status == "PAYMENT_PENDING" and invoice.startswith(("https://", "http://"))
-    manual_pending_gate = status == "PAYMENT_PENDING" and not invoice and bool(str(message or "").strip())
+    parsed_invoice = urlsplit(invoice)
+    invoice_gate = status == "PAYMENT_PENDING" and parsed_invoice.scheme.lower() == "https" and bool(parsed_invoice.hostname)
     txid_gate = (
         status == "PAID"
         and txid_confirmed is True
         and bool(re.fullmatch(r"0x[a-fA-F0-9]{64}", txid))
     )
-    if not (invoice_gate or manual_pending_gate or txid_gate):
+    if not (invoice_gate or txid_gate):
         print("[BOARDROOM] Boss red alert suppressed: payment status/evidence is not verified.")
         return False
     url = webhook_url or os.getenv("DISCORD_WEBHOOK_URL") or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD")
     if not url:
         print("[BOARDROOM ERROR] Discord webhook missing; alert not delivered.")
         return False
-    proof = invoice if invoice_gate else ("Manual invoice approval pending; no invoice issued." if manual_pending_gate else txid)
+    proof = invoice if invoice_gate else txid
     payload = {
         "content": "@everyone 🔥 BOSS PAYMENT ALERT! 🔥",
         "allowed_mentions": {"parse": ["everyone"]},
         "embeds": [{
-            "title": "🔥 PAYMENT PENDING — MANUAL APPROVAL REQUIRED" if manual_pending_gate else "🔥 VERIFIED PAYMENT LIFECYCLE TRANSITION",
+            "title": "🔥 PAYMENT PENDING — INVOICE ISSUED" if invoice_gate else "🔥 VERIFIED PAYMENT RECEIVED",
             "color": 15158332,
             "fields": [
                 {"name": "Client Contact", "value": _mask_client_email(client_email), "inline": True},
@@ -70,8 +71,8 @@ def notify_boss_payment_pending(client_name: str, amount: str, project_tier: str
         print("[BOARDROOM ERROR] Payment-intent webhook missing; alert not delivered.")
         return False
     payload = {
-        "content": f"@everyone 🔥 BOSS PAYMENT ALERT! 🔥 {str(client_name)[:100]} — {str(amount)[:60]} — {str(project_tier)[:120]}. Awaiting manual invoice approval.",
-        "allowed_mentions": {"parse": ["everyone"]},
+        "content": f"Payment approval requested: {str(client_name)[:100]} — {str(amount)[:60]} — {str(project_tier)[:120]}. No invoice has been issued.",
+        "allowed_mentions": {"parse": []},
         "embeds": [{
             "title": "Payment intent requires manual approval",
             "fields": [

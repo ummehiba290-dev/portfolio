@@ -26,6 +26,26 @@ class GoldenRulesAssetTests(unittest.TestCase):
                 self.assertNotIn("https://" + bytes.fromhex("77612e6d652f").decode(), content)
                 self.assertNotIn("whatsapp:", content)
 
+    def test_canonical_production_domain_is_locked_across_email_and_public_assets(self):
+        from email_policy import canonical_footer
+        canonical = "https://ummehiba-agency-hq.vercel.app/"
+        self.assertEqual(canonical_footer().splitlines(), [
+            "Ummehiba Enterprises", CANONICAL_ADDRESS,
+            "This is an advertisement from Ummehiba Enterprises.",
+            "Reply STOP to opt out.",
+        ])
+        required = (
+            "strategist.py", "email_policy.py", "commander.py", "boardroom.py",
+            "payment_service.py", "index.html", "meeting.html", "dashboard.html",
+            "robots.txt", "sitemap.xml", "crypto_checkout.py", ".github/workflows/run.yml",
+        )
+        for relative in required:
+            content = (ROOT / relative).read_text(encoding="utf-8", errors="replace")
+            with self.subTest(path=relative):
+                self.assertIn(canonical, content)
+                self.assertNotIn("ummehiba290-dev.github.io", content)
+                self.assertNotIn("agency-client-preview.vercel.app", content)
+
     def test_all_public_html_footers_use_canonical_postal_address(self):
         html_files = self.public_html()
         self.assertTrue(html_files, "Expected public HTML assets to be present")

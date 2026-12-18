@@ -187,7 +187,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
     @patch.dict(os.environ, {"GEMINI_CLIENT_DATA_ALLOWED": "true"})
     @patch("strategist.generate_text", return_value=json.dumps({
         "subject": "Re: Your enquiry",
-        "body": "Hello from Ummehiba Enterprises. Portfolio: https://ummehiba290-dev.github.io/portfolio/",
+        "body": "Hello from Ummehiba Enterprises. Portfolio: https://ummehiba-agency-hq.vercel.app/",
         "tier": "Discovery",
     }))
     def test_client_email_ai_processing_requires_explicit_opt_in(self, mocked_generate):
@@ -206,7 +206,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         mocked_generate.return_value = json.dumps({
             "subject": "A quick website question",
             "body": "Hello Example Business team, we reviewed example.com and identified a question about your website roadmap. "
-                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Portfolio: https://ummehiba-agency-hq.vercel.app/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
                     "This is an advertisement from Ummehiba Enterprises.",
             "tier": "Custom scope-based quotation",
@@ -227,7 +227,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         mocked_generate.return_value = json.dumps({
             "subject": "A quick question",
             "body": "Hello Example Business team, example.com may be relevant to your website roadmap. "
-                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Portfolio: https://ummehiba-agency-hq.vercel.app/ "
                     "Contact ummehiba290@gmail.com. This is a business solicitation/advertisement. "
                     "Business postal address: Registered Office, City, ZIP",
         })
@@ -505,14 +505,14 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
 
     def test_invoice_only_alert_does_not_lock_deal(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             result = process_inbound_reply(lead, "Please send the invoice and payment link.")
         self.assertEqual(result["new_status"], "PAYMENT_QUERY_REQUIRES_HUMAN")
         self.assertFalse(result["deal_accepted"])
 
     def test_explicit_acceptance_locks_deal_before_payment(self):
         lead = {"email": "buyer@example.org", "status": "PITCHED"}
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             result = process_inbound_reply(lead, "We accept your proposal. Please send the invoice.")
         self.assertEqual(result["new_status"], "DEAL_ACCEPTED_AWAITING_PAYMENT")
         self.assertTrue(result["deal_accepted"])
@@ -730,12 +730,13 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
         lead = {"email": "prospect@solartech.com", "business_name": "SolarTech", "status": "PITCHED"}
         reply_msg = "We want to move forward with the $549 package. Please send the payment link."
 
-        with patch("ai_os.notify_boss_payment_intent", return_value=True):
+        with patch("ai_os.notify_boss_payment_pending", return_value=True):
             action_result = process_inbound_reply(lead, reply_msg)
         self.assertIsInstance(action_result, dict)
         self.assertEqual(action_result.get("intent"), "PAYMENT_INTENT")
         self.assertEqual(action_result.get("new_status"), "DEAL_ACCEPTED_AWAITING_PAYMENT")
-        self.assertTrue(action_result.get("boss_alerted", False))
+        self.assertFalse(action_result.get("boss_alerted", False))
+        self.assertTrue(action_result.get("boss_notified", False))
 
     def test_discover_verified_leads(self):
         leads = discover_verified_leads(query="dental clinics UK", limit=2)
@@ -802,7 +803,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
             self.assertEqual(sent["Reply-To"], "ummehiba290@gmail.com")
             self.assertTrue(sent["Message-ID"].endswith("@gmail.com>"))
-            self.assertIn("https://ummehiba290-dev.github.io/portfolio/", body)
+            self.assertIn("https://ummehiba-agency-hq.vercel.app/", body)
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
     def test_live_email_does_not_duplicate_existing_compliance_footer(self):

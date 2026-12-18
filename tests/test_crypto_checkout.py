@@ -12,19 +12,22 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         payload = build_invoice_payload(
             "1250.00", order_id="contract-001",
             order_description="Approved milestone 1",
-            ipn_callback_url="https://example.com/api/nowpayments/ipn",
+            ipn_callback_url="https://ummehiba-agency-hq.vercel.app/api/payment-ipn",
         )
         self.assertEqual(payload["price_amount"], 1250.0)
         self.assertEqual(payload["price_currency"], "usd")
         self.assertEqual(payload["pay_currency"], "usdtbsc")
-        self.assertEqual(payload["ipn_callback_url"], "https://example.com/api/nowpayments/ipn")
+        self.assertEqual(payload["ipn_callback_url"], DEFAULT_IPN_CALLBACK_URL)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_default_ipn_callback_is_used_when_unset(self):
         payload = build_invoice_payload(1250, order_id="contract-default", order_description="Milestone")
         self.assertEqual(payload["ipn_callback_url"], DEFAULT_IPN_CALLBACK_URL)
         self.assertEqual(DEFAULT_IPN_CALLBACK_URL,
-                         "https://agency-client-preview.vercel.app/api/payment-ipn")
+                         "https://ummehiba-agency-hq.vercel.app/api/payment-ipn")
+        with patch.dict(os.environ, {"NOWPAYMENTS_IPN_CALLBACK_URL": "https://agency-client-preview.vercel.app/api/payment-ipn"}, clear=True):
+            legacy = build_invoice_payload(1250, order_id="legacy", order_description="Legacy env")
+        self.assertEqual(legacy["ipn_callback_url"], DEFAULT_IPN_CALLBACK_URL)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_missing_api_key_fails_closed(self):

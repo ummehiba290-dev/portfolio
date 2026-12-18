@@ -30,7 +30,10 @@ def process_verified_ipn(payload: dict, raw: bytes) -> dict:
         return {"status": "duplicate_or_not_pending"}
     inquiry = {"business_name": result.get("business_name"), "client_email": result.get("client_email"),
         "project_tier": result.get("project_tier")}
-    delivered = send_payment_red_alert(inquiry, Decimal(str(result["approved_amount_usd"])), txid)
+    delivered = send_payment_red_alert(
+        inquiry, Decimal(str(result["approved_amount_usd"])), txid,
+        deal_status="PAID", txid_confirmed=True,
+    )
     record_alert_result(invoice_id, delivered)
     return {"status": "payment_confirmed", "alert_sent": delivered}
 

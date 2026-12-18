@@ -86,9 +86,9 @@ def _fetch(provider, url, timeout):
     # Provider-specific, truthful application identifiers; no browser impersonation.
     # Nominatim uses its own fixed identifying User-Agent and is never rotated.
     user_agents = {
-        "ddg-html": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/; contact: ummehiba290@gmail.com)",
-        "ddg-lite": "UmmehibaLeadResearch/1.1 (+https://ummehiba290-dev.github.io/portfolio/; contact: ummehiba290@gmail.com)",
-        "bing": "UmmehibaLeadResearch/1.2 (+https://ummehiba290-dev.github.io/portfolio/; contact: ummehiba290@gmail.com)",
+        "ddg-html": "UmmehibaLeadResearch/1.0 (+https://ummehiba-agency-hq.vercel.app/; contact: ummehiba290@gmail.com)",
+        "ddg-lite": "UmmehibaLeadResearch/1.1 (+https://ummehiba-agency-hq.vercel.app/; contact: ummehiba290@gmail.com)",
+        "bing": "UmmehibaLeadResearch/1.2 (+https://ummehiba-agency-hq.vercel.app/; contact: ummehiba290@gmail.com)",
     }
     request = urllib.request.Request(url, headers={
         "User-Agent": user_agents.get(provider, user_agents["ddg-html"]),

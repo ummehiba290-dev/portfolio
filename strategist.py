@@ -50,7 +50,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
         "$349 for a defined web portal + AI receptionist scope, or $549 for the Growth & AI Suite. "
         "Final deliverables are confirmed against your requirements before any agreement.\n\n"
         "Would either a website improvement or workflow automation be relevant to your roadmap?\n\n"
-        "Portfolio: https://ummehiba290-dev.github.io/portfolio/\n\n"
+        "Portfolio: https://ummehiba-agency-hq.vercel.app/\n\n"
         + canonical_footer()
     )
 
@@ -100,8 +100,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             if len(ai_subject) > 120 or len(ai_body) > 1300 or len(ai_body.split()) > 125:
                 raise ValueError("draft exceeds subject/body length limits")
             canonical_email = "ummehiba290@gmail.com"
-            canonical_portfolio = "https://ummehiba290-dev.github.io/portfolio/"
-            allowed_domains = {"ummehiba290-dev.github.io", domain.lower().removeprefix("www.")}
+            canonical_portfolio = "https://ummehiba-agency-hq.vercel.app/"
+            allowed_domains = {"ummehiba-agency-hq.vercel.app", domain.lower().removeprefix("www.")}
             identity_text = ai_subject + "\n" + ai_body
             found_emails = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", identity_text, re.I)
             if any(address.lower() != canonical_email for address in found_emails):
@@ -129,7 +129,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             # Remove model-supplied footer fragments and append one canonical footer.
             ai_body = "\n".join(
                 line for line in ai_body.splitlines()
-                if not any(marker in line.lower() for marker in (
+                if line.strip().casefold() != "ummehiba enterprises"
+                and not any(marker in line.lower() for marker in (
                     canonical_email, canonical_portfolio.lower(), "portfolio:",
                     "business solicitation/advertisement", "this is an advertisement from ummehiba enterprises", "business postal address:",
                     "reply stop", "ummehiba enterprises | software",
@@ -137,7 +138,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             ).strip()
             identity_footer = (
                 "\n\nContact: ummehiba290@gmail.com"
-                "\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
+                "\nPortfolio: https://ummehiba-agency-hq.vercel.app/"
             )
             ai_body = ai_body.rstrip() + identity_footer + canonical_footer()
             if len(ai_body) > 1800 or len(ai_body.split()) > 150:
@@ -270,7 +271,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
             action = "ANSWER_INQUIRY"
-        reply += "\n\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
+        reply += "\n\nPortfolio: https://ummehiba-agency-hq.vercel.app/"
         generated = None
         if os.getenv("GEMINI_CLIENT_DATA_ALLOWED", "").strip().lower() == "true" and action == "ANSWER_INQUIRY":
             prompt = (

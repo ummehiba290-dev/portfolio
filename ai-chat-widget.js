@@ -43,7 +43,7 @@
     const submitLead=async()=>{
       state.sending=true;const notice=add("Submitting your project details securely…");
       try{
-        const response=await fetch(endpoint,{method:"POST",mode:"cors",headers:{"apikey":publishableKey,"Authorization":"Bearer "+publishableKey,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({business_name:state.lead.business_name,client_email:state.lead.client_email,project_tier:"AI Architect Qualified Lead",project_brief:state.lead.project_brief})});
+        const response=await fetch(endpoint,{method:"POST",mode:"cors",headers:{"apikey":publishableKey,"Authorization":"Bearer "+publishableKey,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({business_name:state.lead.business_name,client_email:state.lead.client_email,project_tier:"AI Architect Qualified Lead",project_brief:state.lead.project_brief,deal_status:"NEW_LEAD"})});
         if(!response.ok)throw new Error("Lead submission rejected");
         notice.remove();add("Lead received ✓","success");add("Thank you. Your project details have been sent to our team for review. We’ll follow up using your work email.");state.step="complete";state.lead={business_name:"",client_email:"",project_brief:""};
       }catch(error){notice.remove();add("I couldn’t send this just now because the connection or inquiry service is unavailable. Your details are still here—please try sending again.");state.step="retry";}

@@ -11,7 +11,7 @@ from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_act
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply, scope_price_quote
 from commander import EmailCommander
-from boardroom import notify_boss_payment_intent, notify_boss_payment_pending, notify_boss_discount_request, notify_opt_out, send_cycle_telemetry, notify_engine_self_healed
+from boardroom import notify_boss_payment_pending, notify_boss_discount_request, notify_opt_out, send_cycle_telemetry, notify_engine_self_healed
 from compliance import check_outreach_compliance
 from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
@@ -128,19 +128,19 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
             lead["quoted_amount"] = amount
             lead["project_tier"] = tier
             lead["deal_status"] = "PAYMENT_PENDING"
-            alerted = notify_boss_payment_intent(
+            notified = notify_boss_payment_pending(
+                client_name=lead.get("business_name", "Client"),
                 client_email=lead.get("email", "unknown"),
                 amount=chr(36) + f"{int(amount):,} USD" if str(amount).replace(".", "", 1).isdigit() else str(amount),
-                package=tier,
+                project_tier=tier,
                 message=reply_text,
-                deal_status="PAYMENT_PENDING",
             )
             payment_reply = generate_deal_closer_reply(reply_text, lead, "PAYMENT_INTENT")
             return {
                 "intent": intent, "deal_accepted": has_explicit_deal_acceptance(reply_text),
                 "new_status": "DEAL_ACCEPTED_AWAITING_PAYMENT" if has_explicit_deal_acceptance(reply_text) else "PAYMENT_QUERY_REQUIRES_HUMAN", "deal_status": "PAYMENT_PENDING",
                 "quoted_amount": amount, "project_tier": tier,
-                "boss_alerted": alerted, "action": "BOSS_RED_ALERT" if alerted else "BOSS_ALERT_DELIVERY_FAILED",
+                "boss_alerted": False, "boss_notified": notified, "action": "BOSS_MANUAL_APPROVAL_NOTICE" if notified else "BOSS_NOTICE_DELIVERY_FAILED",
                 "invoice_issued": False, "closer_reply": payment_reply,
             }
         if intent == "NOT_INTERESTED":

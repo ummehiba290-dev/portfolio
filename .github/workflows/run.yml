@@ -38,7 +38,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
       NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
-      NOWPAYMENTS_IPN_CALLBACK_URL: 'https://agency-client-preview.vercel.app/api/payment-ipn'
+      NOWPAYMENTS_IPN_CALLBACK_URL: 'https://ummehiba-agency-hq.vercel.app/api/payment-ipn'
       GMAIL_USER: ${{ secrets.GMAIL_USER }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_BOSS_WEBHOOK }}
