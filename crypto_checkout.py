@@ -21,6 +21,16 @@ class InvoiceCreationError(RuntimeError):
     pass
 
 
+def canonical_ipn_callback_url() -> str:
+    """Use the production canonical callback; silently retire legacy preview URLs."""
+    configured = os.getenv("NOWPAYMENTS_IPN_CALLBACK_URL", "").strip()
+    parsed = urlsplit(configured)
+    if (parsed.scheme.lower() == "https" and parsed.hostname == "ummehiba-agency-hq.vercel.app"
+            and parsed.path == "/api/payment-ipn"):
+        return configured
+    return DEFAULT_IPN_CALLBACK_URL
+
+
 def build_invoice_payload(price_amount, *, order_id: str, order_description: str, ipn_callback_url: str | None = None) -> dict:
     """Build a validated USD-priced hosted invoice settled in USDT on BNB Smart Chain."""
     try:
@@ -29,10 +39,12 @@ def build_invoice_payload(price_amount, *, order_id: str, order_description: str
         raise ValueError("price_amount must be a positive decimal amount") from exc
     if not amount.is_finite() or amount <= 0:
         raise ValueError("price_amount must be a positive decimal amount")
-    callback_url = (ipn_callback_url or os.getenv("NOWPAYMENTS_IPN_CALLBACK_URL", "").strip()
-                    or DEFAULT_IPN_CALLBACK_URL)
-    if not order_id or not order_description or not callback_url.startswith("https://"):
-        raise ValueError("order_id, order_description and an HTTPS IPN callback URL are required")
+    callback_url = ipn_callback_url or canonical_ipn_callback_url()
+    parsed_callback = urlsplit(callback_url)
+    if (not order_id or not order_description or parsed_callback.scheme.lower() != "https"
+            or parsed_callback.hostname != "ummehiba-agency-hq.vercel.app"
+            or parsed_callback.path != "/api/payment-ipn"):
+        raise ValueError("order_id, order_description and the canonical HTTPS IPN callback URL are required")
     return {
         "price_amount": float(amount),
         "price_currency": "usd",
