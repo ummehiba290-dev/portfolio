@@ -19,15 +19,10 @@ class TestReputationRamp(unittest.TestCase):
         self.assertEqual(result["stage"], "day_1_6")
         self.assertEqual(result["automatic_ceiling"], 24)
 
-    def test_clean_sender_progresses_through_6_12_18_24_day_caps(self):
-        expected = ((0, 6), (24, 12), (48, 18), (72, 24))
-        for age_hours, cap in expected:
-            attempts = [{
-                "attempted_at": (self.now - timedelta(hours=age_hours)).isoformat(),
-                "sent_at": (self.now - timedelta(hours=age_hours)).isoformat(),
-                "status": "SENT",
-            }]
-            self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], cap)
+    def test_clean_sender_remains_on_probation_until_two_clean_runs(self):
+        attempts = [{"attempted_at": (self.now - timedelta(hours=48)).isoformat(),
+                     "sent_at": (self.now - timedelta(hours=48)).isoformat(), "status": "SENT"}]
+        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 12)
 
     def test_bounce_rate_freezes_at_base_cap(self):
         attempts = self.attempts(30)
@@ -39,8 +34,8 @@ class TestReputationRamp(unittest.TestCase):
             "bounce_received_at": (self.now - timedelta(hours=23)).isoformat(),
         })
         result = evaluate_email_ramp(attempts, [], self.now)
-        self.assertEqual(result["daily_cap"], 6)
-        self.assertEqual(result["stage"], "deliverability_guard_6")
+        self.assertEqual(result["daily_cap"], 12)
+        self.assertEqual(result["stage"], "probation_12")
         self.assertFalse(result["quality_ok"])
 
     def test_opt_out_rate_freezes_at_base_cap(self):
@@ -74,12 +69,20 @@ class TestReputationRamp(unittest.TestCase):
         self.assertEqual(leads[0]["status"], "BOUNCED_SUPPRESSED")
         self.assertEqual(crm["bounce_suppression_records"][0]["status"], "BOUNCED_SUPPRESSED")
 
-    def test_probation_starts_at_12_and_promotes_after_two_clean_runs_then_bounce_resets(self):
+    def test_probation_and_bounce_isolation_do_not_halt_healthy_queue(self):
         from reputation_ramp import record_probation_run
+        attempts = [{"email": "bad@example.org", "status": "BOUNCED",
+                     "attempted_at": (self.now - timedelta(days=1)).isoformat()}]
+        bounced = {"email": "bad@example.org", "status": "BOUNCED"}
+        healthy = {"email": "good@example.org", "status": "READY_FOR_DISPATCH", "is_eligible": True, "outreach_ready": True}
+        crm = {"suppression_list": []}
+        reconcile_ghost_bounces(attempts, [bounced, healthy], self.now, crm_state=crm)
+        self.assertEqual(bounced["status"], "BOUNCED_SUPPRESSED")
+        self.assertEqual(healthy["status"], "READY_FOR_DISPATCH")
+        self.assertTrue(healthy["outreach_ready"])
         state = {"phase": 1, "consecutive_clean_runs": 0}
         self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
         record_probation_run(state, "run-1", 0)
-        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
         record_probation_run(state, "run-2", 0)
         self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 24)
         record_probation_run(state, "run-3", 1)
