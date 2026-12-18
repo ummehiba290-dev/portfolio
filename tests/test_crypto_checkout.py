@@ -40,6 +40,30 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_invoice_payload(0, order_id="x", order_description="y", ipn_callback_url="https://example.com/ipn")
 
+    def test_mock_nowpayments_api_creates_https_hosted_invoice(self):
+        import json
+        from unittest.mock import Mock
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps({
+            "id": "invoice-mock-001",
+            "invoice_url": "https://nowpayments.io/payment/?iid=invoice-mock-001",
+        }).encode()
+        with patch("crypto_checkout.urlopen", return_value=response) as request:
+            invoice = create_invoice(
+                "2500.00", order_id="deal-2500",
+                order_description="Approved project scope",
+                api_key="mock-api-key",
+            )
+        self.assertEqual(invoice["id"], "invoice-mock-001")
+        self.assertTrue(invoice["invoice_url"].startswith("https://"))
+        sent = json.loads(request.call_args.args[0].data.decode())
+        self.assertEqual(sent["price_amount"], 2500.0)
+        self.assertEqual(sent["pay_currency"], "usdtbsc")
+        self.assertEqual(sent["order_id"], "deal-2500")
+
+
 
 if __name__ == "__main__":
     unittest.main()

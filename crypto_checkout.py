@@ -5,6 +5,7 @@ import json
 import os
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 NOWPAYMENTS_INVOICE_URL = "https://api.nowpayments.io/v1/invoice"
@@ -66,4 +67,9 @@ def create_invoice(price_amount, *, order_id: str, order_description: str, ipn_c
         raise InvoiceCreationError(f"NOWPayments invoice request failed ({type(exc).__name__})") from exc
     if not isinstance(data, dict) or not data.get("invoice_url") or not data.get("id"):
         raise InvoiceCreationError("NOWPayments response did not contain a hosted invoice id and URL")
+    invoice_url = str(data["invoice_url"])
+    parsed_url = urlsplit(invoice_url)
+    if parsed_url.scheme.lower() != "https" or not parsed_url.netloc:
+        raise InvoiceCreationError("NOWPayments returned a non-HTTPS or invalid hosted invoice URL")
+    data["invoice_url"] = invoice_url
     return data
