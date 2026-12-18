@@ -236,7 +236,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
             {"reachable": True, "ttfb_ms": 900, "mobile_viewport": True},
         )
         self.assertFalse(result["ai_generated"])
-        self.assertIn("Reply STOP to opt out of future performance insights.", result["body"])
+        self.assertIn("Reply STOP to opt out.", result["body"])
 
     def test_crypto_guard_roundtrip(self):
         sample_data = {
@@ -796,7 +796,9 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertTrue(body.rstrip().endswith(expected))
             self.assertEqual(body.count("71-75 Shelton Street"), 1)
             self.assertEqual(body.count("This is an advertisement from Ummehiba Enterprises."), 1)
-            self.assertEqual(body.count("Reply STOP to opt out of future performance insights."), 1)
+            self.assertEqual(body.count("Reply STOP to opt out."), 1)
+            self.assertEqual(body.count("Ummehiba Enterprises\\n71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom\\nThis is an advertisement from Ummehiba Enterprises.\\nReply STOP to opt out."), 1)
+            self.assertNotIn("Best regards", body)
             self.assertIn("List-Unsubscribe", sent)
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
             self.assertEqual(sent["Reply-To"], "ummehiba290@gmail.com")
@@ -816,7 +818,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertTrue(cmd.dispatch_cold_email("client@example.com", "Hello", draft))
             body = smtp.send_message.call_args.args[0].get_content()
             self.assertEqual(body.count("71-75 Shelton Street"), 1)
-            self.assertEqual(body.count("Reply STOP to opt out of future performance insights."), 1)
+            self.assertEqual(body.count("Reply STOP to opt out."), 1)
             self.assertTrue(body.rstrip().endswith(canonical_footer().strip()))
             self.assertIn("Useful original content.", body)
 
