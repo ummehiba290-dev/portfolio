@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS
+from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
@@ -671,9 +671,10 @@ def run_agency_cycle() -> Dict[str, Any]:
     inbound_stats = process_inbound_replies(commander, crm_state)
     print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
 
-    # SerpApi has a bounded monthly allowance. Lead discovery runs on every
-    # production cycle; three rotating market queries use SerpApi only when
-    # three credits are available, otherwise they use keyless DuckDuckGo.
+    # SerpApi has a bounded monthly allowance. Hunter discovery and platform
+    # research run every cycle; paid search is used only when the verified balance
+    # can cover the full five-query recovery batch while preserving a 20-credit reserve.
+    # Otherwise both agents use keyless DDG/Lite/Bing fallback providers.
     search_key_present = bool(os.getenv("SERPAPI_API_KEY", "").strip())
     month_key = datetime.now(timezone.utc).strftime("%Y-%m")
     monthly_usage = crm_state.setdefault("serpapi_monthly_usage", {})
@@ -693,8 +694,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         monthly_used = 0
     local_budget_remaining = max(0, monthly_cap - monthly_used)
     account_info = get_serpapi_account_info() if search_key_present else {}
-    provider_remaining_values = [int(value) for value in (account_info.get("plan_searches_left"), account_info.get("total_searches_left")) if value is not None]
-    provider_remaining = min(provider_remaining_values) if provider_remaining_values else None
+    provider_remaining = serpapi_remaining_searches(account_info)
     if account_info and provider_remaining is not None:
         search_budget_remaining = min(local_budget_remaining, max(0, int(provider_remaining)))
     else:
@@ -705,7 +705,11 @@ def run_agency_cycle() -> Dict[str, Any]:
     # SerpApi credits only when verified quota is available; otherwise the
     # scraper executes the same three queries through keyless DuckDuckGo.
     run_lead_search = True
-    lead_search_use_serpapi = bool(search_key_present and search_budget_remaining > 25)
+    lead_search_use_serpapi = bool(
+        search_key_present and serpapi_paid_search_allowed(
+            {"plan_searches_left": search_budget_remaining}, safety_reserve=25
+        )
+    )
     if lead_search_use_serpapi:
         # Up to five rotating recovery queries can each consume one paid search.
         # Keep the scraper's 20-search safety reserve intact across the full batch.
@@ -715,7 +719,11 @@ def run_agency_cycle() -> Dict[str, Any]:
     # shared provider budget remains above the scraper's safety reserve; otherwise
     # platform_hunter uses the same keyless DDG/Lite/Bing fallback chain.
     run_platform_search = True
-    platform_search_use_serpapi = bool(search_key_present and search_budget_remaining > 20)
+    platform_search_use_serpapi = bool(
+        search_key_present and serpapi_paid_search_allowed(
+            {"plan_searches_left": search_budget_remaining}, safety_reserve=20
+        )
+    )
     if platform_search_use_serpapi:
         monthly_used += 1
         search_budget_remaining -= 1
