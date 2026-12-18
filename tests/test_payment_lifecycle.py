@@ -64,6 +64,25 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertNotIn("wa" + ".me", body.lower())
         self.assertNotIn("".join(map(str, (57, 50, 51, 48, 48, 49, 50, 51, 52, 53, 54, 55))), body)
 
+    def test_deal_pipeline_enabled_true_activates_scheduled_processing_and_chat_minimum(self):
+        with open(".github/workflows/deal-pipeline.yml", encoding="utf-8") as stream:
+            workflow = stream.read()
+        self.assertIn('cron: "*/15 * * * *"', workflow)
+        self.assertIn("DEAL_PIPELINE_ENABLED: 'true'", workflow)
+        self.assertIn("if: env.DEAL_PIPELINE_ENABLED == 'true'", workflow)
+        with open("ai-chat-widget.js", encoding="utf-8") as stream:
+            widget = stream.read()
+        self.assertIn("if(message.length<20)", widget)
+        self.assertIn("Minimum 20 characters", widget)
+        with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "true",
+                                     "DEAL_PIPELINE_TEST_MODE": "false", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.supabase_request", return_value=[]) as db:
+                result = process_new_inquiries(1)
+        self.assertNotIn("skipped", result)
+        self.assertEqual(result["processed"], 0)
+        db.assert_called_once()
+        self.assertEqual(db.call_args.kwargs["params"]["deal_status"], "eq.NEW_LEAD")
+
     def test_new_inquiry_is_claimed_emailed_and_marked_proposal_sent(self):
         inquiry = {"id": "lead-1", "business_name": "Example Co", "client_email": "buyer@example.com",
                    "project_tier": "Enterprise", "project_brief": "Build a secure client portal."}
