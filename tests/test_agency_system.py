@@ -187,7 +187,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
     @patch.dict(os.environ, {"GEMINI_CLIENT_DATA_ALLOWED": "true"})
     @patch("strategist.generate_text", return_value=json.dumps({
         "subject": "Re: Your enquiry",
-        "body": "Hello from Ummehiba Enterprises. Portfolio: https://ummehiba290-dev.github.io/portfolio/",
+        "body": "Hello from Ummehiba Enterprises. Portfolio: https://ummehiba-agency-hq.vercel.app/",
         "tier": "Discovery",
     }))
     def test_client_email_ai_processing_requires_explicit_opt_in(self, mocked_generate):
@@ -206,7 +206,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         mocked_generate.return_value = json.dumps({
             "subject": "A quick website question",
             "body": "Hello Example Business team, we reviewed example.com and identified a question about your website roadmap. "
-                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Portfolio: https://ummehiba-agency-hq.vercel.app/ "
                     "Contact ummehiba290@gmail.com. Reply STOP to opt out. "
                     "This is an advertisement from Ummehiba Enterprises.",
             "tier": "Custom scope-based quotation",
@@ -227,7 +227,7 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         mocked_generate.return_value = json.dumps({
             "subject": "A quick question",
             "body": "Hello Example Business team, example.com may be relevant to your website roadmap. "
-                    "Portfolio: https://ummehiba290-dev.github.io/portfolio/ "
+                    "Portfolio: https://ummehiba-agency-hq.vercel.app/ "
                     "Contact ummehiba290@gmail.com. This is a business solicitation/advertisement. "
                     "Business postal address: Registered Office, City, ZIP",
         })
@@ -802,7 +802,7 @@ class TestUmmehibaEnterpriseEngine(unittest.TestCase):
             self.assertEqual(sent["From"], "Ummehiba Enterprises <ummehiba290@gmail.com>")
             self.assertEqual(sent["Reply-To"], "ummehiba290@gmail.com")
             self.assertTrue(sent["Message-ID"].endswith("@gmail.com>"))
-            self.assertIn("https://ummehiba290-dev.github.io/portfolio/", body)
+            self.assertIn("https://ummehiba-agency-hq.vercel.app/", body)
 
     @patch.dict(os.environ, {"BUSINESS_POSTAL_ADDRESS": "71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, UK", "BUSINESS_POSTAL_ADDRESS_VERIFIED": "true"}, clear=False)
     def test_live_email_does_not_duplicate_existing_compliance_footer(self):
