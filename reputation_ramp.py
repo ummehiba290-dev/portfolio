@@ -50,7 +50,7 @@ def _is_verified_campaign_bounce(item, now=None):
     return abs((bounced_at - received_at).total_seconds()) <= 300
 
 
-def reconcile_ghost_bounces(outreach_attempts, leads, now=None):
+def reconcile_ghost_bounces(outreach_attempts, leads, now=None, crm_state=None):
     """Flag unverified bounce records for review without clearing suppression.
 
     Missing/incomplete DSN evidence is not proof of a false bounce. Preserve the
@@ -58,17 +58,58 @@ def reconcile_ghost_bounces(outreach_attempts, leads, now=None):
     the underlying delivery-status notification.
     """
     now = now or datetime.now(timezone.utc)
+    state = crm_state if isinstance(crm_state, dict) else {}
+    suppression = state.setdefault("suppression_list", [])
+    suppression_values = {str(value).strip().lower() for value in suppression if str(value).strip()}
+    records = state.setdefault("bounce_suppression_records", [])
+    known_records = {
+        (str(item.get("email", "")).strip().lower(), str(item.get("domain", "")).strip().lower())
+        for item in records if isinstance(item, dict)
+    }
     pending = 0
+    newly_suppressed = 0
     for attempt in outreach_attempts or []:
         if not isinstance(attempt, dict) or str(attempt.get("status", "")).upper() != "BOUNCED":
             continue
+        email = str(attempt.get("email", "")).strip().lower()
+        domain = str(attempt.get("domain", "")).strip().lower().removeprefix("www.")
+        if email and email.count("@") == 1 and not any(ch.isspace() for ch in email):
+            if email not in suppression_values:
+                suppression.append(email)
+                suppression_values.add(email)
+                newly_suppressed += 1
+            attempt["bounce_suppression_status"] = "BOUNCED_SUPPRESSED"
+            attempt["bounce_recipient_domain"] = domain or email.rsplit("@", 1)[-1]
+            key = (email, domain or email.rsplit("@", 1)[-1])
+            if key not in known_records:
+                records.append({
+                    "email": email,
+                    "domain": key[1],
+                    "status": "BOUNCED_SUPPRESSED",
+                    "source": "encrypted_crm_bounce_ledger",
+                    "recorded_at": now.isoformat(),
+                })
+                known_records.add(key)
+            for lead in leads or []:
+                if isinstance(lead, dict) and str(lead.get("email", "")).strip().lower() == email:
+                    lead.update({
+                        "status": "BOUNCED_SUPPRESSED",
+                        "is_eligible": False,
+                        "outreach_ready": False,
+                        "dispatch_status": "SUPPRESSED",
+                        "suppression_reason": "Recipient isolated from encrypted CRM bounce ledger",
+                    })
         if _is_verified_campaign_bounce(attempt, now):
             attempt["bounce_audit_status"] = "VERIFIED_DSN"
         else:
             attempt["bounce_audit_status"] = "UNVERIFIED_PENDING_REVIEW"
             attempt["bounce_audit_checked_at"] = now.isoformat()
             pending += 1
-    # Never rewrite a BOUNCED lead to PITCHED based only on missing evidence.
+    state["bounce_suppressed_this_cycle"] = newly_suppressed
+    state["suppression_list"] = suppression
+    # Unverified bounce evidence remains auditable and continues to be excluded
+    # from sender-quality math. The recipient is isolated; healthy recipients
+    # are not globally blocked by this historical record.
     return pending
 
 

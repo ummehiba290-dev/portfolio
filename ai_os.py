@@ -7,13 +7,13 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
 from crypto_guard import CryptoGuard
-from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS
+from scraper import discover_verified_leads, discover_osm_b2b_leads, extract_actual_domain, get_serpapi_account_info, serpapi_remaining_searches, serpapi_paid_search_allowed, refresh_public_country_evidence, _is_excluded_directory_result, EXCLUDED_DIRECTORY_DOMAINS, is_valid_email_and_mx
 from researcher import audit_website
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander
 from boardroom import notify_boss_payment_intent, send_cycle_telemetry
 from compliance import check_outreach_compliance
-from email_policy import available_run_slots, summarize_attempt_quota
+from email_policy import available_run_slots, summarize_attempt_quota, STRICT_EMAIL_RE
 from platform_hunter import discover_platform_opportunities
 from reputation_ramp import evaluate_email_ramp, rolling_attempts_in_last_24h, reconcile_ghost_bounces
 from pipeline_watchdog import discover_with_fallback, summarize_repairs, recover_until_compliant
@@ -844,7 +844,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         cycle_cap = 1
     # Derive the rolling 24-hour ceiling from 30-day sender outcomes.
     # Poor bounce/opt-out rates prevent reputation-based ramp-up; the rolling cap remains enforced below.
-    ghost_bounces_reset = reconcile_ghost_bounces(outreach_attempts, crm_state.get("leads", []))
+    ghost_bounces_reset = reconcile_ghost_bounces(outreach_attempts, crm_state.get("leads", []), crm_state=crm_state)
+    suppressed = {str(x).strip().lower() for x in crm_state.get("suppression_list", [])}
+    if crm_state.get("bounce_suppressed_this_cycle"):
+        print(f"[BOUNCE ISOLATION] Permanently suppressed {crm_state['bounce_suppressed_this_cycle']} recipient(s); other leads continue through independent gates.")
     if ghost_bounces_reset:
         print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
     ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []))
@@ -1098,6 +1101,37 @@ def run_agency_cycle() -> Dict[str, Any]:
         _restore_verified_osm_geo_metadata(lead)
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
+        current_status = str(lead.get("status", "")).upper()
+        if current_status in {"INVALID_LEAD", "BOUNCED_SUPPRESSED", "OPTED_OUT", "SUPPRESSED", "DO_NOT_CONTACT"}:
+            continue
+        # Independent per-recipient preflight: a malformed address, missing MX,
+        # or suppression hit is isolated and the loop proceeds to the next lead.
+        if not STRICT_EMAIL_RE.fullmatch(email_addr) or not is_valid_email_and_mx(email_addr, check_dns=True):
+            lead.update({
+                "status": "INVALID_LEAD",
+                "qualification_status": "INVALID_LEAD",
+                "is_eligible": False,
+                "outreach_ready": False,
+                "dispatch_status": "INVALID_LEAD",
+                "outreach_readiness_reason": "Strict recipient syntax or live DNS MX preflight failed",
+                "invalidated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            print(f"[LEAD ISOLATION] Invalid RFC/email MX preflight; skipped one recipient and continued: {domain or 'unknown-domain'}.")
+            continue
+        lead["email_mx_verified"] = True
+        if email_addr in suppressed or domain in {
+            str(value).strip().lower().removeprefix("www.")
+            for value in crm_state.get("suppressed_domains", [])
+        }:
+            lead.update({
+                "status": "BOUNCED_SUPPRESSED" if email_addr in suppressed else "SUPPRESSED",
+                "is_eligible": False,
+                "outreach_ready": False,
+                "dispatch_status": "SUPPRESSED",
+                "outreach_readiness_reason": "Central suppression preflight blocked this recipient",
+            })
+            print(f"[LEAD ISOLATION] Suppression preflight blocked one recipient; continuing queue: {domain}.")
+            continue
         if (
             lead.get("email_mx_verified") is not True
             or lead.get("public_email_evidence") is not True
@@ -1159,7 +1193,10 @@ def run_agency_cycle() -> Dict[str, Any]:
         if country_gate_reason:
             compliant, compliance_reason = False, country_gate_reason
         else:
-            compliant, compliance_reason = check_outreach_compliance(lead)
+            try:
+                compliant, compliance_reason = check_outreach_compliance(lead)
+            except Exception as exc:
+                compliant, compliance_reason = False, f"Compliance preflight transient failure ({type(exc).__name__}); retry next cycle"
         checked_at = datetime.now(timezone.utc).isoformat()
         country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
         lead["is_eligible"] = bool(compliant)
@@ -1195,7 +1232,15 @@ def run_agency_cycle() -> Dict[str, Any]:
             continue
         # Eligibility means the configured compliance gate passed; it is not a
         # legal opinion or a substitute for country-specific human review.
-        audit_res = audit_website(domain)
+        try:
+            audit_res = audit_website(domain)
+        except Exception as exc:
+            lead["status"] = "PENDING_AUDIT_RETRY"
+            lead["outreach_ready"] = False
+            lead["dispatch_status"] = "PENDING_AUDIT_RETRY"
+            lead["outreach_readiness_reason"] = f"Isolated website audit failure ({type(exc).__name__}); retry next cycle"
+            print(f"[LEAD ISOLATION] Website audit failed for {domain}; continuing with next lead.")
+            continue
         lead["website_audit_checked_at"] = datetime.now(timezone.utc).isoformat()
         lead["website_reachable"] = bool(audit_res.get("reachable"))
         lead["audit_quality_issues"] = list(audit_res.get("audit_quality_issues") or [])
@@ -1268,7 +1313,11 @@ def run_agency_cycle() -> Dict[str, Any]:
             time.sleep(throttle_seconds)
         # SMTP dispatch is intentionally never auto-retried: an ambiguous network
         # failure could have been accepted remotely and a retry could duplicate mail.
-        success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
+        try:
+            success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
+        except Exception as exc:
+            success = False
+            supervisor_events.append(f"Closer isolated one recipient dispatch failure ({type(exc).__name__}); remaining queue continues.")
         recovery.observe(
             "Closer",
             "HEALTHY" if success else "DEGRADED",

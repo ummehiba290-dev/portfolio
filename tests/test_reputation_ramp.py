@@ -65,11 +65,14 @@ class TestReputationRamp(unittest.TestCase):
         attempts = [{"email": "ghost@example.org", "status": "BOUNCED",
                      "attempted_at": (self.now - timedelta(days=1)).isoformat()}]
         leads = [{"email": "ghost@example.org", "status": "BOUNCED"}]
-        pending = reconcile_ghost_bounces(attempts, leads, self.now)
+        crm = {"suppression_list": []}
+        pending = reconcile_ghost_bounces(attempts, leads, self.now, crm_state=crm)
         self.assertEqual(pending, 1)
         self.assertEqual(attempts[0]["status"], "BOUNCED")
         self.assertEqual(attempts[0]["bounce_audit_status"], "UNVERIFIED_PENDING_REVIEW")
-        self.assertEqual(leads[0]["status"], "BOUNCED")
+        self.assertIn("ghost@example.org", crm["suppression_list"])
+        self.assertEqual(leads[0]["status"], "BOUNCED_SUPPRESSED")
+        self.assertEqual(crm["bounce_suppression_records"][0]["status"], "BOUNCED_SUPPRESSED")
 
     def test_rolling_24_hour_attempt_count(self):
         attempts = [
