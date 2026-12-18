@@ -274,7 +274,8 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
           business_name: businessName,
           client_email: email,
           project_tier: tier,
-          project_brief: brief
+          project_brief: brief,
+          deal_status: "NEW_LEAD"
         })
       });
       if (!response.ok) throw new Error("Inquiry submission rejected");
