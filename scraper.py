@@ -3,6 +3,7 @@ import os
 import re
 import urllib.parse
 import urllib.request
+import urllib.error
 import json
 from html.parser import HTMLParser
 from typing import List, Dict, Any
@@ -702,7 +703,15 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
               f"{len(payload) if isinstance(payload, list) else 'non-list'} mapped result(s).")
     except Exception as exc:
         print(f"[NOMINATIM DISCOVERY] {code} {city} category={category!r} failed "
-              f"({type(exc).__name__}); next scheduled cycle will rotate market/category.")
+              f"({type(exc).__name__}); checking the bounded regional Overpass fallback.")
+        # A transient Nominatim outage must not erase this cycle's research work.
+        # Retry through the separate regional provider; do not repeat Nominatim
+        # or weaken any official-site, MX, country, consent, or outreach checks.
+        transient = isinstance(exc, (TimeoutError, ConnectionError, OSError, urllib.error.URLError))
+        if isinstance(exc, urllib.error.HTTPError):
+            transient = exc.code in {408, 425, 429, 500, 502, 503, 504}
+        if transient:
+            return _regional_overpass_fallback(code, country_name, city, category, limit)
         return []
     if not isinstance(payload, list):
         print("[NOMINATIM DISCOVERY] Unexpected response shape; no candidates accepted.")
