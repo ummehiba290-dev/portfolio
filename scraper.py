@@ -536,7 +536,7 @@ def discover_verified_leads(
         print("[LEAD DISCOVERY] SerpAPI disabled; using zero-cost/keyless discovery.")
     queries = [q.strip() for q in (query or "").split("||") if q.strip()] or ["small businesses needing web development"]
     # Add profile-rich, service-specific variants when a city/state hint is present.
-    location_match = re.search(r"([A-Z][A-Za-z .'-]+,\s*(?:[A-Z]{2}|[A-Z][A-Za-z .'-]+))", " ".join(queries))
+    location_match = re.search(r"\b(?:in|near)\s+([A-Z][A-Za-z .'-]{1,40},\s*(?:[A-Z]{2}|[A-Z][A-Za-z .'-]{1,30}))", " ".join(queries))
     location = location_match.group(1) if location_match else ""
     if location:
         queries.extend([
