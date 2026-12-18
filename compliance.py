@@ -43,7 +43,7 @@ def _verified_osm_country(lead: dict) -> str:
     osm_verified = (
         lead.get("osm_metadata_verified") is True
         and osm.get("verified") is True
-        and str(osm.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim"}
+        and str(osm.get("provider", "")).casefold() in {"openstreetmap_nominatim", "osm_nominatim", "openstreetmap_overpass"}
         and bool(str(osm.get("business_name", "")).strip())
         and bool(str(osm.get("city", "")).strip())
         and bool(str(osm.get("domain", "")).strip())
