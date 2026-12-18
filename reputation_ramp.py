@@ -162,7 +162,8 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None, probation_state=None
     opt_out_ok = opt_out_rate <= 0.01
     quality_ok = bounce_rate <= 0.02 and opt_out_ok
     cap = min(probation_cap, PROTECTIVE_DAILY_CAP) if not opt_out_ok else probation_cap
-    stage = "probation_24_after_2_clean_runs" if phase == 2 else "probation_12"
+    stage = ("deliverability_guard_6" if not opt_out_ok else
+             "probation_24_after_2_clean_runs" if phase == 2 else "probation_12")
 
     return {
         "daily_cap": min(cap, MAX_AUTOMATIC_DAILY_CAP),
