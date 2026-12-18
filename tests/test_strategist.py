@@ -142,7 +142,7 @@ class TestDynamicPricingNegotiation(unittest.TestCase):
                 self.assertGreaterEqual(quote["amount"], minimum)
                 self.assertLessEqual(quote["amount"], maximum)
 
-    @patch("ai_os.notify_boss_payment_pending", return_value=True)
+    @patch("ai_os.notify_boss_payment_intent", return_value=True)
     def test_payment_intent_sets_payment_pending_and_fires_discord_alert(self, alert):
         from ai_os import process_inbound_reply
         lead = {
@@ -157,7 +157,7 @@ class TestDynamicPricingNegotiation(unittest.TestCase):
         self.assertFalse(result["invoice_issued"])
         self.assertTrue(result["boss_alerted"])
         alert.assert_called_once()
-        self.assertIn("Northstar Dental", alert.call_args.kwargs["client_name"])
+        self.assertIn("owner@northstar.example", alert.call_args.kwargs["client_email"])
 
     @patch("ai_os.notify_opt_out", return_value=True)
     def test_stop_reply_permanently_suppresses_and_cancels_followups(self, alert):
