@@ -928,10 +928,21 @@ class OSMDiscoveryRegressionTests(unittest.TestCase):
             self.assertEqual(discover_osm_b2b_leads(limit=1), [])
             email_sources.assert_not_called()
 
-    def test_nominatim_discovery_fails_closed_on_provider_error(self):
+    def test_nominatim_timeout_activates_regional_overpass_fallback(self):
+        fallback = [{"domain": "northstar.example", "email": "contact@northstar.example"}]
         with patch("scraper.os.getenv", return_value="0"), \
-             patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")):
+             patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")), \
+             patch("scraper._regional_overpass_fallback", return_value=fallback) as mocked_fallback:
+            found = discover_osm_b2b_leads(limit=5)
+        self.assertEqual(found, fallback)
+        mocked_fallback.assert_called_once_with("US", "United States", "New York, New York", "amenity=dentist", 5)
+
+    def test_nominatim_non_transient_error_does_not_call_overpass(self):
+        with patch("scraper.os.getenv", return_value="0"), \
+             patch("scraper.safe_urlopen", side_effect=ValueError("invalid response")), \
+             patch("scraper._regional_overpass_fallback") as mocked_fallback:
             self.assertEqual(discover_osm_b2b_leads(limit=5), [])
+            mocked_fallback.assert_not_called()
 
 
 if __name__ == "__main__":
@@ -962,6 +973,8 @@ class CountryVerificationTTLTests(unittest.TestCase):
         self.assertTrue(record_country_verification_attempt(lead, "definitive_failure"))
         self.assertEqual(lead["country_verification_attempts"], 2)
 
-    def test_osm_discovery_is_fail_closed_without_overpass(self):
-        with patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")):
+    def test_osm_discovery_remains_empty_when_regional_fallback_has_no_results(self):
+        with patch("scraper.safe_urlopen", side_effect=TimeoutError("offline")), \
+             patch("scraper._regional_overpass_fallback", return_value=[]) as mocked_fallback:
             self.assertEqual(discover_osm_b2b_leads(limit=5), [])
+            mocked_fallback.assert_called_once()
