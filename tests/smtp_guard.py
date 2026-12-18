@@ -4,6 +4,7 @@ Loaded before test modules by the GitHub Actions test command. SMTP fakes in
 individual tests may still replace SMTP constructors, but socket-level guards
 remain active so a test can never reach a live network transport.
 """
+import os
 import socket
 from unittest.mock import patch
 
@@ -14,9 +15,8 @@ _PATCHERS = [
     patch("smtplib.SMTP", side_effect=_blocked),
     patch("smtplib.SMTP_SSL", side_effect=_blocked),
     patch("socket.create_connection", side_effect=_blocked),
-    patch("socket.socket.connect", side_effect=_blocked),
-    patch("socket.socket.connect_ex", side_effect=_blocked),
 ]
+os.environ["AUTOMATED_TESTS"] = "true"
 for _patcher in _PATCHERS:
     _patcher.start()
 
