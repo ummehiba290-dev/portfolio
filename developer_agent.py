@@ -380,11 +380,11 @@ def generate_project(requirements: str, output_dir: str) -> Dict[str, str]:
     if not isinstance(requirements, str) or len(requirements.strip()) < 20:
         raise ValueError("Provide at least 20 characters of client requirements.")
     try:
-        files = parse_model_output(generate_text(build_prompt(requirements), timeout=90, system_prompt=SYSTEM_PROMPT))
+        files = parse_model_output(generate_text(build_prompt(requirements), timeout=90, system_prompt=SYSTEM_PROMPT, structured=False))
     except Exception as first_error:
         try:
-            repair_prompt = build_prompt(requirements) + "\n\nReturn the complete four-file JSON object again. Correct the validation issue."
-            files = parse_model_output(generate_text(repair_prompt, timeout=90, system_prompt=SYSTEM_PROMPT))
+            repair_prompt = build_prompt(requirements) + "\n\nReturn the exact three file-delimited sections again. Correct any missing or invalid file sections. Do not use JSON."
+            files = parse_model_output(generate_text(repair_prompt, timeout=90, system_prompt=SYSTEM_PROMPT, structured=False))
         except Exception as repair_error:
             _write_actions_summary(first_error, repair_error)
             if os.getenv("REQUIRE_AI_GENERATION", "false").strip().lower() in {"1", "true", "yes"}:

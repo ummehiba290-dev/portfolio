@@ -25,15 +25,16 @@ def _extract_text(data):
     return None
 
 
-def _request_model(api_key, model, system_prompt, prompt, timeout):
+def _request_model(api_key, model, system_prompt, prompt, timeout, structured=True):
     model_path = urllib.parse.quote(model, safe="-._")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_path}:generateContent"
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt[:12000]}]},
         "contents": [{"role": "user", "parts": [{"text": prompt[:24000]}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 8192,
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192},
+    }
+    if structured:
+        payload["generationConfig"].update({
             "responseMimeType": "application/json",
             "responseSchema": {
                 "type": "OBJECT",
@@ -45,8 +46,7 @@ def _request_model(api_key, model, system_prompt, prompt, timeout):
                 "required": ["subject", "body", "tier"],
                 "propertyOrdering": ["subject", "body", "tier"],
             },
-        },
-    }
+        })
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key,
@@ -60,7 +60,7 @@ def _request_model(api_key, model, system_prompt, prompt, timeout):
     return result
 
 
-def generate_text(prompt, timeout=90, system_prompt=None):
+def generate_text(prompt, timeout=90, system_prompt=None, structured=True):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         if system_prompt:
@@ -80,20 +80,21 @@ def generate_text(prompt, timeout=90, system_prompt=None):
     for model_index, model in enumerate(models):
         for attempt in range(len(RETRY_DELAYS_SECONDS) + 1):
             try:
-                result = _request_model(api_key, model, system_prompt, prompt, timeout)
-                # Validate the structured contract here so malformed output advances to
-                # the next model instead of being rejected only after the gateway returns.
-                try:
-                    parsed = json.loads(result)
-                    if not isinstance(parsed, dict) or any(
-                        not isinstance(parsed.get(key), str) or not parsed.get(key, "").strip()
-                        for key in ("subject", "body", "tier")
-                    ):
-                        raise ValueError("JSON must contain non-empty string subject, body, and tier fields")
-                except (ValueError, TypeError) as exc:
-                    failures.append(f"model {model}: response validation failed: {exc}")
-                    print(f"[AI GATEWAY] Model {model} returned invalid structured JSON; trying fallback.")
-                    break
+                result = _request_model(api_key, model, system_prompt, prompt, timeout, structured=structured)
+                # Email copy uses the strict JSON contract; client-site generation
+                # uses plain file-delimited text and is validated by developer_agent.
+                if structured:
+                    try:
+                        parsed = json.loads(result)
+                        if not isinstance(parsed, dict) or any(
+                            not isinstance(parsed.get(key), str) or not parsed.get(key, "").strip()
+                            for key in ("subject", "body", "tier")
+                        ):
+                            raise ValueError("JSON must contain non-empty string subject, body, and tier fields")
+                    except (ValueError, TypeError) as exc:
+                        failures.append(f"model {model}: response validation failed: {exc}")
+                        print(f"[AI GATEWAY] Model {model} returned invalid structured JSON; trying fallback.")
+                        break
                 if model_index:
                     print(f"[AI GATEWAY] Backup model succeeded: {model}.")
                 return result

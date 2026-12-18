@@ -94,6 +94,7 @@ class TestDeveloperAgent(unittest.TestCase):
                 generate_project("Build a website for a sample client with a contact form.",temp)
             self.assertEqual(os.listdir(temp),[])
             self.assertEqual(mocked.call_count,2)
+            self.assertTrue(all(call.kwargs.get("structured") is False for call in mocked.call_args_list))
 
     def test_ai_exceptions_are_written_verbatim_to_actions_summary(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -114,5 +115,6 @@ class TestDeveloperAgent(unittest.TestCase):
             self.assertEqual(set(result),set(GOOD_FILES))
             self.assertTrue(os.path.isfile(os.path.join(temp,"api","chat.js")))
             self.assertEqual(mocked.call_args.kwargs["system_prompt"],SYSTEM_PROMPT)
+            self.assertIs(mocked.call_args.kwargs["structured"], False)
 
 if __name__ == "__main__": unittest.main()
