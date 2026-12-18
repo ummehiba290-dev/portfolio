@@ -295,8 +295,9 @@ def _extract_plain_html_contact_evidence(page: str, include_body: bool = False) 
         return {"address": "", "phone": ""}
     text = html.unescape(" ".join(parser.parts))
     text = re.sub(r"\s+", " ", text).strip()
+    tel_match = re.search(r"""href\s*=\s*["']tel:([^"']+)""", str(page or ""), re.I)
     phone_match = re.search(r"(?<!\w)(?:\+\d{1,3}[\s().-]*)?(?:\(?\d{2,5}\)?[\s().-]*){2,5}\d{2,5}(?!\w)", text)
-    phone = phone_match.group(0).strip(" .,-")[:60] if phone_match else ""
+    phone = (urllib.parse.unquote(tel_match.group(1)).strip() if tel_match else (phone_match.group(0).strip(" .,-") if phone_match else ""))[:60]
     street_pattern = re.compile(
         r"\b\d{1,6}\s+[A-Z0-9][A-Z0-9 .,'’/#-]{2,70}\b"
         r"(?:street|st\.?|road|rd\.?|avenue|ave\.?|boulevard|blvd\.?|lane|ln\.?|drive|dr\.?|way|court|ct\.?|close|crescent|high street|parkway|pkwy|place|pl\.?|square|suite|unit)\b",
@@ -481,6 +482,7 @@ def discover_verified_leads(
                     and public_address and html_contact.get("phone")
                     and _looks_like_us_commercial_entity(item.get("title", ""), item.get("category", ""))):
                 subscriber_type = "corporate"
+            public_phone = str(html_contact.get("phone") or "").strip()
             for email_source in _email_sources_from_site(base_url):
                 address = email_source["email"]
                 if (address in seen_emails
@@ -605,17 +607,20 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
         tags = place.get("extratags") if isinstance(place.get("extratags"), dict) else {}
         names = place.get("namedetails") if isinstance(place.get("namedetails"), dict) else {}
         name = str(names.get("name") or place.get("name") or "").strip()
-        road = str(addr.get("road") or addr.get("pedestrian") or "").strip()
-        house = str(addr.get("house_number") or "").strip()
+        road = str(addr.get("road") or addr.get("pedestrian") or tags.get("addr:street") or "").strip()
+        house = str(addr.get("house_number") or tags.get("addr:housenumber") or "").strip()
         locality = str(addr.get("city") or addr.get("town") or addr.get("village")
-                       or addr.get("municipality") or "").strip()
-        region = str(addr.get("state") or addr.get("region") or "").strip()
-        postcode = str(addr.get("postcode") or "").strip()
+                       or addr.get("municipality") or tags.get("addr:city") or "").strip()
+        region = str(addr.get("state") or addr.get("region") or tags.get("addr:state") or "").strip()
+        postcode = str(addr.get("postcode") or tags.get("addr:postcode") or "").strip()
+        osm_phone = str(tags.get("phone") or tags.get("contact:phone") or place.get("phone") or "").strip()
         if str(addr.get("country_code") or "").upper() != code or not road or not locality:
             continue
         address = ", ".join(x for x in (
             " ".join(x for x in (house, road) if x), locality, region, postcode, country_name
         ) if x)
+        public_address = address
+        public_phone = osm_phone
         website = str(tags.get("website") or tags.get("contact:website") or "").strip()
         domain = extract_actual_domain(website)
         if (not name or not website or not domain or domain in seen_domains
@@ -657,7 +662,8 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 "category": str(tags.get("amenity") or tags.get("office") or tags.get("shop") or tags.get("craft") or category or "commercial_business"),
                 "website": base_url,
                 "domain": domain,
-                "address": address[:500],
+                "address": public_address[:500],
+                "phone": public_phone[:60],
                 "source_url": "https://www.openstreetmap.org/" + str(place.get("osm_type", "node")) + "/" + str(place.get("osm_id", "")),
             }
             results.append({
@@ -683,7 +689,10 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 "country_verified": True, "country_source": evidence["source"],
                 "country_evidence": {**evidence, "verified": True, "country_code": code}, "country_tld_hint": country_hint_from_domain(domain),
                 "country_tld_hint_only": False, "structured_country": code,
-                "public_business_address": address[:500],
+                "public_business_address": public_address[:500],
+                "postal_address": public_address[:500],
+                "public_business_phone": public_phone[:60],
+                "phone": public_phone[:60],
                 "public_business_address_source_url": (
                     "https://www.openstreetmap.org/" + str(place.get("osm_type", "node"))
                     + "/" + str(place.get("osm_id", ""))
