@@ -407,6 +407,17 @@ def enrich_lead_public_profile(lead: Dict[str, Any]) -> Dict[str, Any]:
                 if url not in evidence["source_urls"]:
                     evidence["source_urls"].append(url)
     evidence["business_name"] = evidence["business_name"] or str(lead.get("business_name") or "")
+    try:
+        structured_country, subscriber_type = _country_and_subscriber_type_from_site(base_url)
+        if structured_country and not lead.get("structured_country"):
+            lead["structured_country"] = structured_country
+        if subscriber_type and not lead.get("subscriber_type"):
+            lead["subscriber_type"] = subscriber_type
+        if lead.get("email") and not lead.get("contact_role_relevance"):
+            lead["contact_role_relevance"] = _is_role_relevant_business_mailbox(str(lead.get("email")))
+    except Exception:
+        # Structured-data extraction is enrichment only; the compliance gate remains authoritative.
+        pass
     if evidence["business_name"]:
         lead["business_name"] = evidence["business_name"][:160]
     if evidence["address"]:
