@@ -208,7 +208,7 @@ def validate_us_b2b_identity(lead: dict) -> tuple[bool, str]:
     if not isinstance(lead, dict):
         return False, "candidate is not a business record"
     if not _is_us_corporate_business(lead):
-        return False, "US B2B identity lacks a recognized business/practice, public address evidence, matching corporate email and verified MX"
+        return False, "US_B2B_identity_needs_a_recognized_business/practice,_public_state+ZIPaddress,+1phone"
     return True, "US business identity is supported by public address/phone or verified OSM place evidence"
 
 
@@ -247,10 +247,15 @@ def _is_us_corporate_business(lead: dict) -> bool:
     us_phone = _normalise_us_phone(phone, address)
     us_state_zip = _normalise_us_state_zip(address)
     osm_verified_entity = _is_verified_osm_b2b_entity(lead)
+    osm_meta = lead.get("osm_metadata") if isinstance(lead.get("osm_metadata"), dict) else {}
+    osm_physical_state_postcode = bool(
+        str(osm_meta.get("state") or lead.get("state") or "").strip()
+        and str(osm_meta.get("postal_code") or lead.get("postal_code") or "").strip()
+    )
     traditional_public_identity = us_state_zip and us_phone
     return bool(
         (legal_entity or practice or schema_business)
-        and (traditional_public_identity or osm_verified_entity)
+        and (traditional_public_identity or (osm_verified_entity and osm_physical_state_postcode))
         and lead.get("public_email_evidence") is True
         and lead.get("email_mx_verified") is True
     )
