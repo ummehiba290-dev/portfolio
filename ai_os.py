@@ -719,7 +719,11 @@ def run_agency_cycle() -> Dict[str, Any]:
     except (TypeError, ValueError):
         monthly_used = 0
     local_budget_remaining = max(0, monthly_cap - monthly_used)
-    account_info = get_serpapi_account_info() if search_key_present else {}
+    try:
+        account_info = get_serpapi_account_info() if search_key_present else {}
+    except Exception as exc:
+        account_info = {}
+        _notify_isolated_error("Hunter search-budget lookup", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     provider_remaining = serpapi_remaining_searches(account_info)
     if account_info and provider_remaining is not None:
         search_budget_remaining = min(local_budget_remaining, max(0, int(provider_remaining)))
@@ -1547,7 +1551,11 @@ def run_agency_cycle() -> Dict[str, Any]:
             [recovery.summary()] + supervisor_events,
             archive_stats["archived_this_cycle"], metrics["ready_for_dispatch"]
         )
-    telemetry_delivered = send_cycle_telemetry(public_metrics, cycle_details)
+    try:
+        telemetry_delivered = send_cycle_telemetry(public_metrics, cycle_details)
+    except Exception as exc:
+        telemetry_delivered = False
+        _notify_isolated_error("Boardroom telemetry", exc, retained_pending, retained_pending, supervisor_events)
     if not telemetry_delivered:
         supervisor_events.append("Cycle telemetry delivery failed; configured Discord channels require operator verification.")
         print("[BOARDROOM WARNING] Cycle report not delivered; Guardian failure alert remains the workflow-level fallback.")
