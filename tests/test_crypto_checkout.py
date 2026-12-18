@@ -40,6 +40,45 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_invoice_payload(0, order_id="x", order_description="y", ipn_callback_url="https://example.com/ipn")
 
+    def test_mock_nowpayments_api_creates_https_hosted_invoice(self):
+        import json
+        from unittest.mock import Mock
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps({
+            "id": "invoice-mock-001",
+            "invoice_url": "https://nowpayments.io/payment/?iid=invoice-mock-001",
+        }).encode()
+        with patch("crypto_checkout.urlopen", return_value=response) as request:
+            invoice = create_invoice(
+                "2500.00", order_id="deal-2500",
+                order_description="Approved project scope",
+                api_key="mock-api-key",
+            )
+        self.assertEqual(invoice["id"], "invoice-mock-001")
+        self.assertTrue(invoice["invoice_url"].startswith("https://"))
+        sent = json.loads(request.call_args.args[0].data.decode())
+        self.assertEqual(sent["price_amount"], 2500.0)
+        self.assertEqual(sent["pay_currency"], "usdtbsc")
+        self.assertEqual(sent["order_id"], "deal-2500")
+
+    def test_mock_nowpayments_api_rejects_http_invoice_url(self):
+        import json
+        from unittest.mock import Mock
+        from crypto_checkout import InvoiceCreationError
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps({
+            "id": "invoice-insecure",
+            "invoice_url": "http://nowpayments.io/payment/?iid=invoice-insecure",
+        }).encode()
+        with patch("crypto_checkout.urlopen", return_value=response):
+            with self.assertRaisesRegex(InvoiceCreationError, "non-HTTPS"):
+                create_invoice(1000, order_id="deal-insecure",
+                               order_description="Approved scope", api_key="mock-api-key")
+
 
 if __name__ == "__main__":
     unittest.main()
