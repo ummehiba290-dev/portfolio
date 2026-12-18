@@ -57,7 +57,7 @@ def write_public_metrics(path="public_metrics.json", *, previous_total_runs=None
         previous_total_runs=previous_total_runs,
         run_status=run_status or os.getenv("CYCLE_STATUS", "success"),
     )
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return payload
 
 
