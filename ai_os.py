@@ -128,12 +128,12 @@ def process_inbound_reply(lead: dict, reply_text: str) -> Dict[str, Any]:
             lead["quoted_amount"] = amount
             lead["project_tier"] = tier
             lead["deal_status"] = "PAYMENT_PENDING"
-            alerted = notify_boss_payment_pending(
-                client_name=lead.get("business_name") or lead.get("domain") or "Unidentified client",
-                amount=chr(36) + f"{int(amount):,} USD" if str(amount).replace(".", "", 1).isdigit() else str(amount),
-                project_tier=tier,
+            alerted = notify_boss_payment_intent(
                 client_email=lead.get("email", "unknown"),
+                amount=chr(36) + f"{int(amount):,} USD" if str(amount).replace(".", "", 1).isdigit() else str(amount),
+                package=tier,
                 message=reply_text,
+                deal_status="PAYMENT_PENDING",
             )
             payment_reply = generate_deal_closer_reply(reply_text, lead, "PAYMENT_INTENT")
             return {
