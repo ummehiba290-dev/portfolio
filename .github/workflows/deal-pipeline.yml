@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      DEAL_PIPELINE_ENABLED: ${{ secrets.DEAL_PIPELINE_ENABLED }}
+      DEAL_PIPELINE_ENABLED: 'true'
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       GMAIL_USER: ${{ secrets.GMAIL_USER }}
