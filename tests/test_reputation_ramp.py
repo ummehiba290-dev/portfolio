@@ -74,6 +74,18 @@ class TestReputationRamp(unittest.TestCase):
         self.assertEqual(leads[0]["status"], "BOUNCED_SUPPRESSED")
         self.assertEqual(crm["bounce_suppression_records"][0]["status"], "BOUNCED_SUPPRESSED")
 
+    def test_probation_starts_at_12_and_promotes_after_two_clean_runs_then_bounce_resets(self):
+        from reputation_ramp import record_probation_run
+        state = {"phase": 1, "consecutive_clean_runs": 0}
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
+        record_probation_run(state, "run-1", 0)
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
+        record_probation_run(state, "run-2", 0)
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 24)
+        record_probation_run(state, "run-3", 1)
+        self.assertEqual(evaluate_email_ramp([], [], self.now, state)["daily_cap"], 12)
+        self.assertEqual(state["consecutive_clean_runs"], 0)
+
     def test_rolling_24_hour_attempt_count(self):
         attempts = [
             {"attempted_at": (self.now - timedelta(hours=23)).isoformat()},
