@@ -59,7 +59,7 @@ jobs:
                 `Affected job(s): ${details}`,
                 "No email resend or compliance bypass was attempted. Check CRM send records before any rerun.",
                 `Logs: ${runUrl}`
-              ].join("\\n"),
+              ].join("\n"),
               allowed_mentions: { parse: [] }
             };
 
