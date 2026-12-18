@@ -114,7 +114,7 @@ def verify_lead_email(email: str, check_mx: bool = True) -> bool:
 
 
 def _fetch_text(url: str, timeout: int = 5) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba290-dev.github.io/portfolio/)"})
+    request = urllib.request.Request(url, headers={"User-Agent": "UmmehibaLeadResearch/1.0 (+https://ummehiba-agency-hq.vercel.app/)"})
     with safe_urlopen(request, timeout=timeout) as response:
         if response.status >= 400:
             return ""
@@ -705,7 +705,7 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
     request = urllib.request.Request(
         "https://nominatim.openstreetmap.org/search?" + params,
         headers={
-            "User-Agent": "UmmehibaLeadResearch/1.0 (business discovery; https://ummehiba290-dev.github.io/portfolio/)",
+            "User-Agent": "UmmehibaLeadResearch/1.0 (business discovery; https://ummehiba-agency-hq.vercel.app/)",
             "Accept": "application/json",
             "Accept-Language": "en",
             "From": "ummehiba290@gmail.com",
