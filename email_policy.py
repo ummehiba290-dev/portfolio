@@ -7,6 +7,7 @@ from scraper import is_valid_email_and_mx
 BUSINESS_ADDRESS = '71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom'
 DISCLOSURE = 'This is an advertisement from Ummehiba Enterprises.'
 STOP = 'Reply STOP to opt out.'
+CANONICAL_PORTFOLIO_URL = 'https://ummehiba-agency-hq.vercel.app/'
 STRICT_EMAIL_RE = re.compile(r"(?=.{1,254}$)(?=.{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:[.][A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?[.])+[A-Za-z]{2,63}$")
 LIVE_QUOTA_STATUSES = {"SENT", "DELIVERED", "ATTEMPTING", "PENDING_SMTP"}
 EXCLUDED_QUOTA_STATUSES = {
