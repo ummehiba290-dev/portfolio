@@ -242,7 +242,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
                 f"the current scope estimate is ${amount:,}. Rather than reduce the delivery standard, we can "
                 "trim or phase the deliverables to fit your budget. Any reduction of up to 10% is considered only "
                 "with immediate payment and requires the Boss's written approval. "
-                "Would you like me to outline a lean first phase?\n\nBest regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
+                "Would you like me to outline a lean first phase and send a formal quotation?\n\nBest regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
             action = "OFFER_SCOPE_REDUCTION"
         elif intent == "PAYMENT_INTENT" or any(term in lower for term in ("ready to pay", "send invoice", "send the invoice", "how do i pay", "how can we pay", "wire", "crypto", "usdt")):
@@ -270,6 +270,7 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
             action = "SEND_SCOPE_DOCUMENT"
+        reply += "\n\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
         generated = None
         if os.getenv("GEMINI_CLIENT_DATA_ALLOWED", "").strip().lower() == "true" and action == "SEND_SCOPE_DOCUMENT":
             prompt = (
