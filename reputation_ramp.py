@@ -134,7 +134,7 @@ def reconcile_ghost_bounces(outreach_attempts, leads, now=None, crm_state=None):
     return pending
 
 
-def evaluate_email_ramp(outreach_attempts, leads, now=None, probation_state=None):
+def evaluate_email_ramp(outreach_attempts, leads, now=None, probation_state=None, current_bounce_count=0):
     """Return cap, stage and observed quality metrics from the last 30 days."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
@@ -177,7 +177,11 @@ def evaluate_email_ramp(outreach_attempts, leads, now=None, probation_state=None
     # Approved probation: begin at 12/day, promote only after two complete clean
     # workflow runs, and return to 12/day on any newly correlated campaign bounce.
     probation = probation_state if isinstance(probation_state, dict) else {}
-    phase = 2 if int(probation.get("phase", 1) or 1) >= 2 and int(probation.get("consecutive_clean_runs", 0) or 0) >= 2 else 1
+    phase = 2 if (
+        int(probation.get("phase", 1) or 1) >= 2
+        and int(probation.get("consecutive_clean_runs", 0) or 0) >= 2
+        and int(current_bounce_count or 0) == 0
+    ) else 1
     probation_cap = MAX_AUTOMATIC_DAILY_CAP if phase == 2 else PROBATION_DAILY_CAP
     # Existing opt-out guard remains stricter; bounce fallback itself is 12/day.
     opt_out_ok = opt_out_rate <= 0.01
