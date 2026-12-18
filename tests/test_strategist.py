@@ -18,7 +18,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertTrue(result["ai_generated"])
         self.assertIn("ummehiba290@gmail.com", result["body"])
-        self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
+        self.assertIn("https://ummehiba-agency-hq.vercel.app/", result["body"])
         self.assertIn("71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom", result["body"])
         self.assertEqual(result["body"].count("This is an advertisement from Ummehiba Enterprises."), 1)
         self.assertNotIn("business solicitation/advertisement", result["body"].casefold())
@@ -52,19 +52,19 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertFalse(result["ai_generated"])
         self.assertNotIn("ummehiba.com", result["body"])
         self.assertNotIn("info@ummehiba.com", result["body"])
-        self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
+        self.assertIn("https://ummehiba-agency-hq.vercel.app/", result["body"])
 
     @patch("strategist.generate_text")
     def test_allows_only_canonical_brand_identity_and_lead_domain(self, mocked):
         mocked.return_value = json.dumps({
             "subject": "Website question for example.com",
-            "body": "Hello Example team, I noticed example.com and wanted to ask about your website roadmap. Portfolio: https://ummehiba290-dev.github.io/portfolio/ Contact: ummehiba290@gmail.com. This is an advertisement from Ummehiba Enterprises. Reply STOP to opt out.",
+            "body": "Hello Example team, I noticed example.com and wanted to ask about your website roadmap. Portfolio: https://ummehiba-agency-hq.vercel.app/ Contact: ummehiba290@gmail.com. This is an advertisement from Ummehiba Enterprises. Reply STOP to opt out.",
             "tier": "Custom scope"
         })
         result = generate_pitch({"business_name": "Example", "domain": "example.com"}, {"reachable": True})
         self.assertTrue(result["ai_generated"])
         self.assertEqual(result["body"].count("ummehiba290@gmail.com"), 1)
-        self.assertEqual(result["body"].count("https://ummehiba290-dev.github.io/portfolio/"), 1)
+        self.assertEqual(result["body"].count("https://ummehiba-agency-hq.vercel.app/"), 1)
 
 
 
@@ -85,7 +85,7 @@ class TestGeminiDraftNormalization(unittest.TestCase):
         self.assertIn("Structured data: not detected", result["body"])
         self.assertIn("$349", result["body"])
         self.assertIn("$549", result["body"])
-        self.assertIn("https://ummehiba290-dev.github.io/portfolio/", result["body"])
+        self.assertIn("https://ummehiba-agency-hq.vercel.app/", result["body"])
         self.assertIn("Reply STOP to opt out.", result["body"])
         self.assertTrue(result["body"].endswith(canonical_footer()))
         self.assertIn("ummehiba290@gmail.com", result["body"])
