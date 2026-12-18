@@ -129,7 +129,8 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
             # Remove model-supplied footer fragments and append one canonical footer.
             ai_body = "\n".join(
                 line for line in ai_body.splitlines()
-                if not any(marker in line.lower() for marker in (
+                if line.strip().casefold() != "ummehiba enterprises"
+                and not any(marker in line.lower() for marker in (
                     canonical_email, canonical_portfolio.lower(), "portfolio:",
                     "business solicitation/advertisement", "this is an advertisement from ummehiba enterprises", "business postal address:",
                     "reply stop", "ummehiba enterprises | software",
