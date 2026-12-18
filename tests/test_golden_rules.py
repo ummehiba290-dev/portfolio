@@ -27,7 +27,13 @@ class GoldenRulesAssetTests(unittest.TestCase):
                 self.assertNotIn("whatsapp:", content)
 
     def test_canonical_production_domain_is_locked_across_email_and_public_assets(self):
+        from email_policy import canonical_footer
         canonical = "https://ummehiba-agency-hq.vercel.app/"
+        self.assertEqual(canonical_footer().splitlines(), [
+            "Ummehiba Enterprises", CANONICAL_ADDRESS,
+            "This is an advertisement from Ummehiba Enterprises.",
+            "Reply STOP to opt out.",
+        ])
         required = (
             "strategist.py", "email_policy.py", "commander.py", "boardroom.py",
             "payment_service.py", "index.html", "meeting.html", "dashboard.html",
