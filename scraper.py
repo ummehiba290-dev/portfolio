@@ -614,7 +614,16 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
         region = str(addr.get("state") or addr.get("region") or tags.get("addr:state") or "").strip()
         postcode = str(addr.get("postcode") or tags.get("addr:postcode") or "").strip()
         osm_phone = str(tags.get("phone") or tags.get("contact:phone") or place.get("phone") or "").strip()
-        if str(addr.get("country_code") or "").upper() != code or not road or not locality:
+        country_names_to_iso2 = {
+            "united states": "US", "united states of america": "US", "usa": "US",
+            "united kingdom": "GB", "great britain": "GB", "uk": "GB",
+            "canada": "CA", "australia": "AU",
+            "united arab emirates": "AE", "uae": "AE",
+        }
+        raw_country_code = str(addr.get("country_code") or "").strip().upper()
+        raw_country_name = str(addr.get("country") or "").strip().casefold()
+        mapped_country_code = raw_country_code or country_names_to_iso2.get(raw_country_name, "")
+        if mapped_country_code != code or not road or not locality:
             continue
         address = ", ".join(x for x in (
             " ".join(x for x in (house, road) if x), locality, region, postcode, country_name
@@ -656,8 +665,11 @@ def discover_osm_b2b_leads(limit: int = 10) -> List[Dict[str, Any]]:
                 "country_code": code,
                 "country_name": country_name,
                 "city": locality,
-                "state": region,
-                "postal_code": postcode,
+                "state": region or str(tags.get("addr:state") or "").strip(),
+                "postal_code": postcode or str(tags.get("addr:postcode") or "").strip(),
+                "street": road or str(tags.get("addr:street") or "").strip(),
+                "phone": osm_phone,
+                "contact_phone": str(tags.get("contact:phone") or "").strip(),
                 "business_name": name[:120],
                 "category": str(tags.get("amenity") or tags.get("office") or tags.get("shop") or tags.get("craft") or category or "commercial_business"),
                 "website": base_url,
