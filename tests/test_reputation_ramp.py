@@ -12,11 +12,10 @@ class TestReputationRamp(unittest.TestCase):
         stamp = (self.now - timedelta(days=1)).isoformat()
         return [{"attempted_at": stamp, "status": status, "email": f"u{i}@example.org"} for i in range(count)]
 
-    def test_new_sender_starts_at_day_one_six_attempt_cap(self):
+    def test_new_sender_starts_at_probation_twelve_attempt_cap(self):
         result = evaluate_email_ramp([], [], self.now)
-        self.assertEqual(result["daily_cap"], 6)
-        self.assertEqual(result["ramp_day"], 1)
-        self.assertEqual(result["stage"], "day_1_6")
+        self.assertEqual(result["daily_cap"], 12)
+        self.assertEqual(result["stage"], "probation_12")
         self.assertEqual(result["automatic_ceiling"], 24)
 
     def test_clean_sender_remains_on_probation_until_two_clean_runs(self):
@@ -44,9 +43,9 @@ class TestReputationRamp(unittest.TestCase):
         self.assertEqual(result["daily_cap"], 6)
         self.assertEqual(result["stage"], "deliverability_guard_6")
 
-    def test_old_attempts_do_not_reduce_clean_sender_cap(self):
+    def test_old_attempts_do_not_reduce_probation_cap(self):
         attempts = [{"attempted_at": (self.now - timedelta(days=31)).isoformat(), "status": "SENT"} for _ in range(200)]
-        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 24)
+        self.assertEqual(evaluate_email_ramp(attempts, [], self.now)["daily_cap"], 12)
 
     def test_legacy_ghost_bounce_is_not_counted_or_allowed_to_freeze_ramp(self):
         attempts = self.attempts(30)
