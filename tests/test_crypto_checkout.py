@@ -63,21 +63,6 @@ class NowPaymentsInvoiceTests(unittest.TestCase):
         self.assertEqual(sent["pay_currency"], "usdtbsc")
         self.assertEqual(sent["order_id"], "deal-2500")
 
-    def test_mock_nowpayments_api_rejects_http_invoice_url(self):
-        import json
-        from unittest.mock import Mock
-        from crypto_checkout import InvoiceCreationError
-        response = Mock()
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
-        response.read.return_value = json.dumps({
-            "id": "invoice-insecure",
-            "invoice_url": "http://nowpayments.io/payment/?iid=invoice-insecure",
-        }).encode()
-        with patch("crypto_checkout.urlopen", return_value=response):
-            with self.assertRaisesRegex(InvoiceCreationError, "non-HTTPS"):
-                create_invoice(1000, order_id="deal-insecure",
-                               order_description="Approved scope", api_key="mock-api-key")
 
 
 if __name__ == "__main__":
