@@ -5,6 +5,7 @@ import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any
+from urllib.parse import urlsplit
 
 PORTFOLIO_URL = "https://ummehiba-agency-hq.vercel.app/"
 
@@ -27,7 +28,8 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     status = str(deal_status or "").strip().upper()
     invoice = str(invoice_url or "").strip()
     txid = str(payment_txid or "").strip()
-    invoice_gate = status == "PAYMENT_PENDING" and invoice.startswith("https://") and bool(re.match(r"^https://[^/\\s]+(?:/|$)", invoice))
+    parsed_invoice = urlsplit(invoice)
+    invoice_gate = status == "PAYMENT_PENDING" and parsed_invoice.scheme.lower() == "https" and bool(parsed_invoice.hostname)
     txid_gate = (
         status == "PAID"
         and txid_confirmed is True
