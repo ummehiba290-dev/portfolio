@@ -745,76 +745,20 @@ def run_agency_cycle() -> Dict[str, Any]:
         _notify_isolated_error("Closer inbound", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
     print(f"[*] Inbound replies: {inbound_stats['replies_processed']} | Duplicates skipped: {inbound_stats['duplicates_skipped']}")
 
-    # SerpApi has a bounded monthly allowance. Hunter discovery and platform
-    # research run every cycle; paid search is used only when the verified balance
-    # can cover the full five-query recovery batch while preserving a 20-credit reserve.
-    # Otherwise both agents use keyless DDG/Lite/Bing fallback providers.
-    search_key_present = bool(os.getenv("SERPAPI_API_KEY", "").strip())
+    # SerpApi is permanently disabled across lead and public-platform discovery.
+    # Zero quota/account lookups: OSM/Nominatim, Overpass and DDG are the only providers.
+    search_key_present = False
     month_key = datetime.now(timezone.utc).strftime("%Y-%m")
-    monthly_usage = crm_state.setdefault("serpapi_monthly_usage", {})
-    try:
-        monthly_cap = int(os.getenv("SERPAPI_MONTHLY_SEARCH_CAP", "240").strip() or "240")
-    except (TypeError, ValueError):
-        monthly_cap = 240
-    monthly_cap = max(0, min(monthly_cap, 10000))
-    try:
-        cycle_counter = int(crm_state.get("serpapi_cycle_counter", 0)) + 1
-    except (TypeError, ValueError):
-        cycle_counter = 1
-    crm_state["serpapi_cycle_counter"] = cycle_counter
-    try:
-        monthly_used = max(0, int(monthly_usage.get(month_key, 0) or 0))
-    except (TypeError, ValueError):
-        monthly_used = 0
-    local_budget_remaining = max(0, monthly_cap - monthly_used)
-    try:
-        account_info = get_serpapi_account_info() if search_key_present else {}
-    except Exception as exc:
-        account_info = {}
-        _notify_isolated_error("Hunter search-budget lookup", exc, len(crm_state.get("prospect_pool", [])), len(crm_state.get("prospect_pool", [])), supervisor_events)
-    provider_remaining = serpapi_remaining_searches(account_info)
-    if account_info and provider_remaining is not None:
-        search_budget_remaining = min(local_budget_remaining, max(0, int(provider_remaining)))
-    else:
-        search_budget_remaining = 0
-        if search_key_present:
-            print("[SEARCH BUDGET] SerpApi account quota could not be verified; all search discovery paused safely.")
-    # Hunter discovery runs independently of email-send capacity. The paid-search
-    # batch budget was reserved above; when it is not safe, scraper uses keyless
-    # DuckDuckGo and Overpass without stopping CRM research or requalification.
+    monthly_cap = 0
+    monthly_used = 0
+    search_budget_remaining = 0
     run_lead_search = True
-    lead_search_use_serpapi = bool(
-        search_key_present and serpapi_paid_search_allowed(
-            {"plan_searches_left": search_budget_remaining}, safety_reserve=25
-        )
-    )
-    if lead_search_use_serpapi:
-        # Up to five rotating recovery queries can each consume one paid search.
-        # Keep the scraper's 20-search safety reserve intact across the full batch.
-        monthly_used += 5
-        search_budget_remaining -= 5
-    # Platform signal research runs every cycle. Use paid search only when the
-    # shared provider budget remains above the scraper's safety reserve; otherwise
-    # platform_hunter uses the same keyless DDG/Lite/Bing fallback chain.
+    lead_search_use_serpapi = False
     run_platform_search = True
-    platform_search_use_serpapi = bool(
-        search_key_present and serpapi_paid_search_allowed(
-            {"plan_searches_left": search_budget_remaining}, safety_reserve=20
-        )
-    )
-    if platform_search_use_serpapi:
-        monthly_used += 1
-        search_budget_remaining -= 1
-    searches_reserved_this_cycle = (5 if lead_search_use_serpapi else 0) + int(platform_search_use_serpapi)
-    reported_serpapi_usage = (
-        int(account_info.get("this_month_usage", 0) or 0) + searches_reserved_this_cycle
-        if account_info else monthly_used
-    )
-    reported_serpapi_cap = (
-        int(account_info.get("searches_per_month", 0) or monthly_cap)
-        if account_info else monthly_cap
-    )
-    crm_state["serpapi_monthly_usage"] = {month_key: monthly_used}
+    platform_search_use_serpapi = False
+    searches_reserved_this_cycle = 0
+    reported_serpapi_usage = 0
+    reported_serpapi_cap = 0
 
     # Public platform buying signals are stored for human review only; the engine
     # never logs into platforms, sends DMs, or submits proposals automatically.
