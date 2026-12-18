@@ -101,7 +101,7 @@ def generate_pitch(lead: dict, audit: Optional[dict] = None) -> Dict[str, str]:
                 raise ValueError("draft exceeds subject/body length limits")
             canonical_email = "ummehiba290@gmail.com"
             canonical_portfolio = "https://ummehiba-agency-hq.vercel.app/"
-            allowed_domains = {"ummehiba290-dev.github.io", domain.lower().removeprefix("www.")}
+            allowed_domains = {"ummehiba-agency-hq.vercel.app", domain.lower().removeprefix("www.")}
             identity_text = ai_subject + "\n" + ai_body
             found_emails = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}", identity_text, re.I)
             if any(address.lower() != canonical_email for address in found_emails):
