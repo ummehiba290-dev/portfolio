@@ -885,7 +885,12 @@ def run_agency_cycle() -> Dict[str, Any]:
     if ghost_bounces_reset:
         print(f"[BOUNCE RECONCILIATION] Reset {ghost_bounces_reset} legacy/unverified ghost bounce record(s).")
     probation_state = crm_state.setdefault("email_probation", {"phase": 1, "consecutive_clean_runs": 0})
-    ramp_status = evaluate_email_ramp(outreach_attempts, crm_state.get("leads", []), probation_state=probation_state)
+    ramp_status = evaluate_email_ramp(
+        outreach_attempts,
+        crm_state.get("leads", []),
+        probation_state=probation_state,
+        current_bounce_count=inbound_stats.get("bounces_processed", 0),
+    )
     attempts_last_24h = rolling_attempts_in_last_24h(outreach_attempts)
     quota_snapshot = summarize_attempt_quota(
         outreach_attempts,
