@@ -79,7 +79,7 @@ jobs:
           CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
           AUDIT_MODE: 'true'
         run: |
-          python -m unittest discover -s tests -p "test_*.py" -v
+          python -c "import sys, unittest; sys.path.insert(0, 'tests'); import smtp_guard; suite=unittest.defaultTestLoader.discover('tests', pattern='test_*.py'); result=unittest.TextTestRunner(verbosity=2).run(suite); raise SystemExit(0 if result.wasSuccessful() else 1)"
 
       - name: Manual Gmail and Discord Delivery Test
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'delivery-test'
