@@ -381,12 +381,15 @@ def enrich_lead_public_profile(lead: Dict[str, Any]) -> Dict[str, Any]:
             continue
         evidence["pages_checked"].append(url)
         # Prefer explicit organization names from JSON-LD and page metadata.
-        name_match = re.search(
-            r'<(?:title|meta[^>]+(?:property|name)=["\'](?:og:site_name|application-name)["\'][^>]*content)=["\']([^"\']{2,160})',
+        title_match = re.search(r"<title[^>]*>(.*?)</title\\s*>", page, re.I | re.S)
+        meta_match = re.search(
+            r'<meta[^>]+(?:property|name)=["\'](?:og:site_name|application-name)["\'][^>]+content=["\']([^"\']{2,160})',
             page, re.I
         )
         json_name = re.search(r'"(?:legalName|name)"\s*:\s*"([^"]{2,160})"', page, re.I)
-        candidate_name = (json_name.group(1) if json_name else name_match.group(1) if name_match else "")
+        candidate_name = (json_name.group(1) if json_name else
+                          meta_match.group(1) if meta_match else
+                          title_match.group(1) if title_match else "")
         if candidate_name and not evidence["business_name"]:
             evidence["business_name"] = html.unescape(re.sub(r"\s+", " ", candidate_name)).strip()
         structured = public_postal_address_from_jsonld(page)
