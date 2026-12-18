@@ -269,10 +269,10 @@ def generate_deal_closer_reply(client_message: str, lead_info: dict, intent: str
                 "before any commitment. Shall I send the formal scope document?\n\n"
                 "Best regards,\nUmmehiba Enterprises\nummehiba290@gmail.com"
             )
-            action = "SEND_SCOPE_DOCUMENT"
+            action = "ANSWER_INQUIRY"
         reply += "\n\nPortfolio: https://ummehiba290-dev.github.io/portfolio/"
         generated = None
-        if os.getenv("GEMINI_CLIENT_DATA_ALLOWED", "").strip().lower() == "true" and action == "SEND_SCOPE_DOCUMENT":
+        if os.getenv("GEMINI_CLIENT_DATA_ALLOWED", "").strip().lower() == "true" and action == "ANSWER_INQUIRY":
             prompt = (
                 "Rewrite this sales reply to sound natural, confident and consultative. Preserve every fact, amount, "
                 "scope, approval condition and question exactly. Do not add claims, discounts, payment instructions, "
