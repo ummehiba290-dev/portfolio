@@ -103,7 +103,9 @@ def mask_email(value: str) -> str:
     local, domain = str(value).split("@", 1)
     return _discord_safe((local[:1] or "*") + "***@" + domain, 180)
 
-def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str) -> bool:
+def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str, *, deal_status: str, txid_confirmed: bool) -> bool:
+    if str(deal_status or "").strip().upper() != "PAID" or txid_confirmed is not True or not re.fullmatch(r"0x[a-fA-F0-9]{64}", str(txid or "").strip()):
+        return False
     webhook = (_env("DISCORD_BOSS_WEBHOOK") or _env("DEAL_LOCK_WEBHOOK") or
                _env("BOSS_DISCORD_WEBHOOK") or _env("DISCORD_WEBHOOK_URL"))
     if not webhook: return False
