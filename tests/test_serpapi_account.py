@@ -72,6 +72,20 @@ class TestSerpApiAccountInfo(unittest.TestCase):
         mocked_overpass.assert_called_once()
         mocked_open.assert_not_called()
 
+    def test_remaining_quota_preserves_zero_and_uses_conservative_minimum(self):
+        from scraper import serpapi_remaining_searches
+        self.assertEqual(serpapi_remaining_searches({"plan_searches_left": 0, "total_searches_left": 90}), 0)
+        self.assertEqual(serpapi_remaining_searches({"plan_searches_left": 22, "total_searches_left": 30}), 22)
+        self.assertIsNone(serpapi_remaining_searches({"plan_searches_left": None, "total_searches_left": "unknown"}))
+
+    def test_paid_search_reserve_is_consistent_and_fails_closed(self):
+        from scraper import serpapi_paid_search_allowed
+        self.assertFalse(serpapi_paid_search_allowed({"plan_searches_left": 20}))
+        self.assertTrue(serpapi_paid_search_allowed({"plan_searches_left": 21}))
+        self.assertFalse(serpapi_paid_search_allowed({}))
+        self.assertFalse(serpapi_paid_search_allowed({"plan_searches_left": 26}, safety_reserve=26))
+        self.assertTrue(serpapi_paid_search_allowed({"plan_searches_left": 26}, safety_reserve=25))
+
 
 if __name__ == "__main__":
     unittest.main()
