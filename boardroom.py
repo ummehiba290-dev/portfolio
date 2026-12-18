@@ -60,6 +60,19 @@ def notify_boss_payment_intent(client_email: str, amount: str = "Not specified b
     }
     return _post_discord(url, payload, "BOSS PAYMENT ALERT")
 
+def notify_engine_self_healed(step_name: str, error_type: str, remaining: int = 0, total: int = 0, webhook_url: Optional[str] = None) -> bool:
+    """Notify the operator that a bounded fault was isolated; never pings everyone."""
+    url = webhook_url or os.getenv("DISCORD_BOSS_WEBHOOK") or os.getenv("DEAL_LOCK_WEBHOOK") or os.getenv("BOSS_DISCORD") or os.getenv("BOSS_DISCORD_WEBHOOK") or os.getenv("DISCORD_WEBHOOK_URL")
+    if not url:
+        print("[SELF-HEALED ERROR] Discord webhook missing; event retained in workflow logs.")
+        return False
+    payload = {
+        "content": f"⚠️ {str(step_name)[:60]} encountered {str(error_type)[:80]}. Isolated and skipped. Run continuing normally. {max(0, int(remaining))}/{max(0, int(total))} leads still queued.",
+        "allowed_mentions": {"parse": []},
+    }
+    return _post_discord(url, payload, "ENGINE SELF-HEALED")
+
+
 def send_cycle_telemetry(metrics: Dict[str, Any], cycle_details: Optional[Dict[str, Any]] = None,
                          webhook_url: Optional[str] = None) -> bool:
     """Send a factual per-run report. Counts are taken from CRM send records."""
