@@ -1,6 +1,6 @@
 # UMMEHIBA ENTERPRISES — Institutional Memory
 
-Last verified: 2026-12-19 (UTC). Current working PR #125: https://github.com/ummehiba290-dev/portfolio/pull/125; head 01e9ceb56cb32f655dae6ada83b2c3d4752a8d26. CI is running; no production deployment. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
+Last verified: 2026-12-19 (UTC). PR #125 merged to main as 520def70173f55c588ccbc4d3e3eb767e295013c. MX-gate correction is in progress on branch fix/inbound-mx-gate-and-pr125; production deployment not performed. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
 
 ## 1. Business engines — current known status
 
@@ -53,29 +53,29 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 | 8 | Main inquiry form Supabase direct insert not end-to-end verified | OPEN | Browser POST exists; no live controlled insertion verification on current revision. |
 | 9 | Inquiry validation is client-side only; no shared server-side/rate-limit/anti-bot layer verified | OPEN | Direct public Supabase REST POST in page JS. |
 | 10 | Inquiry form action="#" has no non-JS server fallback | OPEN | Form relies on JavaScript interception. |
-| 11 | Personal email domains rejected by inquiry form and AI widget | FIXED — PR pending | On branch fix/inbound-personal-email-and-enterprise-memory, changed both validators to syntax/domain format only; Gmail runtime test/CI still pending. |
+| 11 | Personal email domains rejected by inquiry form and AI widget | FIXED — merged | PR #125 squash merge commit 520def70173f55c588ccbc4d3e3eb767e295013c. Both validators accept free-mail domains while retaining syntax checks; CI run #50485056559 passed. |
 | 12 | AI Architect widget posts directly to Supabase without shared server-side controls | OPEN | Direct REST insert remains; needs unified validated API. |
 | 13 | Navigation/footer text collision concern | OPEN — unconfirmed | Crawl text concatenation was not proof of visual collision; responsive screenshot tests still needed. |
 | 14 | London canonical address inconsistency | VERIFIED — no defect found | Previous source audit found canonical address consistent on inspected homepage/dashboard/meeting pages. |
 | 15 | Public website phone/WhatsApp leakage | VERIFIED — no match in inspected pages | This was a limited source inspection, not exhaustive deployment/repository scan. |
-| 16 | WhatsApp wording in agency voice_meeting.py | FIXED — PR pending | Changed “direct WhatsApp AI integration” wording on current feature branch; CI and repository-wide scan pending. |
+| 16 | WhatsApp wording in agency voice_meeting.py | FIXED — merged | PR #125 squash merge commit 520def70173f55c588ccbc4d3e3eb767e295013c. Removed direct WhatsApp integration wording from voice_meeting.py; exhaustive repository scan remains pending. |
 | 17 | CSP script-src includes unsafe-inline | OPEN | Inline scripts and unsafe-inline in page CSP and vercel.json. Must migrate scripts or use nonce/hash; report-only first. |
 | 18 | Payment copy ambiguously says USD & USDT / USD or USDT | OPEN | Public copy and AI FAQ need exact USDT BEP-20 only wording. |
 | 19 | Payment backend currency/signature/transaction checks | VERIFIED — source only | Prior source audit found usdtbsc, USD quote currency, HMAC IPN and TxID checks. No live transaction verified. |
-| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / OPEN business outcome | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545 installs requirements and restores CRM cache. Run #50484705731 GREEN, but test inquiry became INVALID_LEAD with exact error “Recipient domain has no valid DNS MX route”; no SCOPE_REVIEW or Message-ID. |
+| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / FIX IN PROGRESS for MX semantics | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 showed SMTP MX error incorrectly changed lead to INVALID_LEAD. Branch fix/inbound-mx-gate-and-pr125 now separates qualification from outbound MX, introduces MX_PENDING and notes/Discord alert, with regression tests. Live schema updated with deal_notes and MX_PENDING constraint; pipeline CI and real workflow test pending. |
 
 ## 5. Completed fixes log
 
 | Date (UTC) | What was broken | What changed | Commit / evidence | Status |
 |---|---|---|---|---|
 | 2026-12-19 | Deal pipeline crashed importing cryptography because dedicated workflow skipped requirements installation | Added pip install requirements, config preflight, encrypted CRM cache restore/save, concurrency serialization and read-only dispatch option | PR #124 merged; main commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 GREEN for job execution. | Dependency fix merged; conversion still unverified |
-| 2026-12-19 | Personal email addresses blocked by static main form and AI Architect widget | Removed free-mail deny lists; kept syntax and domain-shape checks; updated labels/messages | Branch fix/inbound-personal-email-and-enterprise-memory; commits 665ac8d47de27ecdb6716b9d96acf862039576b2 (index), 73c12572025265eaed779e5c9017716829fa52d9 (widget). Added tests/test_inquiry_email_policy.py commit 01e9ceb56cb32f655dae6ada83b2c3d4752a8d26 covering Gmail/Yahoo/Outlook/iCloud/Proton syntax acceptance and malformed addresses. | CI pending; live UI submit not tested; not merged |
+| 2026-12-19 | Personal email addresses blocked by static main form and AI Architect widget | Removed free-mail deny lists; kept syntax and domain-shape checks; updated labels/messages | PR #125 squash merge 520def70173f55c588ccbc4d3e3eb767e295013c. Main form and AI widget validators now accept personal mail domains; test suite run #50485056559 passed. Live UI submit still not verified. |
 | 2026-12-19 | Agency voice script mentioned direct WhatsApp AI integration | Replaced wording with secure AI-assisted client support | Branch commit 7ed7008eeaf9064316c1cef3b2fbf250253899f4 | Repository-wide scan, CI and merge pending |
 | 2026-12-19 | Production pipeline verification test record required cleanup | Deleted record after run; it had status INVALID_LEAD | Supabase DELETE returned ID 1e38538e-0077-4070-b043-cf4d8a0305b5 and INVALID_LEAD | Verified deleted |
 
 ## 6. Pending action items (strict priority)
 
-1. P0 — Repair inquiry-to-deal pipeline semantics: inbound lead acceptance must not require MX validation of the customer's own email domain. MX is an outbound-delivery gate only. Add tests proving a Gmail inbound lead can be stored and move to SCOPE_REVIEW without treating its mailbox domain as a sender SMTP recipient.
+1. P0 — Finish MX-gate correction PR: syntax + brief + recognized tier qualify inbound NEW_LEAD; MX is checked only by outbound send; failures become MX_PENDING with notes and Discord manual-review alert. Run CI, merge and test a real Gmail inquiry end-to-end.
 2. P0 — Verify Hunter sources individually: SerpAPI secret/quota/status, DDG block handling and ≥5s request spacing, Nominatim policy-compliant 1 req/sec and retry/backoff, Overpass mirror failover, Bing result parsing. Run one controlled Houston dentist cycle; report actual leads, MX pass, SMTP acceptance and Message-ID. Never send unless compliance gates pass.
 3. P0 — Lock down dashboard: remove or protect /dashboard.html; remove public_metrics.json; ensure raw operational counts/run IDs/timestamps unavailable publicly; publish only approved trust statements if desired.
 4. P1 — Complete this PR: add automated Gmail acceptance tests for both form validators, syntax-negative tests, source scan, update this memory in same PR, run CI, review and merge only when checks pass.
@@ -87,6 +87,12 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 10. P2 — Verify all three live deployments, uptime, stock, payment callbacks and current run schedules. Update this document after every material fix in the same PR.
 
 ## 7. Latest production verification record
+
+- PR #125 merged to main: https://github.com/ummehiba290-dev/portfolio/pull/125; squash merge commit 520def70173f55c588ccbc4d3e3eb767e295013c. It contains ENTERPRISE_MEMORY.md, personal-email acceptance, voice_meeting.py WhatsApp wording removal and inquiry-email tests. PR CI run #50485056559 completed success.
+- MX architecture correction is under development on branch fix/inbound-mx-gate-and-pr125. Commits: c1f7ab45d43b31c89a48d8f059c924158bd52546 (pipeline), 4fd920772f8d6acb6a3aaab001d57a6631b6ee5f (Discord alert), 36c02bbeba93f3278e188a1a55d193c9dc32be27 (migration), bf349f214527d0f0bcf4aabf0e9a799d6aaefeeb (NEW_LEAD validation claim fix), 5a11145fcf73266c3a3ff1773e73a196658baa3e (regression tests).
+- Supabase project schema has been updated and verified: `deal_notes` column exists and `portfolio_inquiries_deal_status_check` permits `MX_PENDING`. Git migration file is included on the working branch. Application-level workflow test and production Gmail/SMTP acceptance remain pending.
+
+
 
 - GitHub run: https://github.com/ummehiba290-dev/portfolio/actions/runs/50484705731
 - Run ID: 50484705731; workflow: Portfolio Inquiry Deal Pipeline; conclusion: success; commit: d1d84e31280f7ae30b4cfec82908fcf162300545.
