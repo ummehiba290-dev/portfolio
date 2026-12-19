@@ -1,6 +1,6 @@
 # UMMEHIBA ENTERPRISES — Institutional Memory
 
-Last verified: 2026-12-19 (UTC). PR #125 merged to main as 520def70173f55c588ccbc4d3e3eb767e295013c. MX-gate correction is in progress on branch fix/inbound-mx-gate-and-pr125; production deployment not performed. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
+Last verified: 2026-12-19 (UTC). PR #125 merged to main as 520def70173f55c588ccbc4d3e3eb767e295013c. MX-gate correction is in PR #127 (https://github.com/ummehiba290-dev/portfolio/pull/127), branch fix/inbound-mx-gate-main, current head bceafad14c9be7b5507aa9d42f3451b666294baf; CI run #50485737663 is queued/running; production deployment not performed. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
 
 ## 1. Business engines — current known status
 
@@ -62,7 +62,7 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 | 17 | CSP script-src includes unsafe-inline | OPEN | Inline scripts and unsafe-inline in page CSP and vercel.json. Must migrate scripts or use nonce/hash; report-only first. |
 | 18 | Payment copy ambiguously says USD & USDT / USD or USDT | OPEN | Public copy and AI FAQ need exact USDT BEP-20 only wording. |
 | 19 | Payment backend currency/signature/transaction checks | VERIFIED — source only | Prior source audit found usdtbsc, USD quote currency, HMAC IPN and TxID checks. No live transaction verified. |
-| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / FIX IN PROGRESS for MX semantics | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 showed SMTP MX error incorrectly changed lead to INVALID_LEAD. Branch fix/inbound-mx-gate-and-pr125 now separates qualification from outbound MX, introduces MX_PENDING and notes/Discord alert, with regression tests. Live schema updated with deal_notes and MX_PENDING constraint; pipeline CI and real workflow test pending. |
+| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / FIX IN PROGRESS for MX semantics | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 showed SMTP MX error incorrectly changed lead to INVALID_LEAD. PR #127 branch fix/inbound-mx-gate-main separates qualification from outbound MX, introduces MX_PENDING and notes/Discord alert, with regression tests. Live schema updated with deal_notes and MX_PENDING constraint; CI #50485737663 and real workflow test pending. |
 
 ## 5. Completed fixes log
 
