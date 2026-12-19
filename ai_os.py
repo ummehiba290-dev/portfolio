@@ -1371,6 +1371,7 @@ def _run_agency_cycle_impl() -> Dict[str, Any]:
     for lead in list(prospect_pool):
         try:
             current_status = None
+            email = None
             email_addr = None
             domain = None
             mx_status = None
@@ -1382,7 +1383,8 @@ def _run_agency_cycle_impl() -> Dict[str, Any]:
             # Older CRM records may omit status/domain/email; defaults keep the
             # requalification pass isolated and deterministic.
             current_status = str(lead.get("status", "")).upper()
-            email_addr = str(lead.get("email", "")).strip().lower()
+            email = str(lead.get("email", "")).strip().lower()
+            email_addr = email
             domain = str(lead.get("domain", "")).strip().lower()
             # Enrich held prospects from their own public website before re-running
             # the unchanged country/compliance gates. Enrichment adds evidence only;
