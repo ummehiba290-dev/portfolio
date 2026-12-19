@@ -123,6 +123,24 @@ def send_payment_red_alert(inquiry: dict, amount: Decimal, txid: str, *, deal_st
         return True
     except PaymentRequestError: return False
 
+
+def send_mx_pending_alert(inquiry: dict, reason: str) -> bool:
+    """Notify the operator that a qualified inquiry needs alternative contact review."""
+    webhook = (_env('DISCORD_BOSS_WEBHOOK') or _env('DEAL_LOCK_WEBHOOK') or
+               _env('BOSS_DISCORD_WEBHOOK') or _env('DISCORD_WEBHOOK_URL'))
+    if not webhook: return False
+    content = ('⚠️ MX_PENDING — manual contact review required\\n'
+        f"Inquiry ID: {_discord_safe(str(inquiry.get('id') or 'Not supplied'), 80)}\\n"
+        f"Business: {_discord_safe(str(inquiry.get('business_name') or 'Not supplied'), 120)}\\n"
+        f"Email: {mask_email(str(inquiry.get('client_email') or ''))}\\n"
+        f"Project tier: {_discord_safe(str(inquiry.get('project_tier') or 'Not supplied'), 100)}\\n"
+        f"Reason: {_discord_safe(reason, 300)}")
+    try:
+        _request_json(webhook, method='POST', payload={'content': content, 'allowed_mentions': {'parse': []}}, timeout=10)
+        return True
+    except PaymentRequestError:
+        return False
+
 def record_alert_result(invoice_id: str, delivered: bool) -> None:
     supabase_request("portfolio_payment_events", method="PATCH", params={"invoice_id": f"eq.{invoice_id}"},
         payload={"discord_alert_status": "SENT" if delivered else "FAILED", "discord_alert_attempted_at": datetime.now(timezone.utc).isoformat()},
