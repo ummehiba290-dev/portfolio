@@ -171,7 +171,7 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
 
 <form id="inquiry-form" method="post" action="#" novalidate>
 <label>Business name <input name="business_name" type="text" maxlength="120" minlength="2" autocomplete="organization" required></label>
-<label>Work email <input name="client_email" type="email" maxlength="254" autocomplete="email" required></label>
+<label>Email address <input name="client_email" type="email" maxlength="254" autocomplete="email" required></label>
 <label>Project tier <select name="project_tier" required><option value="Enterprise Workflow Automation">Enterprise Workflow Automation</option><option value="AI Agent & Autonomous Bot Suite">AI Agent &amp; Autonomous Bot Suite</option><option value="Full-Stack Next.js App">Full-Stack Next.js App</option><option value="Custom Enterprise Modernization">Custom Enterprise Modernization</option><option value="Rapid MVP & Performance Architecture">$1,000 — Rapid MVP & Performance Architecture</option><option value="Full-Stack Scalable Web Platform">$2,500 — Full-Stack Scalable Web Platform</option><option value="Custom / Enterprise" selected>$5,000+ — Custom / Enterprise</option></select></label>
 <label>Project brief <textarea name="project_brief" minlength="20" maxlength="3000" required></textarea></label>
 <div aria-hidden="true" style="display:none"><label>Leave this field empty <input type="text" name="bot_check" tabindex="-1" autocomplete="off"></label></div>
@@ -225,8 +225,6 @@ footer{border-top:1px solid #334155;padding:24px;text-align:center;color:#cbd5e1
     const parts = value.split("@");
     if (parts.length !== 2 || parts[0].length < 1 || parts[0].length > 64) return false;
     const domain = parts[1].toLowerCase();
-    const personalDomains = new Set(["gmail.com","googlemail.com","yahoo.com","yahoo.co.uk","outlook.com","hotmail.com","live.com","icloud.com","me.com","aol.com","proton.me","protonmail.com"]);
-    if (personalDomains.has(domain)) return false;
     return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(domain);
   };
   form.addEventListener("submit", async event => {
