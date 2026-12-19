@@ -310,26 +310,32 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertTrue(all(x["status"] == "ARCHIVED_STALE" for x in crm["archived_stale"]))
         self.assertEqual(archive_forward_only_stale_prospects(remaining, crm)[1], 0)
 
-    def test_emergency_search_loops_up_to_five_batches_and_returns_first_strictly_compliant_lead(self):
+    def test_emergency_search_runs_all_fifty_queries_across_all_five_markets(self):
         calls = []
         def discover(query):
             calls.append(query)
-            if len(calls) < 5:
-                return [{"email": f"unqualified{len(calls)}@example.org", "mx": False}]
-            return [
-                {"email": "first-qualified@example.org", "mx": True, "suppressed": False},
-                {"email": "second-qualified@example.org", "mx": True, "suppressed": False},
-            ]
+            if len(calls) == 5:
+                return [
+                    {"email": "first-qualified@example.org", "domain": "example.org", "mx": True, "suppressed": False},
+                    {"email": "second-qualified@example.org", "domain": "example.net", "mx": True, "suppressed": False},
+                ]
+            return [{"email": f"unqualified{len(calls)}@example.org", "mx": False}]
+
         def strict_gate(lead):
             return lead.get("mx") is True and lead.get("suppressed") is False
 
         events = []
         found = emergency_discover_compliant_leads(discover, strict_gate, events)
         self.assertEqual(len(calls), 5)
-        self.assertTrue(all(len(query.split("||")) == 10 for query in calls))
-        self.assertEqual(found, [{"email": "first-qualified@example.org", "mx": True, "suppressed": False}])
-        self.assertTrue(any("50 queries attempted" in event for event in events))
-        self.assertFalse(any("exhausted all five batches" in event for event in events))
+        batches = [query.split("||") for query in calls]
+        self.assertTrue(all(len(batch) == 10 for batch in batches))
+        market_terms = ("US", "UK", "Ontario", "NSW", "UAE")
+        for batch in batches:
+            joined = " ".join(batch)
+            self.assertTrue(any(term in joined for term in market_terms))
+            self.assertEqual(sum(1 for q in batch if "UK" in q or "Ontario" in q or "NSW" in q or "UAE" in q or " NY " in q or " IL " in q or " TX " in q or " AZ " in q or " WA " in q or " MA " in q or " CO " in q or " GA " in q or " FL " in q or " Dallas " in q), 10)
+        self.assertEqual({lead["email"] for lead in found}, {"first-qualified@example.org", "second-qualified@example.org"})
+        self.assertTrue(any("50 queries across 5 markets" in event for event in events))
 
     def test_any_compliance_failure_is_archived_and_removed_immediately(self):
         lead = {"email": "contact@example.org", "domain": "example.org", "status": "PENDING"}
