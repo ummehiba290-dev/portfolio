@@ -25,7 +25,7 @@ class TestDealPipelineWorkflow(unittest.TestCase):
 
     def test_workflow_test_mode_counts_without_claiming_or_sending(self):
         lead = {"id": "test-id", "business_name": "Test Co", "client_email": "test@example.com",
-                "project_tier": "Web app", "project_brief": "Build a test web application."}
+                "project_tier": "Full-Stack Next.js App", "project_brief": "Build a test web application."}
         with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "true", "DEAL_PIPELINE_TEST_MODE": "true"}, clear=False):
             with patch("deal_pipeline.supabase_request", return_value=[lead]) as db, patch("deal_pipeline.send_client_email") as mail:
                 result = deal_pipeline.process_new_inquiries()
