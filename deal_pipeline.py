@@ -98,7 +98,7 @@ def _valid_inquiry(inquiry: dict) -> tuple[bool, str]:
     email = str(inquiry.get('client_email') or '').strip()
     if not EMAIL_SYNTAX.fullmatch(email): return False, 'Invalid email syntax'
     if not str(inquiry.get('project_brief') or '').strip(): return False, 'Project brief is required'
-    if str(inquiry.get('project_tier') or '').strip() not in RECOGNIZED_PROJECT_TIERS: return False, 'Unrecognized project tier'
+    if str(inquiry.get('project_tier') or '').strip().casefold() not in {tier.casefold() for tier in RECOGNIZED_PROJECT_TIERS}: return False, 'Unrecognized project tier'
     return True, ''
 
 def _release_claim(inquiry_id: str) -> bool:
