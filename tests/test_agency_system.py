@@ -329,11 +329,17 @@ class TestUmmehibaAgencySystem(unittest.TestCase):
         self.assertEqual(len(calls), 5)
         batches = [query.split("||") for query in calls]
         self.assertTrue(all(len(batch) == 10 for batch in batches))
-        market_terms = ("US", "UK", "Ontario", "NSW", "UAE")
+        market_city_groups = (
+            ("New York", "Chicago", "Austin", "Phoenix", "Seattle", "Boston", "Denver", "Atlanta", "Miami", "Dallas"),
+            ("London", "Manchester", "Birmingham", "Leeds", "Bristol", "Glasgow", "Liverpool", "Edinburgh", "Cardiff", "Nottingham"),
+            ("Toronto", "Vancouver", "Calgary", "Ottawa", "Montreal", "Edmonton", "Winnipeg", "Halifax", "Victoria", "Saskatoon"),
+            ("Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide", "Canberra", "Hobart", "Darwin", "Newcastle", "Gold Coast"),
+            ("Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Al Ain", "Umm Al Quwain"),
+        )
         for batch in batches:
             joined = " ".join(batch)
-            self.assertTrue(any(term in joined for term in market_terms))
-            self.assertEqual(sum(1 for q in batch if "UK" in q or "Ontario" in q or "NSW" in q or "UAE" in q or " NY " in q or " IL " in q or " TX " in q or " AZ " in q or " WA " in q or " MA " in q or " CO " in q or " GA " in q or " FL " in q or " Dallas " in q), 10)
+            for cities in market_city_groups:
+                self.assertEqual(sum(1 for city in cities if city in joined), 2)
         self.assertEqual({lead["email"] for lead in found}, {"first-qualified@example.org", "second-qualified@example.org"})
         self.assertTrue(any("50 queries across 5 markets" in event for event in events))
 
