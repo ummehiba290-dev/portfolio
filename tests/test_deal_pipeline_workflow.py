@@ -37,7 +37,7 @@ class TestDealPipelineWorkflow(unittest.TestCase):
 
     def test_workflow_processes_lead_and_records_smtp_message_id(self):
         lead = {"id": "test-id", "business_name": "Test Co", "client_email": "test@example.com",
-                "project_tier": "Web app", "project_brief": "Build a test web application."}
+                "project_tier": "Full-Stack Next.js App", "project_brief": "Build a test web application."}
         with patch.dict(os.environ, {"DEAL_PIPELINE_ENABLED": "true", "DEAL_PIPELINE_TEST_MODE": "false"}, clear=False):
             with patch("deal_pipeline.available_run_slots", return_value=1):
                 with patch("deal_pipeline.supabase_request", side_effect=[[lead], [lead], [lead]]) as db:
