@@ -102,6 +102,34 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 - Test record UUID 1e38538e-0077-4070-b043-cf4d8a0305b5 was subsequently deleted; DELETE returned that ID and prior status INVALID_LEAD.
 - Therefore: workflow infrastructure green; business pipeline conversion not green.
 
+## 7A. Verified audit addendum — 2026-12-19 (supersedes stale pending notes above)
+
+### Inbound MX gate / PR #127
+- PR #127 merged to main: https://github.com/ummehiba290-dev/portfolio/pull/127; merge commit `e8ce89538e6b0134bf584814eae93d3013c8adb2`.
+- Main `deal_pipeline.py` qualifies inbound NEW_LEAD by email syntax, non-empty project brief and recognized project tier; it contains no MX lookup in that qualification function. It claims the row as SCOPE_REVIEW before calling the outbound mail path.
+- Main `email_policy.py` performs `is_valid_email_and_mx(address, check_dns=True)` inside `authorize_and_reserve`, called by `send_client_email`; therefore MX is checked during outbound dispatch before SMTP send.
+- On MX errors, `deal_pipeline.py` records MX_PENDING and a CRM `deal_notes` explanation, then calls `send_mx_pending_alert`. The alert function returns false if no Discord webhook is configured; actual Discord delivery is not independently verified.
+- PR #127 regression tests cover mocked Gmail qualification, SCOPE_REVIEW then PROPOSAL_SENT, MX_PENDING + note + mocked alert, and malformed email/brief/tier rejection. They do not prove real DNS resolution, live SMTP acceptance or a real Message-ID.
+- PR #127 CI runs #50485944483, #50485944522, #50485944484 and #50485939363 completed successfully. Main push Agency CI run #50486032256 completed successfully. The user-referenced run #50485056559 belongs to PR #125's personal-email acceptance work, not PR #127's MX correction; its test job completed successfully.
+- Vercel deployment checks on the PR failed with the account daily deployment cap (>100 deployments/day). Pages build run #50486031038 was cancelled; no successful production deployment is established.
+- Live controlled inquiry using `pipeline-test@gmail.com` remains NOT VERIFIED. The workflow processes the oldest up-to-two NEW_LEAD rows and the available GitHub integration has no workflow-dispatch action; do not launch an unfiltered live run because it could email unrelated customers. No real SMTP Message-ID is recorded.
+
+### PR #125 institutional memory and personal email policy
+- PR #125 merged to main as `520def70173f55c588ccbc4d3e3eb767e295013c`. It added this file, removed personal-mailbox provider denial from the main form and AI widget, and removed WhatsApp wording from `voice_meeting.py`.
+- Run #50485056559 test job completed successfully. This is source/test evidence only; a real live Gmail form submission has not been verified.
+
+### Hunter source audit — blocked pending SerpAPI owner confirmation
+- Main `scraper.py` explicitly hard-disables SerpAPI (`api_key = ""`) and labels it permanently disabled. GitHub Actions secret values are not readable through the available integration; key presence/validity/quota cannot be confirmed. Per operating instruction, do not proceed with the Houston hunter cycle until the owner confirms/renews SerpAPI access or explicitly authorizes a keyless-only alternative.
+- `discovery_fallback.py` rotates DDG HTML, DDG Lite and Bing with distinct application User-Agents, but no 5-second inter-request delay was found in this module.
+- `country_verification.py` currently sends User-Agent `UmmehibaLeadResearch/1.0`, not the requested `UmmehibaEnterprises/1.0`; its minimum Nominatim interval is 15.1 seconds (more conservative than 1 req/sec, but identifier requirement remains unmet).
+- Required Overpass mirror trio (overpass-api.de, overpass.kumi.systems, maps.mail.ru) has not been verified in the current main source audit. Bing parser exists, but verified business website extraction and lead yield remain unproven.
+- No Houston dentist cycle was run; discovered leads, MX-passing leads and SMTP acceptance are therefore not measured.
+
+### Dashboard lockdown — still open
+- `dashboard.html` remains in main and its public navigation/footer links expose it. It fetches `public_metrics.json`.
+- `public_metrics.json` remains in main and includes internal aggregate counts, source workflow run number/URL and timestamp. Neither asset has been removed or protected; public exposure remains open.
+
+
 ## 8. Change-management rule
 
 Every future source/configuration change must update this file in the same pull request, including current status, evidence, commit SHA, date, residual risks and next action. New AI sessions should read this file first, then verify current GitHub/Supabase/Vercel state rather than treating this snapshot as inherently current. Do not place secrets, tokens, webhook URLs, customer PII or credentials in this document.
