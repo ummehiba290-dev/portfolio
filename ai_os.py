@@ -821,6 +821,33 @@ def remove_prospect_from_pool(prospect_pool: list, email_addr: str, domain: str)
     ]
 
 
+def _mark_lead_processing_failure(lead: Any, exc: Exception, events: list) -> None:
+    """Mark one malformed/failing CRM prospect for a later review without stopping the queue."""
+    lead_id = str(lead.get("id", "")) if isinstance(lead, dict) else ""
+    domain = str(lead.get("domain", "")) if isinstance(lead, dict) else ""
+    if isinstance(lead, dict):
+        lead["outreach_ready"] = False
+        lead["dispatch_status"] = "PENDING_RETRY"
+        lead["last_processing_error"] = type(exc).__name__
+        lead["last_processing_error_at"] = datetime.now(timezone.utc).isoformat()
+    events.append(
+        f"Lead isolation: skipped one lead ({lead_id or domain or 'unknown'}); "
+        f"{type(exc).__name__}; remaining CRM leads continue."
+    )
+    _notify_engine_error_shield(exc, f"CRM lead {lead_id or domain or 'unknown'}")
+
+
+def _dispatch_safely(commander: EmailCommander, recipient: str, subject: str, body: str, events: list) -> bool:
+    """Isolate a recipient-level dispatch error; never blindly retry ambiguous SMTP outcomes."""
+    try:
+        return bool(commander.dispatch_cold_email(recipient, subject, body))
+    except Exception as exc:
+        events.append(
+            f"Closer isolated one recipient dispatch failure ({type(exc).__name__}); remaining queue continues."
+        )
+        return False
+
+
 def _notify_isolated_error(step_name: str, exc: Exception, queued: int, total: int, events: list) -> None:
     """Record a bounded step failure and send a non-pinging Discord heads-up."""
     error_type = type(exc).__name__
@@ -1596,11 +1623,9 @@ def _run_agency_cycle_impl() -> Dict[str, Any]:
                 time.sleep(throttle_seconds)
             # SMTP dispatch is intentionally never auto-retried: an ambiguous network
             # failure could have been accepted remotely and a retry could duplicate mail.
-            try:
-                success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
-            except Exception as exc:
-                success = False
-                supervisor_events.append(f"Closer isolated one recipient dispatch failure ({type(exc).__name__}); remaining queue continues.")
+            success = _dispatch_safely(
+                commander, email_addr, pitch["subject"], pitch["body"], supervisor_events
+            )
             recovery.observe(
                 "Closer",
                 "HEALTHY" if success else "DEGRADED",
@@ -1638,18 +1663,7 @@ def _run_agency_cycle_impl() -> Dict[str, Any]:
 
 
         except Exception as exc:
-            lead_id = str(lead.get("id", "")) if isinstance(lead, dict) else ""
-            domain = str(lead.get("domain", "")) if isinstance(lead, dict) else ""
-            if isinstance(lead, dict):
-                lead["outreach_ready"] = False
-                lead["dispatch_status"] = "PENDING_RETRY"
-                lead["last_processing_error"] = type(exc).__name__
-                lead["last_processing_error_at"] = datetime.now(timezone.utc).isoformat()
-            supervisor_events.append(
-                f"Lead isolation: skipped one lead ({lead_id or domain or 'unknown'}); "
-                f"{type(exc).__name__}; remaining CRM leads continue."
-            )
-            _notify_engine_error_shield(exc, f"CRM lead {lead_id or domain or 'unknown'}")
+            _mark_lead_processing_failure(lead, exc, supervisor_events)
             continue
 
     # Keep every undispatched prospect in the encrypted queue. A cycle ending,
