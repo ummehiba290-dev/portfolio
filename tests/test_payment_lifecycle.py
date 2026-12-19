@@ -248,8 +248,8 @@ class PaymentLifecycleTests(unittest.TestCase):
         self.assertIn("b***@example.com", output)
         self.assertIn("SMTP authentication rejected", output)
 
-    def test_pipeline_marks_permanently_unroutable_recipient_invalid(self):
-        inquiry = {"id": "lead-invalid", "business_name": "Example Co",
+    def test_pipeline_marks_mx_failure_pending_after_scope_review_and_not_invalid(self):
+        inquiry = {"id": "lead-mx", "business_name": "Example Co",
                    "client_email": "bad@example.invalid", "project_tier": "Enterprise",
                    "project_brief": "Build a secure portal."}
         with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
@@ -258,15 +258,51 @@ class PaymentLifecycleTests(unittest.TestCase):
                 with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
                     with patch("deal_pipeline.send_client_email",
                                side_effect=PaymentRequestError("Recipient domain has no valid DNS MX route")):
-                        captured = io.StringIO()
-                        with redirect_stdout(captured):
+                        with patch("payment_service.send_mx_pending_alert", return_value=True) as alert:
                             result = process_new_inquiries(1)
         self.assertEqual(result["failed"], 0)
-        self.assertEqual(result["invalid"], 1)
-        self.assertEqual(result["opted_out"], 0)
-        self.assertEqual(result["released"], 0)
-        self.assertEqual(db.call_args_list[-1].kwargs["payload"], {"deal_status": "INVALID_LEAD"})
-        self.assertIn("handled as INVALID_LEAD", captured.getvalue())
+        self.assertEqual(result["invalid"], 0)
+        self.assertEqual(result["mx_pending"], 1)
+        self.assertEqual(result["mx_alerts_sent"], 1)
+        self.assertEqual(db.call_args_list[1].kwargs["payload"], {"deal_status": "SCOPE_REVIEW"})
+        self.assertEqual(db.call_args_list[-1].kwargs["payload"]["deal_status"], "MX_PENDING")
+        self.assertIn("deal_notes", db.call_args_list[-1].kwargs["payload"])
+        alert.assert_called_once()
+
+    def test_gmail_inquiry_qualifies_and_only_outbound_dispatch_uses_mx_gate(self):
+        inquiry = {"id": "lead-gmail", "business_name": "Pipeline Test",
+                   "client_email": "pipeline-test@gmail.com",
+                   "project_tier": "Full-Stack Next.js App",
+                   "project_brief": "Automated pipeline verification test"}
+        with patch.dict(os.environ, {"DEAL_PIPELINE_TEST_MODE": "false",
+                                     "DEAL_PIPELINE_ENABLED": "true", "DRY_RUN": "false"}, clear=False):
+            with patch("deal_pipeline.available_run_slots", return_value=1):
+                with patch("deal_pipeline.supabase_request", side_effect=[[inquiry], [inquiry], [inquiry]]) as db:
+                    with patch("deal_pipeline.send_client_email", return_value="<test-message-id>") as mail:
+                        result = process_new_inquiries(1)
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["invalid"], 0)
+        self.assertEqual(db.call_args_list[1].kwargs["payload"], {"deal_status": "SCOPE_REVIEW"})
+        self.assertEqual(db.call_args_list[2].kwargs["payload"], {"deal_status": "PROPOSAL_SENT"})
+        mail.assert_called_once()
+        self.assertIn("<test-message-id>", result["message_ids"])
+
+    def test_inquiry_requires_syntax_brief_and_recognized_tier_before_scope_claim(self):
+        invalid_rows = [
+            {"id":"no-brief","client_email":"founder@gmail.com","project_tier":"Enterprise","project_brief":" "},
+            {"id":"bad-tier","client_email":"founder@gmail.com","project_tier":"Unknown tier","project_brief":"Build app"},
+            {"id":"bad-email","client_email":"not-an-email","project_tier":"Enterprise","project_brief":"Build app"},
+        ]
+        for inquiry in invalid_rows:
+            inquiry["business_name"] = "Example Co"
+            with self.subTest(id=inquiry["id"]), patch.dict(os.environ, {
+                "DEAL_PIPELINE_TEST_MODE":"false","DEAL_PIPELINE_ENABLED":"true","DRY_RUN":"false"}, clear=False):
+                with patch("deal_pipeline.available_run_slots", return_value=1):
+                    with patch("deal_pipeline.supabase_request", side_effect=[[inquiry],[inquiry]]) as db:
+                        result = process_new_inquiries(1)
+            self.assertEqual(result["invalid"], 1)
+            self.assertEqual(result["claimed"], 0)
+            self.assertEqual(db.call_args_list[-1].kwargs["payload"]["deal_status"], "INVALID_LEAD")
 
     def test_pipeline_marks_suppressed_recipient_opted_out_without_batch_failure(self):
         inquiry = {"id": "lead-opted-out", "business_name": "Example Co",
