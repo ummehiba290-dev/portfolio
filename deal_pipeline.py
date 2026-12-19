@@ -16,10 +16,12 @@ from payment_service import (
 PROPOSAL_SUBJECT = "Ummehiba Enterprises — Project Scope Review"
 PERMANENT_RECIPIENT_ERRORS = (
     "invalid recipient",
-    "no valid dns mx route",
     "suppression list",
     "recipient is on central crm suppression list",
 )
+MX_ERRORS = ("no valid dns mx route", "no mx records")
+RECOGNIZED_PROJECT_TIERS = {"Enterprise Workflow Automation", "AI Agent & Autonomous Bot Suite", "Full-Stack Next.js App", "Custom Enterprise Modernization", "Rapid MVP & Performance Architecture", "Full-Stack Scalable Web Platform", "Custom / Enterprise", "Enterprise", "Custom"}
+EMAIL_SYNTAX = re.compile(r"^[^@\s]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,63}$")
 OPT_OUT_ERRORS = (
     "suppression list",
     "recipient is on central crm suppression list",
@@ -79,17 +81,25 @@ def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
     return PROPOSAL_SUBJECT, body
 
 
-def _set_claim_status(inquiry_id: str, status: str) -> bool:
+def _set_claim_status(inquiry_id: str, status: str, notes: str | None = None) -> bool:
     """Change only a row still owned by this pipeline claim."""
     updated = supabase_request(
         "portfolio_inquiries",
         method="PATCH",
         params={"id": f"eq.{inquiry_id}", "deal_status": "eq.SCOPE_REVIEW"},
-        payload={"deal_status": status},
+        payload={"deal_status": status, **({"deal_notes": notes} if notes is not None else {})},
         prefer="return=representation",
     )
     return bool(updated)
 
+
+
+def _valid_inquiry(inquiry: dict) -> tuple[bool, str]:
+    email = str(inquiry.get('client_email') or '').strip()
+    if not EMAIL_SYNTAX.fullmatch(email): return False, 'Invalid email syntax'
+    if not str(inquiry.get('project_brief') or '').strip(): return False, 'Project brief is required'
+    if str(inquiry.get('project_tier') or '').strip() not in RECOGNIZED_PROJECT_TIERS: return False, 'Unrecognized project tier'
+    return True, ''
 
 def _release_claim(inquiry_id: str) -> bool:
     """Return a retryable inquiry to NEW_LEAD and report release failures."""
@@ -114,7 +124,7 @@ def _log_inquiry_error(inquiry: dict, exc: Exception, stage: str) -> None:
 
 def process_new_inquiries(limit: int = 10) -> dict:
     if not _is_env_true("DEAL_PIPELINE_ENABLED"):
-        return {"processed": 0, "failed": 0, "invalid": 0, "opted_out": 0,
+        return {"processed": 0, "failed": 0, "invalid": 0, "opted_out": 0, "mx_pending": 0, "mx_alerts_sent": 0,
                 "claimed": 0, "released": 0, "message_ids": [],
                 "skipped": "DEAL_PIPELINE_ENABLED is not true"}
     if not 1 <= int(limit) <= 50:
@@ -165,7 +175,17 @@ def process_new_inquiries(limit: int = 10) -> dict:
             print("[INBOUND PIPELINE ERROR] Inquiry without id skipped: ValueError: missing inquiry id")
             continue
 
-        # Claim errors are batch-level database errors, but do not hide the exception.
+        valid, validation_reason = _valid_inquiry(inquiry)
+        if not valid:
+            try:
+                if _set_claim_status(inquiry_id, 'INVALID_LEAD', validation_reason): result['invalid'] += 1
+                else: result['failed'] += 1
+            except Exception as exc:
+                result['failed'] += 1
+                _log_inquiry_error(inquiry, exc, 'validate_inquiry')
+            continue
+
+        # MX is queried only inside send_client_email at outbound dispatch.
         try:
             claimed = supabase_request(
                 "portfolio_inquiries",
@@ -212,6 +232,19 @@ def process_new_inquiries(limit: int = 10) -> dict:
                 continue
 
             message = str(exc).lower()
+            if any(marker in message for marker in MX_ERRORS):
+                note = 'Outbound email deferred: no valid recipient MX route. Inquiry passed syntax, brief and tier qualification; manual alternative-contact review required.'
+                try:
+                    if _set_claim_status(inquiry_id, 'MX_PENDING', note):
+                        result['mx_pending'] = result.get('mx_pending', 0) + 1
+                        from payment_service import send_mx_pending_alert
+                        if send_mx_pending_alert(inquiry, note): result['mx_alerts_sent'] = result.get('mx_alerts_sent', 0) + 1
+                        else: print(f'[INBOUND PIPELINE WARNING] MX_PENDING Discord alert not confirmed for inquiry id={inquiry_id}')
+                    else: result['failed'] += 1
+                except Exception as status_exc:
+                    result['failed'] += 1
+                    _log_inquiry_error(inquiry, status_exc, 'mark_mx_pending')
+                continue
             permanent = isinstance(exc, ValueError) or any(
                 marker in message for marker in PERMANENT_RECIPIENT_ERRORS
             )
