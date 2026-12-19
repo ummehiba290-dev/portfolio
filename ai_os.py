@@ -1741,21 +1741,37 @@ def _run_agency_cycle_impl() -> Dict[str, Any]:
     public_metrics = guard.export_public_metrics(crm_state)
     sent_this_cycle = []
     for lead in leads:
-        if not lead.get("pitched_at") or str(lead.get("pitched_at", "")) < cycle_started_at:
+        try:
+            current_status = None
+            email = None
+            domain = None
+            mx_status = None
+            recipient = None
+            lead_id = None
+            if not isinstance(lead, dict):
+                continue
+            current_status = str(lead.get("status", "")).upper()
+            email = str(lead.get("email", "")).strip().lower()
+            domain = str(lead.get("domain", "")).strip().lower()
+            lead_id = str(lead.get("id", "")).strip()
+            if not lead.get("pitched_at") or str(lead.get("pitched_at", "")) < cycle_started_at:
+                continue
+            sent_attempt = next((
+                item for item in outreach_attempts
+                if isinstance(item, dict)
+                and item.get("status") == "SENT"
+                and str(item.get("email", "")).strip().lower() == email
+                and str(item.get("sent_at", "")) >= cycle_started_at
+            ), {})
+            sent_this_cycle.append({
+                "business_name": lead.get("business_name", ""),
+                "domain": domain,
+                "email": email,
+                "message_id": str(sent_attempt.get("message_id", "") or ""),
+            })
+        except Exception as exc:
+            _notify_engine_error_shield(exc, f"cycle telemetry lead {lead_id or domain or 'unknown'}")
             continue
-        sent_attempt = next((
-            item for item in outreach_attempts
-            if isinstance(item, dict)
-            and item.get("status") == "SENT"
-            and str(item.get("email", "")).strip().lower() == str(lead.get("email", "")).strip().lower()
-            and str(item.get("sent_at", "")) >= cycle_started_at
-        ), {})
-        sent_this_cycle.append({
-            "business_name": lead.get("business_name", ""),
-            "domain": lead.get("domain", ""),
-            "email": lead.get("email", ""),
-            "message_id": str(sent_attempt.get("message_id", "") or ""),
-        })
     cycle_details = {
         "recent_outreach": sent_this_cycle,
         "hunted_total": len(discovered_domains),
