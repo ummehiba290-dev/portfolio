@@ -81,12 +81,12 @@ def build_scope_proposal(inquiry: dict) -> tuple[str, str]:
     return PROPOSAL_SUBJECT, body
 
 
-def _set_claim_status(inquiry_id: str, status: str, notes: str | None = None) -> bool:
+def _set_claim_status(inquiry_id: str, status: str, notes: str | None = None, expected_status: str = "SCOPE_REVIEW") -> bool:
     """Change only a row still owned by this pipeline claim."""
     updated = supabase_request(
         "portfolio_inquiries",
         method="PATCH",
-        params={"id": f"eq.{inquiry_id}", "deal_status": "eq.SCOPE_REVIEW"},
+        params={"id": f"eq.{inquiry_id}", "deal_status": f"eq.{expected_status}"},
         payload={"deal_status": status, **({"deal_notes": notes} if notes is not None else {})},
         prefer="return=representation",
     )
