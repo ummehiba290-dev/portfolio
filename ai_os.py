@@ -3,6 +3,9 @@ import re
 import hashlib
 import copy
 import time
+import json
+import traceback
+import urllib.request
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
 
@@ -830,7 +833,40 @@ def _notify_isolated_error(step_name: str, exc: Exception, queued: int, total: i
         events.append(f"Self-healed Discord alert delivery failed ({type(alert_exc).__name__}); workflow log retained.")
 
 
-def run_agency_cycle() -> Dict[str, Any]:
+
+def _notify_engine_error_shield(exc: Exception, context: str = "main orchestrator") -> None:
+    """Send a non-pinging Discord alert with a bounded traceback; never mask the original failure."""
+    trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    frames = traceback.extract_tb(exc.__traceback__)
+    frame = frames[-1] if frames else None
+    location = f"{frame.filename}:{frame.lineno}" if frame else "unknown location"
+    headline = (
+        f"⚠️ ENGINE ERROR SHIELD: {type(exc).__name__} at {location}. "
+        "Auto-recovered. Run continuing."
+    )
+    payload_text = f"{headline}\\nContext: {context}\\n\`\`\`\\n{trace[-1450:]}\\n\`\`\`"
+    print(f"[ENGINE ERROR SHIELD] {headline}\\n{trace}")
+    webhook = next((os.getenv(name, "").strip() for name in (
+        "DISCORD_WEBHOOK_URL", "DISCORD_BOSS_WEBHOOK", "BOSS_DISCORD_WEBHOOK",
+        "BOSS_DISCORD", "DEAL_LOCK_WEBHOOK"
+    ) if os.getenv(name, "").strip()), "")
+    if not webhook:
+        print("[ENGINE ERROR SHIELD] Discord alert skipped: no webhook configured.")
+        return
+    request = urllib.request.Request(
+        webhook,
+        data=json.dumps({"content": payload_text[:1990], "allowed_mentions": {"parse": []}}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "Ummehiba-Engine-Error-Shield/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            print(f"[ENGINE ERROR SHIELD] Discord alert HTTP {response.status}.")
+    except Exception as alert_exc:
+        print(f"[ENGINE ERROR SHIELD] Discord delivery failed ({type(alert_exc).__name__}); traceback retained in workflow log.")
+
+
+def _run_agency_cycle_impl() -> Dict[str, Any]:
     cycle_started_at = datetime.now(timezone.utc).isoformat()
     supervisor_events = []
     recovery = AgentRecoveryController(supervisor_events)
@@ -1306,292 +1342,315 @@ def run_agency_cycle() -> Dict[str, Any]:
         crm_state["country_refresh_cursor"] = (refresh_cursor + country_refresh_cap) % len(prospect_pool)
         crm_state["prospect_pool"] = prospect_pool
     for lead in list(prospect_pool):
-        if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
-            continue
-        # Initialize all per-lead values before any branch references them.
-        # Older CRM records may omit status/domain/email; defaults keep the
-        # requalification pass isolated and deterministic.
-        current_status = str(lead.get("status", "")).upper()
-        email_addr = str(lead.get("email", "")).strip().lower()
-        domain = str(lead.get("domain", "")).strip().lower()
-        # Enrich held prospects from their own public website before re-running
-        # the unchanged country/compliance gates. Enrichment adds evidence only;
-        # it never changes eligibility or status by itself.
-        if (
-            current_status in {"PENDING_COMPLIANCE_REVIEW", "HELD"}
-            or lead.get("is_eligible") is False
-            or lead.get("outreach_ready") is False
-        ):
-            try:
-                enrichment = enrich_lead_public_profile(lead)
-                if enrichment.get("pages_checked"):
-                    print(
-                        f"[LEAD ENRICHMENT] {domain}: checked {len(enrichment['pages_checked'])} public page(s); "
-                        f"fields={','.join(enrichment.get('fields_found', [])) or 'none'}; compliance gates unchanged."
-                    )
-            except Exception as exc:
-                print(f"[LEAD ENRICHMENT] {domain}: isolated website enrichment failure ({type(exc).__name__}); retained for retry.")
-        # Restore internally consistent OSM country metadata before any retry/TTL
-        # decision so a valid persisted mapped-place record is not re-geocoded.
-        _restore_verified_osm_geo_metadata(lead)
-        # Re-read fields after evidence restoration in case normalization changed them.
-        email_addr = str(lead.get("email", "")).strip().lower()
-        domain = str(lead.get("domain", "")).strip().lower()
-        current_status = str(lead.get("status", "")).upper()
-        if current_status in {"INVALID_LEAD", "BOUNCED_SUPPRESSED", "OPTED_OUT", "SUPPRESSED", "DO_NOT_CONTACT"}:
-            continue
-        # Independent per-recipient preflight: a malformed address, missing MX,
-        # or suppression hit is isolated and the loop proceeds to the next lead.
-        if not STRICT_EMAIL_RE.fullmatch(email_addr) or not is_valid_email_and_mx(email_addr, check_dns=True):
-            lead.update({
-                "status": "INVALID_LEAD",
-                "qualification_status": "INVALID_LEAD",
-                "is_eligible": False,
-                "outreach_ready": False,
-                "dispatch_status": "INVALID_LEAD",
-                "outreach_readiness_reason": "Strict recipient syntax or live DNS MX preflight failed",
-                "invalidated_at": datetime.now(timezone.utc).isoformat(),
-            })
-            print(f"[LEAD ISOLATION] Invalid RFC/email MX preflight; skipped one recipient and continued: {domain or 'unknown-domain'}.")
-            continue
-        lead["email_mx_verified"] = True
-        if email_addr in suppressed or domain in {
-            str(value).strip().lower().removeprefix("www.")
-            for value in crm_state.get("suppressed_domains", [])
-        }:
-            lead.update({
-                "status": "BOUNCED_SUPPRESSED" if email_addr in suppressed else "SUPPRESSED",
-                "is_eligible": False,
-                "outreach_ready": False,
-                "dispatch_status": "SUPPRESSED",
-                "outreach_readiness_reason": "Central suppression preflight blocked this recipient",
-            })
-            print(f"[LEAD ISOLATION] Suppression preflight blocked one recipient; continuing queue: {domain}.")
-            continue
-        if (
-            lead.get("email_mx_verified") is not True
-            or lead.get("public_email_evidence") is not True
-            or not email_addr
-            or not domain
-            or email_addr in existing_emails
-            or email_addr in attempted_emails
-            or email_addr in suppressed
-            or domain in existing_domains
-            or domain in attempted_domains
-        ):
-            continue
-        # Review every eligible CRM candidate in this cycle before applying the
-        # dispatch cap. This lets previously held leads be re-evaluated even when
-        # the top candidates already fill the live-send allowance.
-        prospects_reviewed_this_cycle += 1
-        if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
-            lead["qualification_status"] = "QUALIFIED"
-            if not lead.get("country_verified") and country_refreshes_this_cycle < country_refresh_cap:
+        try:
+            current_status = None
+            email_addr = None
+            domain = None
+            mx_status = None
+            recipient = None
+            lead_id = None
+            if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
+                continue
+            # Initialize all per-lead values before any branch references them.
+            # Older CRM records may omit status/domain/email; defaults keep the
+            # requalification pass isolated and deterministic.
+            current_status = str(lead.get("status", "")).upper()
+            email_addr = str(lead.get("email", "")).strip().lower()
+            domain = str(lead.get("domain", "")).strip().lower()
+            # Enrich held prospects from their own public website before re-running
+            # the unchanged country/compliance gates. Enrichment adds evidence only;
+            # it never changes eligibility or status by itself.
+            if (
+                current_status in {"PENDING_COMPLIANCE_REVIEW", "HELD"}
+                or lead.get("is_eligible") is False
+                or lead.get("outreach_ready") is False
+            ):
                 try:
-                    refreshed_country = retry_transient(
-                        lambda: refresh_public_country_evidence(
-                            domain,
-                            lead.get("public_business_address", ""),
-                            lead.get("structured_country", ""),
-                        ),
-                        label=f"Country geocoding {domain}",
-                        attempts=3,
-                        events=supervisor_events,
-                    )
+                    enrichment = enrich_lead_public_profile(lead)
+                    if enrichment.get("pages_checked"):
+                        print(
+                            f"[LEAD ENRICHMENT] {domain}: checked {len(enrichment['pages_checked'])} public page(s); "
+                            f"fields={','.join(enrichment.get('fields_found', [])) or 'none'}; compliance gates unchanged."
+                        )
                 except Exception as exc:
-                    refreshed_country = {}
-                    supervisor_events.append(
-                        f"Country geocoding {domain}: bounded retry exhausted ({type(exc).__name__}); "
-                        "lead retained pending; country verification gate remains closed."
-                    )
-                country_refreshes_this_cycle += 1
-                _apply_country_refresh_result(lead, refreshed_country)
-                verification_outcome = str(refreshed_country.get("verification_outcome", ""))
-                if record_country_verification_attempt(lead, verification_outcome):
-                    prospect_pool = archive_unqualified_lead(
-                        lead, prospect_pool, crm_state,
-                        "Country verification failed after 2 definitive attempts; archived by verification TTL."
-                    )
-                    lead["country_verification_expired"] = True
-                    lead["qualification_status"] = "ARCHIVED_UNQUALIFIED"
-                    print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
-                    crm_state["prospect_pool"] = prospect_pool
-                    continue
-        _restore_verified_osm_geo_metadata(lead)
-        verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
-        verified_country = {
-            "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
-            "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB",
-            "CANADA": "CA", "AUSTRALIA": "AU",
-            "UNITED ARAB EMIRATES": "AE", "UAE": "AE",
-        }.get(verified_country, verified_country)
-        country_gate_reason = _country_gate_reason(lead, verified_country)
-        if country_gate_reason:
-            compliant, compliance_reason = False, country_gate_reason
-        else:
-            try:
-                compliant, compliance_reason = check_outreach_compliance(lead)
-            except Exception as exc:
-                compliant, compliance_reason = False, f"Compliance preflight transient failure ({type(exc).__name__}); retry next cycle"
-        checked_at = datetime.now(timezone.utc).isoformat()
-        country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
-        lead["is_eligible"] = bool(compliant)
-        lead["qualification_status"] = "QUALIFIED"
-        lead["eligibility_checked_at"] = checked_at
-        lead["eligibility_reason"] = compliance_reason
-        lead["eligibility_audit"] = {
-            "checked_at": checked_at,
-            "compliance_passed": bool(compliant),
-            "compliance_reason": compliance_reason,
-            "country": lead.get("country") or lead.get("country_code", ""),
-            "country_verified": bool(lead.get("country_verified")),
-            "country_source": lead.get("country_source", ""),
-            "country_evidence": country_evidence,
-            "subscriber_type": lead.get("subscriber_type", ""),
-            "lia_status": (lead.get("legitimate_interests_assessment") or {}).get("status", "")
-                if isinstance(lead.get("legitimate_interests_assessment"), dict) else "",
-            "consent_evidence_recorded": bool(lead.get("consent_evidence")),
-        }
-        lead["outreach_ready"] = False
-        lead["outreach_readiness_reason"] = compliance_reason if not compliant else "Awaiting website and AI draft checks"
-        if not compliant:
-            compliance_skips_this_cycle += 1
-            compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
-            lead["status"] = "PENDING_COMPLIANCE_REVIEW"
-            lead["compliance_hold_reason"] = compliance_reason
-            lead["compliance_hold_at"] = checked_at
-            lead["is_eligible"] = False
-            lead["outreach_ready"] = False
-            lead["outreach_readiness_reason"] = compliance_reason
-            crm_state["prospect_pool"] = prospect_pool
-            print(f"[LEAD HELD] Kept in encrypted CRM pending queue; no email sent: {domain} ({compliance_reason}).")
-            continue
-        # Eligibility means the configured compliance gate passed; it is not a
-        # legal opinion or a substitute for country-specific human review.
-        try:
-            audit_res = audit_website(domain)
-        except Exception as exc:
-            lead["status"] = "PENDING_AUDIT_RETRY"
-            lead["outreach_ready"] = False
-            lead["dispatch_status"] = "PENDING_AUDIT_RETRY"
-            lead["outreach_readiness_reason"] = f"Isolated website audit failure ({type(exc).__name__}); retry next cycle"
-            print(f"[LEAD ISOLATION] Website audit failed for {domain}; continuing with next lead.")
-            continue
-        lead["website_audit_checked_at"] = datetime.now(timezone.utc).isoformat()
-        lead["website_reachable"] = bool(audit_res.get("reachable"))
-        lead["audit_quality_issues"] = list(audit_res.get("audit_quality_issues") or [])
-        lead["audit_summary"] = str(audit_res.get("audit_summary", ""))[:500]
-        if not audit_res.get("outreach_qualifies", audit_res.get("reachable")):
-            lead["status"] = "PENDING_AUDIT_RETRY"
-            lead["outreach_readiness_reason"] = "Website is temporarily unreachable; retry on a later cycle"
-            print(f"[LEAD HELD] Website unreachable; kept pending for audit retry: {domain}")
-            continue
-        if lead["audit_quality_issues"]:
-            print(f"[AUDIT FINDINGS] {domain}: {', '.join(lead['audit_quality_issues'])}; retained as an outreach opportunity.")
-        try:
-            pitch = generate_pitch(lead, audit_res)
-        except Exception as exc:
-            pitch = {"sendable": False, "ai_generated": False, "pitch_source": "recovery_blocked"}
-            supervisor_events.append(
-                f"Strategist: draft generation failed ({type(exc).__name__}); lead retained; dispatch blocked."
-            )
-        recovery.observe(
-            "Strategist",
-            "HEALTHY" if pitch.get("sendable") else "DEGRADED",
-            "validated draft available" if pitch.get("sendable") else "draft unavailable; no dispatch"
-        )
-        lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
-        if not pitch.get("sendable"):
-            lead["outreach_readiness_reason"] = "No validated Gemini or deterministic evidence-based pitch available"
-            print(f"[LEAD SKIPPED] No validated pitch available; dispatch blocked for {domain}.")
-            continue
-        lead["pitch_source"] = str(pitch.get("pitch_source", "unknown"))
-        lead["pitch_tier"] = str(pitch.get("tier", ""))[:160]
-        if not pitch.get("ai_generated"):
-            print(f"[PITCH FALLBACK] Gemini unavailable/rejected; deterministic audit-backed pitch selected for {domain}.")
-        lead["outreach_ready"] = True
-        lead["status"] = "READY_FOR_DISPATCH"
-        if not commander.audit_mode and not closer_ready:
-            lead["dispatch_status"] = "READY_FOR_DISPATCH"
-            lead["outreach_readiness_reason"] = "SMTP preflight unavailable; safely retained for next cycle"
-            continue
-        lead["dispatch_status"] = "READY_FOR_DISPATCH"
-        lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
-        lead["outreach_readiness_reason"] = "Verified country evidence, compliance, website, and personalized-draft checks passed"
-        if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
-            # Keep the fully qualified lead ready for a later cycle; never exceed
-            # the per-run cap, and continue re-evaluating the remaining CRM queue.
-            lead["dispatch_status"] = "READY_FOR_DISPATCH"
-            print(f"[CYCLE CAP] {domain} passed all gates and remains READY_FOR_DISPATCH; send cap {cycle_cap} reached.")
-            continue
-        attempt = None
-        if not commander.audit_mode:
-            attempt = {
-                "email": email_addr,
-                "domain": domain,
-                "source_url": lead.get("source_url", ""),
-                "status": "ATTEMPTING",
-                "attempted_at": datetime.now(timezone.utc).isoformat(),
-                "message_id": "",
-            }
-            outreach_attempts.append(attempt)
-            send_attempts_this_cycle += 1
-            attempted_emails.add(email_addr)
-            attempted_domains.add(domain)
-            # Save before sending so retries/crashes cannot silently duplicate outreach.
-            guard.save_crm_state(crm_state)
-
-        # Space live SMTP attempts by at least two minutes. This throttle is deliberately
-        # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
-        # Count failed/ambiguous attempts too, and never blindly retry SMTP.
-        if not commander.audit_mode and (send_attempts_this_cycle > 1 or prior_run_attempts):
-            print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
-            try:
-                throttle_seconds = max(120, min(int(os.getenv("THROTTLE_SECONDS", "120")), 3600))
-            except (TypeError, ValueError):
-                throttle_seconds = 120
-            time.sleep(throttle_seconds)
-        # SMTP dispatch is intentionally never auto-retried: an ambiguous network
-        # failure could have been accepted remotely and a retry could duplicate mail.
-        try:
-            success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
-        except Exception as exc:
-            success = False
-            supervisor_events.append(f"Closer isolated one recipient dispatch failure ({type(exc).__name__}); remaining queue continues.")
-        recovery.observe(
-            "Closer",
-            "HEALTHY" if success else "DEGRADED",
-            "SMTP accepted dispatch" if success and not commander.audit_mode
-            else "audit simulation only" if success
-            else "dispatch failed; no blind SMTP retry"
-        )
-        # Audit simulations are never recorded as real sends or real leads.
-        if success and not commander.audit_mode:
-            sent_at = datetime.now(timezone.utc).isoformat()
-            attempt["message_id"] = str(getattr(commander, "last_message_id", "") or "")
-            attempt["status"] = "SENT"
-            attempt["sent_at"] = sent_at
-            lead["status"] = "PITCHED"
-            lead["dispatch_status"] = "SENT"
-            if os.getenv("AUTOMATED_TESTS", "").strip().lower() == "true":
-                print("[TEST SMTP MOCKED] SMTP dispatch was intercepted by the automated-test transport guard.")
+                    print(f"[LEAD ENRICHMENT] {domain}: isolated website enrichment failure ({type(exc).__name__}); retained for retry.")
+            # Restore internally consistent OSM country metadata before any retry/TTL
+            # decision so a valid persisted mapped-place record is not re-geocoded.
+            _restore_verified_osm_geo_metadata(lead)
+            # Re-read fields after evidence restoration in case normalization changed them.
+            email_addr = str(lead.get("email", "")).strip().lower()
+            domain = str(lead.get("domain", "")).strip().lower()
+            current_status = str(lead.get("status", "")).upper()
+            if current_status in {"INVALID_LEAD", "BOUNCED_SUPPRESSED", "OPTED_OUT", "SUPPRESSED", "DO_NOT_CONTACT"}:
+                continue
+            # Independent per-recipient preflight: a malformed address, missing MX,
+            # or suppression hit is isolated and the loop proceeds to the next lead.
+            if not STRICT_EMAIL_RE.fullmatch(email_addr) or not is_valid_email_and_mx(email_addr, check_dns=True):
+                lead.update({
+                    "status": "INVALID_LEAD",
+                    "qualification_status": "INVALID_LEAD",
+                    "is_eligible": False,
+                    "outreach_ready": False,
+                    "dispatch_status": "INVALID_LEAD",
+                    "outreach_readiness_reason": "Strict recipient syntax or live DNS MX preflight failed",
+                    "invalidated_at": datetime.now(timezone.utc).isoformat(),
+                })
+                print(f"[LEAD ISOLATION] Invalid RFC/email MX preflight; skipped one recipient and continued: {domain or 'unknown-domain'}.")
+                continue
+            lead["email_mx_verified"] = True
+            if email_addr in suppressed or domain in {
+                str(value).strip().lower().removeprefix("www.")
+                for value in crm_state.get("suppressed_domains", [])
+            }:
+                lead.update({
+                    "status": "BOUNCED_SUPPRESSED" if email_addr in suppressed else "SUPPRESSED",
+                    "is_eligible": False,
+                    "outreach_ready": False,
+                    "dispatch_status": "SUPPRESSED",
+                    "outreach_readiness_reason": "Central suppression preflight blocked this recipient",
+                })
+                print(f"[LEAD ISOLATION] Suppression preflight blocked one recipient; continuing queue: {domain}.")
+                continue
+            if (
+                lead.get("email_mx_verified") is not True
+                or lead.get("public_email_evidence") is not True
+                or not email_addr
+                or not domain
+                or email_addr in existing_emails
+                or email_addr in attempted_emails
+                or email_addr in suppressed
+                or domain in existing_domains
+                or domain in attempted_domains
+            ):
+                continue
+            # Review every eligible CRM candidate in this cycle before applying the
+            # dispatch cap. This lets previously held leads be re-evaluated even when
+            # the top candidates already fill the live-send allowance.
+            prospects_reviewed_this_cycle += 1
+            if lead.get("email_mx_verified") is True and lead.get("public_email_evidence") is True:
+                lead["qualification_status"] = "QUALIFIED"
+                if not lead.get("country_verified") and country_refreshes_this_cycle < country_refresh_cap:
+                    try:
+                        refreshed_country = retry_transient(
+                            lambda: refresh_public_country_evidence(
+                                domain,
+                                lead.get("public_business_address", ""),
+                                lead.get("structured_country", ""),
+                            ),
+                            label=f"Country geocoding {domain}",
+                            attempts=3,
+                            events=supervisor_events,
+                        )
+                    except Exception as exc:
+                        refreshed_country = {}
+                        supervisor_events.append(
+                            f"Country geocoding {domain}: bounded retry exhausted ({type(exc).__name__}); "
+                            "lead retained pending; country verification gate remains closed."
+                        )
+                    country_refreshes_this_cycle += 1
+                    _apply_country_refresh_result(lead, refreshed_country)
+                    verification_outcome = str(refreshed_country.get("verification_outcome", ""))
+                    if record_country_verification_attempt(lead, verification_outcome):
+                        prospect_pool = archive_unqualified_lead(
+                            lead, prospect_pool, crm_state,
+                            "Country verification failed after 2 definitive attempts; archived by verification TTL."
+                        )
+                        lead["country_verification_expired"] = True
+                        lead["qualification_status"] = "ARCHIVED_UNQUALIFIED"
+                        print(f"[CRM TTL ARCHIVE] {domain}: two definitive country verification failures; removed from active queue.")
+                        crm_state["prospect_pool"] = prospect_pool
+                        continue
+            _restore_verified_osm_geo_metadata(lead)
+            verified_country = str(lead.get("country_code") or lead.get("country") or "").strip().upper()
+            verified_country = {
+                "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
+                "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB",
+                "CANADA": "CA", "AUSTRALIA": "AU",
+                "UNITED ARAB EMIRATES": "AE", "UAE": "AE",
+            }.get(verified_country, verified_country)
+            country_gate_reason = _country_gate_reason(lead, verified_country)
+            if country_gate_reason:
+                compliant, compliance_reason = False, country_gate_reason
             else:
-                print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
-            lead["audit_score"] = audit_res.get("performance_score", 0)
-            lead["pitched_at"] = sent_at
-            crm_state.setdefault("leads", []).append(lead)
-            existing_emails.add(email_addr)
-            prospect_pool = remove_prospect_from_pool(prospect_pool, email_addr, domain)
-            crm_state["prospect_pool"] = prospect_pool
-            pitched_this_cycle += 1
-        elif not success and not commander.audit_mode:
-            attempt["status"] = "FAILED"
-            attempt["failed_at"] = datetime.now(timezone.utc).isoformat()
-            lead["dispatch_status"] = "DISPATCH_FAILED"
-            lead["status"] = "DISPATCH_FAILED"
-            _notify_isolated_error("Closer dispatch", RuntimeError("SMTP dispatch returned failure"), len(prospect_pool), len(prospect_pool), supervisor_events)
-        elif success:
-            print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
+                try:
+                    compliant, compliance_reason = check_outreach_compliance(lead)
+                except Exception as exc:
+                    compliant, compliance_reason = False, f"Compliance preflight transient failure ({type(exc).__name__}); retry next cycle"
+            checked_at = datetime.now(timezone.utc).isoformat()
+            country_evidence = lead.get("country_evidence") if isinstance(lead.get("country_evidence"), dict) else {}
+            lead["is_eligible"] = bool(compliant)
+            lead["qualification_status"] = "QUALIFIED"
+            lead["eligibility_checked_at"] = checked_at
+            lead["eligibility_reason"] = compliance_reason
+            lead["eligibility_audit"] = {
+                "checked_at": checked_at,
+                "compliance_passed": bool(compliant),
+                "compliance_reason": compliance_reason,
+                "country": lead.get("country") or lead.get("country_code", ""),
+                "country_verified": bool(lead.get("country_verified")),
+                "country_source": lead.get("country_source", ""),
+                "country_evidence": country_evidence,
+                "subscriber_type": lead.get("subscriber_type", ""),
+                "lia_status": (lead.get("legitimate_interests_assessment") or {}).get("status", "")
+                    if isinstance(lead.get("legitimate_interests_assessment"), dict) else "",
+                "consent_evidence_recorded": bool(lead.get("consent_evidence")),
+            }
+            lead["outreach_ready"] = False
+            lead["outreach_readiness_reason"] = compliance_reason if not compliant else "Awaiting website and AI draft checks"
+            if not compliant:
+                compliance_skips_this_cycle += 1
+                compliance_skip_reasons[compliance_reason] = compliance_skip_reasons.get(compliance_reason, 0) + 1
+                lead["status"] = "PENDING_COMPLIANCE_REVIEW"
+                lead["compliance_hold_reason"] = compliance_reason
+                lead["compliance_hold_at"] = checked_at
+                lead["is_eligible"] = False
+                lead["outreach_ready"] = False
+                lead["outreach_readiness_reason"] = compliance_reason
+                crm_state["prospect_pool"] = prospect_pool
+                print(f"[LEAD HELD] Kept in encrypted CRM pending queue; no email sent: {domain} ({compliance_reason}).")
+                continue
+            # Eligibility means the configured compliance gate passed; it is not a
+            # legal opinion or a substitute for country-specific human review.
+            try:
+                audit_res = audit_website(domain)
+            except Exception as exc:
+                lead["status"] = "PENDING_AUDIT_RETRY"
+                lead["outreach_ready"] = False
+                lead["dispatch_status"] = "PENDING_AUDIT_RETRY"
+                lead["outreach_readiness_reason"] = f"Isolated website audit failure ({type(exc).__name__}); retry next cycle"
+                print(f"[LEAD ISOLATION] Website audit failed for {domain}; continuing with next lead.")
+                continue
+            lead["website_audit_checked_at"] = datetime.now(timezone.utc).isoformat()
+            lead["website_reachable"] = bool(audit_res.get("reachable"))
+            lead["audit_quality_issues"] = list(audit_res.get("audit_quality_issues") or [])
+            lead["audit_summary"] = str(audit_res.get("audit_summary", ""))[:500]
+            if not audit_res.get("outreach_qualifies", audit_res.get("reachable")):
+                lead["status"] = "PENDING_AUDIT_RETRY"
+                lead["outreach_readiness_reason"] = "Website is temporarily unreachable; retry on a later cycle"
+                print(f"[LEAD HELD] Website unreachable; kept pending for audit retry: {domain}")
+                continue
+            if lead["audit_quality_issues"]:
+                print(f"[AUDIT FINDINGS] {domain}: {', '.join(lead['audit_quality_issues'])}; retained as an outreach opportunity.")
+            try:
+                pitch = generate_pitch(lead, audit_res)
+            except Exception as exc:
+                pitch = {"sendable": False, "ai_generated": False, "pitch_source": "recovery_blocked"}
+                supervisor_events.append(
+                    f"Strategist: draft generation failed ({type(exc).__name__}); lead retained; dispatch blocked."
+                )
+            recovery.observe(
+                "Strategist",
+                "HEALTHY" if pitch.get("sendable") else "DEGRADED",
+                "validated draft available" if pitch.get("sendable") else "draft unavailable; no dispatch"
+            )
+            lead["ai_personalization_generated"] = bool(pitch.get("ai_generated"))
+            if not pitch.get("sendable"):
+                lead["outreach_readiness_reason"] = "No validated Gemini or deterministic evidence-based pitch available"
+                print(f"[LEAD SKIPPED] No validated pitch available; dispatch blocked for {domain}.")
+                continue
+            lead["pitch_source"] = str(pitch.get("pitch_source", "unknown"))
+            lead["pitch_tier"] = str(pitch.get("tier", ""))[:160]
+            if not pitch.get("ai_generated"):
+                print(f"[PITCH FALLBACK] Gemini unavailable/rejected; deterministic audit-backed pitch selected for {domain}.")
+            lead["outreach_ready"] = True
+            lead["status"] = "READY_FOR_DISPATCH"
+            if not commander.audit_mode and not closer_ready:
+                lead["dispatch_status"] = "READY_FOR_DISPATCH"
+                lead["outreach_readiness_reason"] = "SMTP preflight unavailable; safely retained for next cycle"
+                continue
+            lead["dispatch_status"] = "READY_FOR_DISPATCH"
+            lead["outreach_ready_at"] = datetime.now(timezone.utc).isoformat()
+            lead["outreach_readiness_reason"] = "Verified country evidence, compliance, website, and personalized-draft checks passed"
+            if not commander.audit_mode and send_attempts_this_cycle >= cycle_cap:
+                # Keep the fully qualified lead ready for a later cycle; never exceed
+                # the per-run cap, and continue re-evaluating the remaining CRM queue.
+                lead["dispatch_status"] = "READY_FOR_DISPATCH"
+                print(f"[CYCLE CAP] {domain} passed all gates and remains READY_FOR_DISPATCH; send cap {cycle_cap} reached.")
+                continue
+            attempt = None
+            if not commander.audit_mode:
+                attempt = {
+                    "email": email_addr,
+                    "domain": domain,
+                    "source_url": lead.get("source_url", ""),
+                    "status": "ATTEMPTING",
+                    "attempted_at": datetime.now(timezone.utc).isoformat(),
+                    "message_id": "",
+                }
+                outreach_attempts.append(attempt)
+                send_attempts_this_cycle += 1
+                attempted_emails.add(email_addr)
+                attempted_domains.add(domain)
+                # Save before sending so retries/crashes cannot silently duplicate outreach.
+                guard.save_crm_state(crm_state)
+
+            # Space live SMTP attempts by at least two minutes. This throttle is deliberately
+            # separate from deduplication, MX, suppression, and compliance gates; none are bypassed.
+            # Count failed/ambiguous attempts too, and never blindly retry SMTP.
+            if not commander.audit_mode and (send_attempts_this_cycle > 1 or prior_run_attempts):
+                print("[SEND THROTTLE] Waiting 120 seconds before the next live email attempt.")
+                try:
+                    throttle_seconds = max(120, min(int(os.getenv("THROTTLE_SECONDS", "120")), 3600))
+                except (TypeError, ValueError):
+                    throttle_seconds = 120
+                time.sleep(throttle_seconds)
+            # SMTP dispatch is intentionally never auto-retried: an ambiguous network
+            # failure could have been accepted remotely and a retry could duplicate mail.
+            try:
+                success = commander.dispatch_cold_email(email_addr, pitch["subject"], pitch["body"])
+            except Exception as exc:
+                success = False
+                supervisor_events.append(f"Closer isolated one recipient dispatch failure ({type(exc).__name__}); remaining queue continues.")
+            recovery.observe(
+                "Closer",
+                "HEALTHY" if success else "DEGRADED",
+                "SMTP accepted dispatch" if success and not commander.audit_mode
+                else "audit simulation only" if success
+                else "dispatch failed; no blind SMTP retry"
+            )
+            # Audit simulations are never recorded as real sends or real leads.
+            if success and not commander.audit_mode:
+                sent_at = datetime.now(timezone.utc).isoformat()
+                attempt["message_id"] = str(getattr(commander, "last_message_id", "") or "")
+                attempt["status"] = "SENT"
+                attempt["sent_at"] = sent_at
+                lead["status"] = "PITCHED"
+                lead["dispatch_status"] = "SENT"
+                if os.getenv("AUTOMATED_TESTS", "").strip().lower() == "true":
+                    print("[TEST SMTP MOCKED] SMTP dispatch was intercepted by the automated-test transport guard.")
+                else:
+                    print(f"[LIVE EMAIL SENT] {email_addr} | Message-ID: {attempt['message_id'] or 'not-returned-by-SMTP-library'}")
+                lead["audit_score"] = audit_res.get("performance_score", 0)
+                lead["pitched_at"] = sent_at
+                crm_state.setdefault("leads", []).append(lead)
+                existing_emails.add(email_addr)
+                prospect_pool = remove_prospect_from_pool(prospect_pool, email_addr, domain)
+                crm_state["prospect_pool"] = prospect_pool
+                pitched_this_cycle += 1
+            elif not success and not commander.audit_mode:
+                attempt["status"] = "FAILED"
+                attempt["failed_at"] = datetime.now(timezone.utc).isoformat()
+                lead["dispatch_status"] = "DISPATCH_FAILED"
+                lead["status"] = "DISPATCH_FAILED"
+                _notify_isolated_error("Closer dispatch", RuntimeError("SMTP dispatch returned failure"), len(prospect_pool), len(prospect_pool), supervisor_events)
+            elif success:
+                print(f"[AUDIT ONLY] Would contact {email_addr}; no CRM send record created.")
+
+
+        except Exception as exc:
+            lead_id = str(lead.get("id", "")) if isinstance(lead, dict) else ""
+            domain = str(lead.get("domain", "")) if isinstance(lead, dict) else ""
+            if isinstance(lead, dict):
+                lead["outreach_ready"] = False
+                lead["dispatch_status"] = "PENDING_RETRY"
+                lead["last_processing_error"] = type(exc).__name__
+                lead["last_processing_error_at"] = datetime.now(timezone.utc).isoformat()
+            supervisor_events.append(
+                f"Lead isolation: skipped one lead ({lead_id or domain or 'unknown'}); "
+                f"{type(exc).__name__}; remaining CRM leads continue."
+            )
+            _notify_engine_error_shield(exc, f"CRM lead {lead_id or domain or 'unknown'}")
+            continue
 
     # Keep every undispatched prospect in the encrypted queue. A cycle ending,
     # missing country evidence, a temporary lookup failure, or a failed AI draft
@@ -1749,6 +1808,24 @@ def run_agency_cycle() -> Dict[str, Any]:
         print("[BOARDROOM WARNING] Cycle report not delivered; Guardian failure alert remains the workflow-level fallback.")
     print(f"[*] Cycle complete | discovered: {len(leads_discovered)} | real sends: {pitched_this_cycle}")
     return public_metrics
+
+
+
+def run_agency_cycle() -> Dict[str, Any]:
+    """Master exception boundary: keep an isolated engine failure from killing the workflow process."""
+    try:
+        return _run_agency_cycle_impl()
+    except Exception as exc:
+        _notify_engine_error_shield(exc)
+        # No automatic outreach retry is attempted after an unknown failure.
+        return {
+            "status": "DEGRADED",
+            "engine_error": type(exc).__name__,
+            "error_message": str(exc)[:500],
+            "recovered": True,
+        }
+
+
 
 
 class AIOS:
