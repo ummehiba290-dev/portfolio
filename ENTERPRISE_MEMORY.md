@@ -1,6 +1,6 @@
 # UMMEHIBA ENTERPRISES — Institutional Memory
 
-Last verified: 2026-12-19 (UTC). PR #125 merged to main as 520def70173f55c588ccbc4d3e3eb767e295013c. MX-gate correction is in PR #127 (https://github.com/ummehiba290-dev/portfolio/pull/127), branch fix/inbound-mx-gate-main, current head 88d5cc816dc03fee095cad1ebe5b2d548ec51139; CI runs #50485844756 (Agency CI), #50485844767 (Payment Lifecycle), #50485844798 (Safety Regression) all completed successfully; production deployment not performed. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
+Last verified: 2026-12-19 (UTC). PR #125 merged to main as 520def70173f55c588ccbc4d3e3eb767e295013c. MX-gate correction is in PR #127 merged to main as e8ce89538e6b0134bf584814eae93d3013c8adb2. CI runs #50485944483 (Safety Regression), #50485944522 (Agency CI), #50485944484 (Payment Lifecycle), and #50485939363 (Safety Regression) passed before merge. Main push CI #50486032256 and Pages build #50486031038 are pending. Production workflow verification with a live Gmail test remains pending. Maintained as an operational handover; statuses are evidence-based and must be refreshed after each change. Never infer live health from a green CI badge alone.
 
 ## 1. Business engines — current known status
 
@@ -62,7 +62,7 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 | 17 | CSP script-src includes unsafe-inline | OPEN | Inline scripts and unsafe-inline in page CSP and vercel.json. Must migrate scripts or use nonce/hash; report-only first. |
 | 18 | Payment copy ambiguously says USD & USDT / USD or USDT | OPEN | Public copy and AI FAQ need exact USDT BEP-20 only wording. |
 | 19 | Payment backend currency/signature/transaction checks | VERIFIED — source only | Prior source audit found usdtbsc, USD quote currency, HMAC IPN and TxID checks. No live transaction verified. |
-| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / FIX IN PROGRESS for MX semantics | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 showed SMTP MX error incorrectly changed lead to INVALID_LEAD. PR #127 branch fix/inbound-mx-gate-main separates qualification from outbound MX, introduces MX_PENDING and notes/Discord alert, with regression tests. Live schema updated with deal_notes and MX_PENDING constraint; CI #50485844756, #50485844767 and #50485844798 passed (347 tests in Safety Regression); real workflow test with pipeline-test@gmail.com and SMTP acceptance still pending. |
+| 20 | Deal pipeline failed due missing cryptography dependency; later test inquiry invalidated at SMTP due no MX | FIXED dependency / FIX IN PROGRESS for MX semantics | PR #124 merged commit d1d84e31280f7ae30b4cfec82908fcf162300545. Run #50484705731 showed SMTP MX error incorrectly changed lead to INVALID_LEAD. PR #127 merged as e8ce89538e6b0134bf584814eae93d3013c8adb2. Inbound qualification is syntax + non-empty brief + recognized tier; outbound MX failure becomes MX_PENDING with CRM note and Discord alert. Live schema includes deal_notes and MX_PENDING constraint. PR checks passed: #50485944483, #50485944522, #50485944484, #50485939363 (347-test Safety Regression). Main push CI and real workflow test with pipeline-test@gmail.com / SMTP acceptance remain pending. |
 
 ## 5. Completed fixes log
 
@@ -75,7 +75,7 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 
 ## 6. Pending action items (strict priority)
 
-1. P0 — Finish MX-gate correction PR: syntax + brief + recognized tier qualify inbound NEW_LEAD; MX is checked only by outbound send; failures become MX_PENDING with notes and Discord manual-review alert. Run CI, merge and test a real Gmail inquiry end-to-end.
+1. P0 — Run production verification after PR #127 merge: create controlled NEW_LEAD with pipeline-test@gmail.com, trigger Portfolio Inquiry Deal Pipeline manually, verify SCOPE_REVIEW then outbound MX check and SMTP Message-ID; clean up test row. PR code and schema are merged; do not claim live conversion until run proof.
 2. P0 — Verify Hunter sources individually: SerpAPI secret/quota/status, DDG block handling and ≥5s request spacing, Nominatim policy-compliant 1 req/sec and retry/backoff, Overpass mirror failover, Bing result parsing. Run one controlled Houston dentist cycle; report actual leads, MX pass, SMTP acceptance and Message-ID. Never send unless compliance gates pass.
 3. P0 — Lock down dashboard: remove or protect /dashboard.html; remove public_metrics.json; ensure raw operational counts/run IDs/timestamps unavailable publicly; publish only approved trust statements if desired.
 4. P1 — Complete this PR: add automated Gmail acceptance tests for both form validators, syntax-negative tests, source scan, update this memory in same PR, run CI, review and merge only when checks pass.
@@ -90,7 +90,7 @@ Status values: OPEN = known issue remains; FIXED = source change made but not fu
 
 - PR #125 merged to main: https://github.com/ummehiba290-dev/portfolio/pull/125; squash merge commit 520def70173f55c588ccbc4d3e3eb767e295013c. It contains ENTERPRISE_MEMORY.md, personal-email acceptance, voice_meeting.py WhatsApp wording removal and inquiry-email tests. PR CI run #50485056559 completed success.
 - MX architecture correction is under development on branch fix/inbound-mx-gate-and-pr125. Commits: c1f7ab45d43b31c89a48d8f059c924158bd52546 (pipeline), 4fd920772f8d6acb6a3aaab001d57a6631b6ee5f (Discord alert), 36c02bbeba93f3278e188a1a55d193c9dc32be27 (migration), bf349f214527d0f0bcf4aabf0e9a799d6aaefeeb (NEW_LEAD validation claim fix), 5a11145fcf73266c3a3ff1773e73a196658baa3e (regression tests).
-- Supabase project schema has been updated and verified: `deal_notes` column exists and `portfolio_inquiries_deal_status_check` permits `MX_PENDING`. Git migration file is included on the working branch. Application-level workflow test and production Gmail/SMTP acceptance remain pending.
+- Supabase project schema has been updated and verified: `deal_notes` column exists and `portfolio_inquiries_deal_status_check` permits `MX_PENDING`. Git migration file is included on the working branch. Application-level workflow tests passed; production Gmail/SMTP acceptance and CRM transition remain pending.
 
 
 
