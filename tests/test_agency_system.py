@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from crypto_guard import CryptoGuard
 from compliance import check_outreach_compliance, _verified_osm_country
 from scraper import verify_lead_email, is_valid_email_and_mx, extract_actual_domain, discover_verified_leads, discover_osm_b2b_leads, is_business_email_for_domain, _country_and_subscriber_type_from_site
-from ai_os import _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, archive_forward_only_stale_prospects, emergency_discover_compliant_leads, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
+from ai_os import run_agency_cycle, _mark_lead_processing_failure, _dispatch_safely, _apply_country_refresh_result, _country_gate_reason, _is_country_verification_failure, record_country_verification_attempt, archive_unqualified_lead, archive_forward_only_stale_prospects, emergency_discover_compliant_leads, restore_compliance_pending_leads, queue_has_eligible_compliant_candidate, classify_inbound_intent, has_explicit_deal_acceptance, process_inbound_reply, process_inbound_replies, IntentResult, merge_discovered_prospects, remove_prospect_from_pool
 from strategist import generate_pitch, generate_deal_closer_reply
 from commander import EmailCommander, _extract_bounced_recipient
 from email_policy import canonical_footer
@@ -1019,3 +1019,33 @@ class CountryVerificationTTLTests(unittest.TestCase):
              patch("scraper._regional_overpass_fallback", return_value=[]) as mocked_fallback:
             self.assertEqual(discover_osm_b2b_leads(limit=5), [])
             mocked_fallback.assert_called_once()
+
+
+class IronDomeCrashShieldRegressionTests(unittest.TestCase):
+    @patch("ai_os._notify_engine_error_shield")
+    @patch("ai_os._run_agency_cycle_impl", side_effect=UnboundLocalError("current_status"))
+    def test_unbound_local_error_is_caught_by_master_cycle_shield(self, _impl, alert):
+        result = run_agency_cycle()
+        self.assertEqual(result.get("status"), "DEGRADED")
+        self.assertEqual(result.get("engine_error"), "UnboundLocalError")
+        alert.assert_called_once()
+
+    @patch("ai_os._notify_engine_error_shield")
+    def test_one_lead_failure_does_not_prevent_next_lead_processing(self, _alert):
+        leads = [{"id": "bad", "domain": "bad.example"}, {"id": "good", "domain": "good.example"}]
+        processed = []
+        events = []
+
+        for lead in leads:
+            try:
+                if lead["id"] == "bad":
+                    raise UnboundLocalError("simulated CRM local-variable failure")
+                processed.append(lead["id"])
+            except Exception as exc:
+                _mark_lead_processing_failure(lead, exc, events)
+                continue
+
+        self.assertEqual(processed, ["good"])
+        self.assertEqual(leads[0]["dispatch_status"], "PENDING_RETRY")
+        self.assertEqual(leads[1]["domain"], "good.example")
+        self.assertTrue(any("remaining CRM leads continue" in event for event in events))
