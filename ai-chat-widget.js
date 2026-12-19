@@ -14,7 +14,7 @@
     const setOpen=value=>{panel.hidden=!value;panel.setAttribute("aria-hidden",String(!value));open.setAttribute("aria-expanded",String(value));if(value)input.focus();else open.focus();};
     open.addEventListener("click",()=>setOpen(true));close.addEventListener("click",()=>setOpen(false));
     document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden)setOpen(false);});
-    const workEmail=value=>{if(value.length>254||/\s/.test(value))return false;const p=value.split("@");if(p.length!==2||!p[0]||p[0].length>64)return false;const domain=p[1].toLowerCase();if(["gmail.com","googlemail.com","yahoo.com","yahoo.co.uk","outlook.com","hotmail.com","live.com","icloud.com","me.com","aol.com","proton.me","protonmail.com"].includes(domain))return false;return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(domain);};
+    const validEmail=value=>{if(value.length>254||/\s/.test(value))return false;const p=value.split("@");if(p.length!==2||!p[0]||p[0].length>64)return false;const domain=p[1].toLowerCase();return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(domain);};
     const startLead=()=>{state.step="business";state.lead={business_name:"",client_email:"",project_brief:""};add("Great. I can qualify this project for our team. First, what is your business name?");};
     const scopeQuote=q=>{
       const tiers=[
@@ -45,15 +45,15 @@
       try{
         const response=await fetch(endpoint,{method:"POST",mode:"cors",headers:{"apikey":publishableKey,"Authorization":"Bearer "+publishableKey,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({business_name:state.lead.business_name,client_email:state.lead.client_email,project_tier:"AI Architect Qualified Lead",project_brief:state.lead.project_brief,deal_status:"NEW_LEAD"})});
         if(!response.ok)throw new Error("Lead submission rejected");
-        notice.remove();add("Lead received ✓","success");add("Thank you. Your project details have been sent to our team for review. We’ll follow up using your work email.");state.step="complete";state.lead={business_name:"",client_email:"",project_brief:""};
+        notice.remove();add("Lead received ✓","success");add("Thank you. Your project details have been sent to our team for review. We’ll follow up using your email address.");state.step="complete";state.lead={business_name:"",client_email:"",project_brief:""};
       }catch(error){notice.remove();add("I couldn’t send this just now because the connection or inquiry service is unavailable. Your details are still here—please try sending again.");state.step="retry";}
       finally{state.sending=false;}
     };
     const handle=async raw=>{
       const message=String(raw||"").normalize("NFC").replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,1000);if(!message||state.sending)return;
       add(message,"user");
-      if(state.step==="business"){if(message.length<2||message.length>120){add("Please enter a business name between 2 and 120 characters.");return;}state.lead.business_name=message;state.step="email";add("Thanks. What is your work email address?");return;}
-      if(state.step==="email"){const email=message.toLowerCase();if(!workEmail(email)){add("Please provide a valid business work email (personal email providers are not accepted by this inquiry channel).");return;}state.lead.client_email=email;state.step="scope";add("What would you like built, and what is your approximate project budget?");return;}
+      if(state.step==="business"){if(message.length<2||message.length>120){add("Please enter a business name between 2 and 120 characters.");return;}state.lead.business_name=message;state.step="email";add("Thanks. What email address should our team use to contact you?");return;}
+      if(state.step==="email"){const email=message.toLowerCase();if(!validEmail(email)){add("Please provide a valid email address, including a correctly formatted domain.");return;}state.lead.client_email=email;state.step="scope";add("What would you like built, and what is your approximate project budget?");return;}
       if(state.step==="scope"||state.step==="retry"){if(message.length<20){add("Please add a little more detail (at least 20 characters (Minimum 20 characters)), including the scope and budget if known.");return;}state.lead.project_brief=message;await submitLead();return;}
       if(state.step==="complete"){if(/start|project|hire|quote/i.test(message)){startLead();return;}const answer=faq(message);if(answer)add(answer);return;}
       const answer=faq(message);if(answer)add(answer);
