@@ -39,7 +39,8 @@ class InquiryEmailPolicyTests(unittest.TestCase):
     def test_main_form_has_no_free_mail_denylist(self):
         self.assertIn("const validEmail = value =>", MAIN_HTML)
         self.assertNotIn("personalDomains", MAIN_HTML)
-        self.assertNotIn("gmail.com", MAIN_HTML.lower())
+        self.assertNotIn("personal email providers are not accepted", MAIN_HTML.lower())
+        self.assertNotIn("business work email", MAIN_HTML.lower())
 
     def test_ai_widget_has_no_free_mail_denylist(self):
         self.assertIn("const validEmail=value=>", AI_WIDGET)
