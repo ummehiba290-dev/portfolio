@@ -871,7 +871,7 @@ def _notify_engine_error_shield(exc: Exception, context: str = "main orchestrato
         f"⚠️ ENGINE ERROR SHIELD: {type(exc).__name__} at {location}. "
         "Auto-recovered. Run continuing."
     )
-    payload_text = f"{headline}\\nContext: {context}\\n{trace[-1450:]}"
+    payload_text = f"{headline}\nContext: {context}\n{trace[-1450:]}"
     print(f"[ENGINE ERROR SHIELD] {headline}\\n{trace}")
     webhook = next((os.getenv(name, "").strip() for name in (
         "DISCORD_WEBHOOK_URL", "DISCORD_BOSS_WEBHOOK", "BOSS_DISCORD_WEBHOOK",
