@@ -1308,6 +1308,12 @@ def run_agency_cycle() -> Dict[str, Any]:
     for lead in list(prospect_pool):
         if not isinstance(lead, dict) or str(lead.get("status", "")).upper() == "ARCHIVED_UNQUALIFIED":
             continue
+        # Initialize all per-lead values before any branch references them.
+        # Older CRM records may omit status/domain/email; defaults keep the
+        # requalification pass isolated and deterministic.
+        current_status = str(lead.get("status", "")).upper()
+        email_addr = str(lead.get("email", "")).strip().lower()
+        domain = str(lead.get("domain", "")).strip().lower()
         # Enrich held prospects from their own public website before re-running
         # the unchanged country/compliance gates. Enrichment adds evidence only;
         # it never changes eligibility or status by itself.
@@ -1328,6 +1334,7 @@ def run_agency_cycle() -> Dict[str, Any]:
         # Restore internally consistent OSM country metadata before any retry/TTL
         # decision so a valid persisted mapped-place record is not re-geocoded.
         _restore_verified_osm_geo_metadata(lead)
+        # Re-read fields after evidence restoration in case normalization changed them.
         email_addr = str(lead.get("email", "")).strip().lower()
         domain = str(lead.get("domain", "")).strip().lower()
         current_status = str(lead.get("status", "")).upper()
