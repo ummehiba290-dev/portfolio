@@ -590,7 +590,7 @@ def archive_forward_only_stale_prospects(
 
 
 def emergency_discover_compliant_leads(discover_fn, passes_compliance_fn, events=None) -> list:
-    """Search up to fifty fresh DDG queries in five batches; never waive compliance."""
+    """Run all 50 DDG queries across all five approved markets before returning qualified leads."""
     queries = [
         # United States
         "dental clinic New York NY contact email",
@@ -648,15 +648,30 @@ def emergency_discover_compliant_leads(discover_fn, passes_compliance_fn, events
         "veterinary clinic Dubai UAE contact email",
         "IT support company Abu Dhabi UAE about us phone address",
     ]
+    market_count = 5
+    queries_per_market = 10
     batch_size = 10
-    for batch_index, offset in enumerate(range(0, len(queries), batch_size), start=1):
-        batch = queries[offset:offset + batch_size]
+    qualified = []
+    qualified_keys = set()
+    attempted_queries = 0
+    for batch_index in range(5):
+        # Each batch contains two queries from every market, rotating niches/cities.
+        batch = [
+            queries[market_index * queries_per_market + batch_index * 2 + offset]
+            for market_index in range(market_count)
+            for offset in range(2)
+        ]
         try:
             candidates = discover_fn("||".join(batch)) or []
         except Exception as exc:
+            attempted_queries += len(batch)
             if events is not None:
-                events.append(f"Emergency Hunter batch {batch_index}/5 failed safely ({type(exc).__name__}); continuing.")
+                events.append(
+                    f"Emergency Hunter batch {batch_index + 1}/5 failed safely "
+                    f"({type(exc).__name__}); continuing ({attempted_queries}/50 queries)."
+                )
             continue
+        attempted_queries += len(batch)
         for lead in candidates:
             if not isinstance(lead, dict):
                 continue
@@ -664,24 +679,27 @@ def emergency_discover_compliant_leads(discover_fn, passes_compliance_fn, events
                 passes = passes_compliance_fn(lead)
             except Exception:
                 passes = False
-            if passes:
-                if events is not None:
-                    events.append(
-                        f"Emergency Hunter found a compliance-passing candidate in batch {batch_index}/5 "
-                        f"after {batch_index * batch_size} queries; passing it to the normal dispatch pipeline."
-                    )
-                return [lead]
+            if not passes:
+                continue
+            key = (
+                str(lead.get("email", "")).strip().lower(),
+                str(lead.get("domain", "")).strip().lower(),
+            )
+            if key not in qualified_keys:
+                qualified_keys.add(key)
+                qualified.append(lead)
         if events is not None:
             events.append(
-                f"Emergency Hunter batch {batch_index}/5 produced no compliance-passing lead; "
-                f"continuing search ({min(offset + batch_size, len(queries))}/50 queries attempted)."
+                f"Emergency Hunter batch {batch_index + 1}/5 searched 10 queries across "
+                "US, UK, Canada, Australia and UAE; "
+                f"{len(qualified)} qualified lead(s) accumulated ({attempted_queries}/50 queries)."
             )
     if events is not None:
         events.append(
-            "Emergency Hunter exhausted all five batches (50 queries); no compliance-passing candidate found. "
-            "Normal send safeguards remain in force; no forced dispatch attempted."
+            f"Emergency Hunter completed {attempted_queries} queries across 5 markets; "
+            f"{len(qualified)} qualified lead(s) returned for the normal dispatch pipeline."
         )
-    return []
+    return qualified
 
 
 def archive_unqualified_lead(lead: dict, prospect_pool: list, crm_state: dict, reason: str, checked_at: Optional[str] = None) -> list:

@@ -74,6 +74,11 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      - name: Verify Critical Runtime Dependencies
+        run: |
+          python -c "import cryptography; print('cryptography import OK:', cryptography.__version__)"
+          python -c "import dns; print('dnspython import OK:', dns.__version__ if hasattr(dns, '__version__') else 'installed')"
+
       - name: Run Automated Test Suite
         env:
           CRM_ENCRYPTION_KEY: ${{ secrets.CRM_ENCRYPTION_KEY }}
